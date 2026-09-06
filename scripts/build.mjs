@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { finalizeDeclarationStyles } from './declaration-styles.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -43,3 +44,4 @@ const result = spawnSync(process.execPath, [tsc, '-p', 'tsconfig.build.json'], {
 });
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);
+finalizeDeclarationStyles(root);
