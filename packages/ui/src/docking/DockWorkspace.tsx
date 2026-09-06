@@ -4,6 +4,7 @@ import { MenuBar, type MenuDefinition } from "../MenuBar";
 import { activatePanel, clampRect, computeGeometry, movePanel, normalizeLayout, resizeSplit, swapPanels, updateFloat, type DockLayout, type DockPlacement, type DockRect, type DockSeparator } from "./model";
 import { layoutPreferenceNamespace, loadLayoutLibrary, saveLayoutLibrary, type DockingRegistration, type DockLayoutLibrary, type DockPanelActivationRequest } from "./persistence";
 import { useSpaceHotbox } from "./useSpaceHotbox";
+import { PanelErrorBoundary } from "./PanelErrorBoundary";
 import "./docking.css";
 
 export interface DockPanel { id: string; title: string; content: ReactNode; viewport?: boolean; minWidth?: number; minHeight?: number; toolbar?: ReactNode; }
@@ -333,7 +334,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
               </div>
               <div className="atelier-dock-panel__tools" data-no-drag="true">{owned.has(panel.id) ? panel.toolbar : null}{panel.viewport ? <button type="button" aria-label={`${maximized === panel.id ? "Restore" : "Maximize"} ${panel.title}`} title="Tap Space over this viewport" onClick={() => setMaximized((current) => current === panel.id ? null : panel.id)}>{maximized === panel.id ? "↙" : "↗"}</button> : null}<button type="button" aria-label={`Move ${panel.title}`} aria-expanded={movingPanel === panel.id} onClick={() => openMove(panel.id)}>⋮</button></div>
             </header>
-            <div className="atelier-dock-panel__content">{owned.has(panel.id) ? panel.content : null}</div>
+            <div className="atelier-dock-panel__content">{owned.has(panel.id) ? <PanelErrorBoundary panelId={panel.id}>{panel.content}</PanelErrorBoundary> : null}</div>
             {placement?.floating && !maximized ? <div role="separator" tabIndex={0} aria-label={`Resize floating ${panel.title}`} aria-valuenow={Math.round(placement.width)} aria-valuemin={Math.min(panel.minWidth ?? 180, bounds.width)} aria-valuemax={bounds.width} className="atelier-dock-float-resize" onPointerDown={(event) => { event.preventDefault(); drag.current = { type: "float-resize", groupId: placement.group.id, startX: event.clientX, startY: event.clientY, rect: placement, minWidth: panel.minWidth ?? 180, minHeight: panel.minHeight ?? 100 }; event.currentTarget.setPointerCapture?.(event.pointerId); }} onKeyDown={(event) => { if (!event.key.startsWith("Arrow")) return; event.preventDefault(); const rect = clampRect({ ...placement, width: placement.width + (event.key === "ArrowRight" ? 16 : event.key === "ArrowLeft" ? -16 : 0), height: placement.height + (event.key === "ArrowDown" ? 16 : event.key === "ArrowUp" ? -16 : 0) }, bounds, { width: panel.minWidth ?? 180, height: panel.minHeight ?? 100 }); commit(updateFloat(snapshot.current.current, placement.group.id, rect)); }} /> : null}
           </article>;
         })}
