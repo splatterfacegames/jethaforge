@@ -238,12 +238,13 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
     if (!command) return;
     if (commandState.current.observedId === command.requestId) return;
     commandState.current.observedId = command.requestId;
+    const pending = commandState.current.pending;
+    commandState.current.pending = undefined;
+    if (pending) reportCommand({ requestId: pending.command.requestId, status: "superseded" });
     if (!/^[\x20-\x7e]{1,128}$/.test(command.requestId)) {
       reportCommand({ requestId: command.requestId, status: "rejected", error: "Invalid request ID." });
       return;
     }
-    const pending = commandState.current.pending;
-    if (pending) reportCommand({ requestId: pending.command.requestId, status: "superseded" });
     commandState.current.pending = { command, generation: initialization.current.generation, scope: `${persistenceScope}|${idsKey}` };
     setReadyTick((tick) => tick + 1);
   }, [command]);

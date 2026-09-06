@@ -61,6 +61,23 @@ describe("DockWorkspace", () => {
     expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
   });
 
+  it("supersedes a pending command before rejecting an invalid replacement", async () => {
+    let release!: (value: { values: Record<string, string> }) => void;
+    const preferenceAdapter = { read: vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => { release = resolve; })), write: vi.fn(async () => ({ ok: true as const })) };
+    const onCommandResult = vi.fn();
+    const panels = [{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }];
+    const view = render(<DockWorkspace panels={panels} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "delayed-invalid-replacement", preferenceAdapter }} command={{ requestId: "nav-old", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
+    await waitFor(() => expect(preferenceAdapter.read).toHaveBeenCalled());
+    view.rerender(<DockWorkspace panels={panels} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "delayed-invalid-replacement", preferenceAdapter }} command={{ requestId: "", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
+    const savedActiveA: DockLayout = { version: 1, root: { kind: "tabs", id: "tabs", panels: ["a", "b"], active: "a" }, floating: [] };
+    await act(async () => release({ values: { library: JSON.stringify({ version: 1, current: savedActiveA, selected: "", layouts: {} }) } }));
+    await waitFor(() => expect(onCommandResult).toHaveBeenCalledWith({ requestId: "nav-old", status: "superseded" }));
+    expect(onCommandResult).toHaveBeenCalledWith({ requestId: "", status: "rejected", error: "Invalid request ID." });
+    expect(onCommandResult).not.toHaveBeenCalledWith({ requestId: "nav-old", status: "applied" });
+    expect(view.container.querySelector('[data-dock-panel="a"]')).not.toHaveAttribute("hidden");
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
+  });
+
   it("does not carry a command observed in workspace A into workspace B", async () => {
     const pending: Array<(value: { values: Record<string, string> }) => void> = [];
     const preferenceAdapter = { read: vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => pending.push(resolve))), write: vi.fn(async () => ({ ok: true as const })) };
