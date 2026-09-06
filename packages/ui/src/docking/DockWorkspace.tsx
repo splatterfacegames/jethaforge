@@ -53,9 +53,6 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
   const ownedIds = ids.filter((id) => ownershipIds ? ownershipIds.includes(id) : !detached.has(id));
   const ownedIdsKey = JSON.stringify(ownedIds);
   const owned = new Set(ownedIds);
-  // A panel is instantiated only after first ownership; subsequent transfers keep its host stable.
-  const mountedPanels = useRef(new Set(ownedIds));
-  for (const id of ownedIds) mountedPanels.current.add(id);
   const persistenceScope = registration ? layoutPreferenceNamespace(registration) : "session";
   const [detaching, setDetaching] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -237,9 +234,9 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
                   const next = group[index]; if (next) { commit(activatePanel(snapshot.current.current, next)); queueMicrotask(() => { const host = [...(root.current?.querySelectorAll<HTMLElement>("[data-dock-panel]") ?? [])].find((element) => element.dataset.dockPanel === next); host?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus(); }); }
                 }}>{registry.get(id)?.title ?? `Unavailable panel: ${id}`}</button>)}
               </div>
-              <div className="atelier-dock-panel__tools" data-no-drag="true">{panel.toolbar}{panel.viewport ? <button type="button" aria-label={`${maximized === panel.id ? "Restore" : "Maximize"} ${panel.title}`} title="Tap Space over this viewport" onClick={() => setMaximized((current) => current === panel.id ? null : panel.id)}>{maximized === panel.id ? "↙" : "↗"}</button> : null}<button type="button" aria-label={`Move ${panel.title}`} aria-expanded={movingPanel === panel.id} onClick={() => openMove(panel.id)}>⋮</button></div>
+              <div className="atelier-dock-panel__tools" data-no-drag="true">{owned.has(panel.id) ? panel.toolbar : null}{panel.viewport ? <button type="button" aria-label={`${maximized === panel.id ? "Restore" : "Maximize"} ${panel.title}`} title="Tap Space over this viewport" onClick={() => setMaximized((current) => current === panel.id ? null : panel.id)}>{maximized === panel.id ? "↙" : "↗"}</button> : null}<button type="button" aria-label={`Move ${panel.title}`} aria-expanded={movingPanel === panel.id} onClick={() => openMove(panel.id)}>⋮</button></div>
             </header>
-            <div className="atelier-dock-panel__content">{mountedPanels.current.has(panel.id) ? panel.content : null}</div>
+            <div className="atelier-dock-panel__content">{owned.has(panel.id) ? panel.content : null}</div>
             {placement?.floating && !maximized ? <div role="separator" tabIndex={0} aria-label={`Resize floating ${panel.title}`} aria-valuenow={Math.round(placement.width)} aria-valuemin={Math.min(panel.minWidth ?? 180, bounds.width)} aria-valuemax={bounds.width} className="atelier-dock-float-resize" onPointerDown={(event) => { event.preventDefault(); drag.current = { type: "float-resize", groupId: placement.group.id, startX: event.clientX, startY: event.clientY, rect: placement, minWidth: panel.minWidth ?? 180, minHeight: panel.minHeight ?? 100 }; event.currentTarget.setPointerCapture?.(event.pointerId); }} onKeyDown={(event) => { if (!event.key.startsWith("Arrow")) return; event.preventDefault(); const rect = clampRect({ ...placement, width: placement.width + (event.key === "ArrowRight" ? 16 : event.key === "ArrowLeft" ? -16 : 0), height: placement.height + (event.key === "ArrowDown" ? 16 : event.key === "ArrowUp" ? -16 : 0) }, bounds, { width: panel.minWidth ?? 180, height: panel.minHeight ?? 100 }); commit(updateFloat(snapshot.current.current, placement.group.id, rect)); }} /> : null}
           </article>;
         })}

@@ -136,7 +136,7 @@ describe("DockWorkspace", () => {
     expect(canvas).toHaveAttribute("hidden");
     act(() => returned(["a"]));
     expect(canvas).not.toHaveAttribute("hidden");
-    expect(screen.getByRole("textbox")).toBe(input);
+    expect(screen.getByRole("textbox")).not.toBe(input);
   });
   it("preserves a panel and displays the native host failure", async () => {
     const { canvas } = setup({ registration: { appId: "native", windowHost: { detachPanel: async () => { throw new Error("Destination unavailable"); } } } });
@@ -194,8 +194,69 @@ describe("DockWorkspace", () => {
     act(() => publish(["b"]));
     expect(canvas).toHaveAttribute("hidden");
     act(() => publish(["a", "b"]));
-    expect(screen.getByText("Owned renderer")).toBe(renderer);
-    expect(mounts).toBe(1);
+    expect(screen.getByText("Owned renderer")).not.toBe(renderer);
+    expect(mounts).toBe(2);
+  });
+  it("cleans up transferred content and toolbar timers and remounts them only on return", async () => {
+    vi.useFakeTimers();
+    let publish!: (ids: readonly string[]) => void;
+    const mounted = vi.fn(), cleaned = vi.fn(), saved = vi.fn();
+    function Resource({ name }: { name: string }) {
+      useEffect(() => {
+        mounted(name);
+        const timer = setInterval(() => saved(name), 100);
+        return () => { clearInterval(timer); cleaned(name); };
+      }, [name]);
+      return <span>{name}</span>;
+    }
+    const windowHost = { ownedPanelIds: ["a", "b"], detachPanel: async () => {}, subscribeOwnedPanels: (listener: typeof publish) => { publish = listener; return () => {}; } };
+    setup({ registration: { appId: "ownership-lifecycle", windowHost }, panels: [
+      { id: "a", title: "Canvas", content: <Resource name="content" />, toolbar: <Resource name="toolbar" /> },
+      { id: "b", title: "Inspector", content: <p>Properties</p> },
+    ] });
+    await act(async () => {});
+    expect(mounted).toHaveBeenCalledTimes(2);
+    expect(mounted).toHaveBeenCalledWith("content");
+    expect(mounted).toHaveBeenCalledWith("toolbar");
+    act(() => vi.advanceTimersByTime(100));
+    expect(saved).toHaveBeenCalledTimes(2);
+    act(() => publish(["b"]));
+    expect(cleaned).toHaveBeenCalledWith("content");
+    expect(cleaned).toHaveBeenCalledWith("toolbar");
+    expect(screen.queryByText("content")).not.toBeInTheDocument();
+    expect(screen.queryByText("toolbar")).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(300));
+    expect(saved).toHaveBeenCalledTimes(2);
+    act(() => publish(["b"]));
+    expect(cleaned).toHaveBeenCalledTimes(2);
+    act(() => publish(["a", "b"]));
+    expect(mounted).toHaveBeenCalledTimes(4);
+    act(() => vi.advanceTimersByTime(100));
+    expect(saved).toHaveBeenCalledTimes(4);
+  });
+  it("keeps inactive owned tabs mounted with their state and effects across tab switches", () => {
+    const mounted = vi.fn(), cleaned = vi.fn();
+    function Pane() {
+      useEffect(() => { mounted(); return cleaned; }, []);
+      return <input aria-label="Persistent tab state" defaultValue="initial" />;
+    }
+    const tabs: DockLayout = { version: 1, root: { kind: "tabs", id: "tabs", panels: ["a", "b"], active: "a" }, floating: [] };
+    const { canvas, container } = setup({ defaultLayout: tabs, panels: [
+      { id: "a", title: "Canvas", content: <Pane /> },
+      { id: "b", title: "Inspector", content: <p>Properties</p> },
+    ] });
+    const input = screen.getByLabelText("Persistent tab state");
+    fireEvent.change(input, { target: { value: "unsaved" } });
+    fireEvent.click(within(canvas).getByRole("tab", { name: "Inspector" }));
+    expect(canvas).toHaveAttribute("hidden");
+    expect(input).toBeInTheDocument();
+    expect(cleaned).not.toHaveBeenCalled();
+    const inspector = container.querySelector('[data-dock-panel="b"]') as HTMLElement;
+    fireEvent.click(within(inspector).getByRole("tab", { name: "Canvas" }));
+    expect(screen.getByLabelText("Persistent tab state")).toBe(input);
+    expect(input).toHaveValue("unsaved");
+    expect(mounted).toHaveBeenCalledTimes(1);
+    expect(cleaned).not.toHaveBeenCalled();
   });
   it("keeps a pending secondary empty, then admits only acknowledged panels and newly inherited panels", async () => {
     let publish!: (ids: readonly string[]) => void;
