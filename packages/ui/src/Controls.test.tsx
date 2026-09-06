@@ -249,7 +249,7 @@ describe("shared controls", () => {
       if (node) return cleanupRef;
     });
     const view = render(<StrictMode><form>
-      <Select ref={callbackRef} label="Animal" name="animal" defaultValue="dog" options={animalOptions} />
+      <Select ref={callbackRef} label="Animal" name="animal" defaultValue="dog" searchable options={animalOptions} />
     </form></StrictMode>);
     const select = screen.getByRole("combobox", { name: "Animal" }) as HTMLSelectElement;
     expect(callbackRef).toHaveBeenCalledTimes(2);
@@ -257,9 +257,12 @@ describe("shared controls", () => {
     expect(cleanupRef).toHaveBeenCalledTimes(1);
 
     await user.selectOptions(select, "cat");
+    const search = screen.getByRole("searchbox", { name: "Search Animal" });
+    await user.type(search, "ca");
     act(() => select.form!.reset());
     await act(async () => {});
     expect(select).toHaveValue("dog");
+    expect(search).toHaveValue("");
 
     view.unmount();
     expect(cleanupRef).toHaveBeenCalledTimes(2);
