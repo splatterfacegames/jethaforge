@@ -28,10 +28,10 @@ describe('Modal keyboard ownership', () => {
           <input aria-label="Inner field" />
         </Modal>
       </Modal>;
-      return strict ? <StrictMode>{tree}</StrictMode> : tree;
+      return tree;
     }
 
-    const view = render(<NestedModalHarness />);
+    const view = render(strict ? <StrictMode><NestedModalHarness /></StrictMode> : <NestedModalHarness />);
     try {
       const outerDialog = screen.getByRole('dialog', { name: 'Outer' });
       const innerDialog = screen.getByRole('dialog', { name: 'Inner' });
