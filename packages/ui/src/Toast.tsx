@@ -179,9 +179,12 @@ function ToastItem({
       {notification.title && <p className="atelier-toast__title">{notification.title}</p>}
       <p>{notification.message}</p>
       {notification.action && <button type="button" className="atelier-toast__action" disabled={isExiting} onClick={() => {
-        notification.action?.onClick();
-        // Actions may open a modal and unmount this item before an exit timer could run.
-        onDismiss(notification.id);
+        try {
+          notification.action?.onClick();
+        } finally {
+          // Actions may open a modal and unmount this item before an exit timer could run.
+          onDismiss(notification.id);
+        }
       }}>{notification.action.label}</button>}
     </div>
     {notification.dismissible && <button type="button" className="atelier-dialog-icon-button" disabled={isExiting} onClick={() => setIsExiting(true)} aria-label="Dismiss"><X size={16} aria-hidden="true" /></button>}

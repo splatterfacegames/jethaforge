@@ -36,6 +36,27 @@ describe('Toast notifications', () => {
     act(() => vi.advanceTimersByTime(200));
     expect(screen.queryByText('Dismiss me')).toBeNull();
   });
+  it('dismisses a toast when its action throws without consuming the error', () => {
+    const error = new Error('Action failed');
+    const action = vi.fn(() => { throw error; });
+    render(<ToastProvider>{null}</ToastProvider>);
+    act(() => toast.info('Retry available', { duration: 0, action: { label: 'Retry', onClick: action } }));
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    const onError = vi.fn((event: ErrorEvent) => event.preventDefault());
+    window.addEventListener('error', onError);
+    try {
+      fireEvent.click(retry);
+    } finally {
+      window.removeEventListener('error', onError);
+    }
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]?.[0].error).toBe(error);
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Retry available')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    fireEvent.click(retry);
+    expect(action).toHaveBeenCalledTimes(1);
+  });
   it('clears timers when notifications are cleared or the provider unmounts', () => {
     function Controls() { const { clearToasts } = useToast(); return <button onClick={clearToasts}>Clear</button>; }
     const view = render(<ToastProvider><Controls /></ToastProvider>);
