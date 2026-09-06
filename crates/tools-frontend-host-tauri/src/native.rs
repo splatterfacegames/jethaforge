@@ -43,13 +43,16 @@ async fn exchange<R: Runtime>(
         if operation == "end_session" {
             // Encode and persist before publishing the candidate; never destroy child windows here.
             let mut encoded = None;
-            registry.end_session(window.label(), request.clone(), |candidate| {
+            let response = registry.end_session(window.label(), request.clone(), |candidate| {
                 let mut acknowledgement = request.clone();
                 acknowledgement["status"] = Value::String("ended".into());
                 encoded = Some(host_codec().encode_json("HostMessage", &acknowledgement)?);
                 state.save(candidate)
             })?;
-            return Ok(encoded.expect("successful release encoded its acknowledgement"));
+            if let Some(encoded) = encoded {
+                return Ok(encoded);
+            }
+            return host_codec().encode_json("HostMessage", &response);
         }
         let response = registry.exchange(window.label(), request.clone())?;
         if matches!(operation, "detach" | "ready" | "return") {

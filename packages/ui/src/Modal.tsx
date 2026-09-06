@@ -5,28 +5,15 @@
  * Follows accessibility best practices with focus trap and escape key handling.
  */
 
-import { useEffect, useRef, useState, useId, useCallback, type ReactNode, type MouseEvent } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X, LoaderCircle } from 'lucide-react';
 import './dialogs.css';
+import { getTabbableElements } from './focus';
+import { modalLayer, registerModal, subscribeModals, topModal, type ModalEntry } from './modalStack';
 
-// Shared only by this component: nested dialogs own keyboard input and scroll locking.
-const openDialogs: HTMLDivElement[] = [];
 let bodyOverflow = '';
-
-function focusableElements(dialog: HTMLElement): HTMLElement[] {
-  return Array.from(dialog.querySelectorAll<HTMLElement>(
-    'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]'
-  )).filter(element => {
-    if (element.tabIndex < 0 || element.matches(':disabled') || element.closest('[hidden], [inert]')) return false;
-    for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
-      const style = getComputedStyle(ancestor);
-      if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false;
-      if (ancestor === dialog) break;
-    }
-    return true;
-  });
-}
+const ModalParentContext = createContext<ModalEntry | null>(null);
 
 // Size configurations (max-width values in pixels)
 const sizes: Record<string, string> = {
@@ -90,7 +77,18 @@ export function Modal({
   className,
   overlayClassName,
 }: ModalProps) {
+  const parentEntry = useContext(ModalParentContext);
+  const [entry] = useState<ModalEntry>(() => ({ parent: parentEntry, dialog: null }));
   const modalRef = useRef<HTMLDivElement>(null);
+  const attachModalRef = useCallback((node: HTMLDivElement | null) => {
+    modalRef.current = node;
+    entry.dialog = node;
+  }, [entry]);
+  const layer = useSyncExternalStore(
+    subscribeModals,
+    () => modalLayer(entry),
+    () => 1000,
+  );
   const keyboardHandler = useRef<(event: KeyboardEvent) => void>(() => {});
   // Capture before children commit autofocus, and again when a mounted dialog reopens.
   const [focusOrigin, setFocusOrigin] = useState(() => ({ isOpen, element: typeof document === 'undefined' ? null : document.activeElement as HTMLElement | null }));
@@ -109,21 +107,21 @@ export function Modal({
   // Handle overlay click
   const handleOverlayClick = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
-      if (openDialogs.at(-1) === modalRef.current && closeOnOverlayClick && event.target === event.currentTarget) {
+      if (topModal() === entry && closeOnOverlayClick && event.target === event.currentTarget) {
         onClose();
       }
     },
-    [closeOnOverlayClick, onClose]
+    [closeOnOverlayClick, entry, onClose]
   );
 
   useEffect(() => {
     const dialog = modalRef.current;
     if (!isOpen || !dialog) return;
     const previousActiveElement = focusOrigin.element;
-    if (openDialogs.length === 0) bodyOverflow = document.body.style.overflow;
-    openDialogs.push(dialog);
+    if (topModal() === undefined) bodyOverflow = document.body.style.overflow;
+    const unregister = registerModal(entry);
     document.body.style.overflow = 'hidden';
-    const isTop = () => openDialogs.at(-1) === dialog;
+    const isTop = () => topModal() === entry;
     const focusDialog = () => dialog.focus({ preventScroll: true });
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!isTop()) return;
@@ -135,7 +133,7 @@ export function Modal({
         event.stopPropagation();
         if (closeOptions.current.closeOnEscape) closeOptions.current.onClose();
       } else if (event.key === 'Tab') {
-        const elements = focusableElements(dialog);
+        const elements = getTabbableElements(dialog);
         const first = elements[0];
         const last = elements.at(-1);
         if (!first || !last) {
@@ -162,38 +160,51 @@ export function Modal({
     if (!dialog.contains(document.activeElement)) focusDialog();
     return () => {
       const wasTop = isTop();
-      openDialogs.splice(openDialogs.indexOf(dialog), 1);
+      unregister();
       keyboardHandler.current = () => {};
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('focusin', containFocus);
-      if (openDialogs.length === 0) document.body.style.overflow = bodyOverflow;
       if (wasTop) {
-        if (previousActiveElement?.isConnected) previousActiveElement.focus({ preventScroll: true });
-        else openDialogs.at(-1)?.focus({ preventScroll: true });
+        const survivingTop = topModal();
+        if (survivingTop?.dialog) {
+          if (
+            previousActiveElement?.isConnected &&
+            survivingTop.dialog.contains(previousActiveElement)
+          ) previousActiveElement.focus({ preventScroll: true });
+          else survivingTop.dialog.focus({ preventScroll: true });
+        } else if (previousActiveElement?.isConnected) {
+          previousActiveElement.focus({ preventScroll: true });
+        }
       }
+      if (topModal() === undefined) document.body.style.overflow = bodyOverflow;
     };
-  }, [isOpen, focusOrigin]);
+  }, [entry, focusOrigin, isOpen]);
 
   // Don't render if not open
   if (!isOpen || typeof document === 'undefined') return null;
 
-  return createPortal(
-    <div className={['atelier-modal-overlay', overlayClassName].filter(Boolean).join(' ')} data-placement={placement} onClick={handleOverlayClick}
-      onKeyDown={event => {
-        // Portals bubble through the React tree: contain input before parent dialog traps run.
-        keyboardHandler.current(event.nativeEvent);
-        event.stopPropagation();
-      }}>
-      <div ref={modalRef} aria-modal="true" role="dialog" aria-labelledby={dialogLabelledBy} aria-label={dialogLabel}
-        tabIndex={-1} className={['atelier-modal', className].filter(Boolean).join(' ')} style={{ maxWidth: sizes[size] || sizes.md }}>
-        {(title || showCloseButton) && <div className="atelier-modal__header">
-          {title && <h2 id={titleId}>{title}</h2>}
-          {showCloseButton && <button type="button" className="atelier-dialog-icon-button" onClick={onClose} aria-label="Close modal"><X size={20} aria-hidden="true" /></button>}
-        </div>}
-        <div className="atelier-modal__content">{children}</div>
-        {footer && <div className="atelier-modal__footer">{footer}</div>}
-      </div>
-    </div>, document.body
+  return (
+    <ModalParentContext.Provider value={entry}>
+      {createPortal(
+        <div className={['atelier-modal-overlay', overlayClassName].filter(Boolean).join(' ')} data-placement={placement} onClick={handleOverlayClick}
+          style={{ zIndex: layer }}
+          onKeyDown={event => {
+            // Portals bubble through the React tree: contain input before parent dialog traps run.
+            keyboardHandler.current(event.nativeEvent);
+            event.stopPropagation();
+          }}>
+          <div ref={attachModalRef} aria-modal="true" role="dialog" aria-labelledby={dialogLabelledBy} aria-label={dialogLabel}
+            tabIndex={-1} className={['atelier-modal', className].filter(Boolean).join(' ')} style={{ maxWidth: sizes[size] || sizes.md }}>
+            {(title || showCloseButton) && <div className="atelier-modal__header">
+              {title && <h2 id={titleId}>{title}</h2>}
+              {showCloseButton && <button type="button" className="atelier-dialog-icon-button" onClick={onClose} aria-label="Close modal"><X size={20} aria-hidden="true" /></button>}
+            </div>}
+            <div className="atelier-modal__content">{children}</div>
+            {footer && <div className="atelier-modal__footer">{footer}</div>}
+          </div>
+        </div>, document.body
+      )}
+    </ModalParentContext.Provider>
   );
 }
 

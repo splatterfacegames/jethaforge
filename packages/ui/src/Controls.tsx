@@ -86,20 +86,70 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   const generatedId = useId();
   const inputId = id ?? generatedId;
   const [query, setQuery] = useState("");
-  const [localValue, setLocalValue] = useState<string | string[]>(defaultValue ?? (multiple ? [] : ""));
-  const selected = value ?? localValue;
-  const selectedValues = new Set(Array.isArray(selected) ? selected : [selected]);
+  const controlled = value !== undefined;
+  const [localSelection, setLocalSelection] = useState<string | string[]>(defaultValue ?? (multiple ? [] : ""));
+  const selectionForFiltering = controlled ? value : localSelection;
+  const selectedValues = new Set(Array.isArray(selectionForFiltering) ? selectionForFiltering : [selectionForFiltering]);
   const invalid = !!errorMessage || state === "error";
   const message = errorMessage ?? helperText;
+  const nativeRef = useRef<HTMLSelectElement | null>(null);
+  const attachRef = useCallback((node: HTMLSelectElement | null) => {
+    nativeRef.current = node;
+    if (typeof ref === "function") {
+      const cleanup = (ref as (instance: HTMLSelectElement | null) => void | (() => void))(node);
+      if (typeof cleanup === "function") {
+        return () => {
+          if (nativeRef.current === node) nativeRef.current = null;
+          cleanup();
+        };
+      }
+    } else if (ref) ref.current = node;
+  }, [ref]);
+  const latestControlled = useRef(value);
+  const latestMultiple = useRef(Boolean(multiple));
+  latestControlled.current = value;
+  latestMultiple.current = Boolean(multiple);
+  const selectionProps = controlled ? { value } : { defaultValue: defaultValue ?? (multiple ? [] : "") };
+  useEffect(() => {
+    const node = nativeRef.current;
+    if (!node) return;
+    let live = true;
+    const handleReset = (event: Event) => {
+      if (event.target !== node.form) return;
+      queueMicrotask(() => {
+        if (!live || event.defaultPrevented || nativeRef.current !== node) return;
+        const controlledValue = latestControlled.current;
+        if (controlledValue !== undefined) {
+          const values = new Set(Array.isArray(controlledValue) ? controlledValue : [controlledValue]);
+          for (const option of node.options) option.selected = values.has(option.value);
+          return;
+        }
+        const next = latestMultiple.current
+          ? Array.from(node.selectedOptions, (option) => option.value)
+          : node.value;
+        setLocalSelection(next);
+        setQuery("");
+      });
+    };
+    node.ownerDocument.addEventListener("reset", handleReset);
+    return () => {
+      live = false;
+      node.ownerDocument.removeEventListener("reset", handleReset);
+    };
+  }, [props.form]);
   return <Field id={inputId} label={label} message={message} state={invalid ? "error" : state} fullWidth={fullWidth} className={containerClassName}>
     {searchable && <input type="search" className="atelier-input atelier-select-search" aria-label={`Search ${label ?? props["aria-label"] ?? "options"}`} aria-controls={inputId} disabled={props.disabled} value={query} onChange={event => setQuery(event.target.value)} />}
-    <select {...props} ref={ref} id={inputId} multiple={multiple} value={selected} onChange={event => {
+    <select {...props} ref={attachRef} id={inputId} multiple={multiple} {...selectionProps} onChange={event => {
       const next = multiple ? Array.from(event.currentTarget.selectedOptions, option => option.value) : event.currentTarget.value;
-      setLocalValue(next);
+      if (!controlled) setLocalSelection(next);
       onChange?.(next);
     }} className={cx("atelier-input", className)} data-size={size} data-variant={variant} aria-invalid={invalid || props["aria-invalid"]} aria-describedby={describedBy(props["aria-describedby"], message ? `${inputId}-helper` : undefined)}>
       {!multiple && <option value="" disabled>{placeholder}</option>}
-      {options.filter(option => selectedValues.has(option.value) || option.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+      {options.map(option => {
+        const matchesQuery = option.label.toLocaleLowerCase().includes(query.toLocaleLowerCase());
+        const hidden = !selectedValues.has(option.value) && !matchesQuery;
+        return <option key={option.value} value={option.value} disabled={option.disabled} hidden={hidden}>{option.label}</option>;
+      })}
     </select>
   </Field>;
 });

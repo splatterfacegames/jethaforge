@@ -7,6 +7,7 @@ import {
   type SettingFieldDefinition,
   type SettingsRegistration,
 } from "./settings";
+import { getTabbableElements } from "./focus";
 
 /** An app-owned editor, kept outside the serializable settings registration. */
 export interface SettingsExtensionSection {
@@ -152,9 +153,10 @@ export function SettingsScreen({ registration, open, onOpenChange, initialValues
     }
   };
   const trapFocus = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (event.key !== "Tab") return;
-    const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])") ?? [])
-      .filter((element) => !element.hasAttribute("hidden"));
+    if (event.key !== "Tab" || event.defaultPrevented) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const focusable = getTabbableElements(dialog);
     if (!focusable.length) return;
     const index = focusable.indexOf(document.activeElement as HTMLElement);
     const next = event.shiftKey ? (index <= 0 ? focusable.length - 1 : index - 1) : (index === focusable.length - 1 ? 0 : index + 1);

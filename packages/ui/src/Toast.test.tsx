@@ -5,6 +5,11 @@ import { ToastProvider, toast, useToast } from './Toast';
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
+function ToastCount() {
+  const { toasts } = useToast();
+  return <output data-testid="toast-count">{toasts.length}</output>;
+}
+
 describe('Toast notifications', () => {
   it('announces ordinary messages politely and errors assertively, then auto dismisses', () => {
     render(<ToastProvider><span>App</span></ToastProvider>);
@@ -89,13 +94,96 @@ it('defers action notifications until a modal releases keyboard focus', async ()
   const dialog = document.createElement('div');
   dialog.setAttribute('aria-modal', 'true');
   document.body.append(dialog);
-  render(<ToastProvider>{null}</ToastProvider>);
-  act(() => toast.info('Action waiting', { duration: 1000, action: { label: 'Proceed', onClick: () => {} } }));
-  expect(screen.queryByText('Action waiting')).toBeNull();
-  act(() => vi.advanceTimersByTime(5000));
-  await act(async () => { dialog.remove(); });
-  expect(screen.getByText('Action waiting')).toBeTruthy();
-  expect(screen.getByText('Proceed')).toBeTruthy();
+  try {
+    render(<ToastProvider>{null}</ToastProvider>);
+    act(() => toast.info('Action waiting', { duration: 1000, action: { label: 'Proceed', onClick: () => {} } }));
+    expect(screen.queryByText('Action waiting')).toBeNull();
+    act(() => vi.advanceTimersByTime(5000));
+    await act(async () => { dialog.remove(); });
+    expect(screen.getByText('Action waiting')).toBeTruthy();
+    expect(screen.getByText('Proceed')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(999));
+    expect(screen.getByText('Action waiting')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByRole('status')).toHaveAttribute('data-exiting', 'true');
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.queryByText('Action waiting')).toBeNull();
+  } finally { dialog.remove(); }
+});
+
+it('removes a manually exiting action toast while a modal defers it', async () => {
+  const dialog = document.createElement('div');
+  dialog.setAttribute('aria-modal', 'true');
+  const view = render(<ToastProvider><ToastCount /></ToastProvider>);
+  try {
+    act(() => toast.info('Retry available', { duration: 0, action: { label: 'Retry', onClick: () => {} } }));
+    fireEvent.click(screen.getByLabelText('Dismiss'));
+    expect(screen.getByText('Retry available').closest('[role="status"]')).toHaveAttribute('data-exiting', 'true');
+
+    await act(async () => { document.body.append(dialog); });
+    expect(screen.queryByText('Retry available')).toBeNull();
+    expect(screen.queryByText('Retry')).toBeNull();
+    expect(screen.getByTestId('toast-count')).toHaveTextContent('1');
+
+    act(() => vi.advanceTimersByTime(250));
+    expect(screen.getByTestId('toast-count')).toHaveTextContent('0');
+
+    await act(async () => { dialog.remove(); });
+    expect(screen.queryByText('Retry available')).toBeNull();
+    expect(screen.queryByText('Retry')).toBeNull();
+  } finally {
+    dialog.remove();
+    view.unmount();
+  }
+});
+
+it('removes an automatically exiting toast while the modal stays open', async () => {
+  const dialog = document.createElement('div');
+  dialog.setAttribute('aria-modal', 'true');
+  const view = render(<ToastProvider><ToastCount /></ToastProvider>);
+  try {
+    act(() => toast.info('Automatic retry', { duration: 100, action: { label: 'Retry', onClick: () => {} } }));
+    act(() => vi.advanceTimersByTime(100));
+    expect(screen.getByText('Automatic retry').closest('[role="status"]')).toHaveAttribute('data-exiting', 'true');
+
+    await act(async () => { document.body.append(dialog); });
+    expect(screen.queryByText('Automatic retry')).toBeNull();
+    expect(screen.queryByText('Retry')).toBeNull();
+    expect(screen.getByTestId('toast-count')).toHaveTextContent('1');
+
+    act(() => vi.advanceTimersByTime(250));
+    expect(screen.getByTestId('toast-count')).toHaveTextContent('0');
+  } finally {
+    dialog.remove();
+    view.unmount();
+  }
+});
+
+it('finishes automatic exit when the modal closes before 200 ms', async () => {
+  const dialog = document.createElement('div');
+  dialog.setAttribute('aria-modal', 'true');
+  const view = render(<ToastProvider><ToastCount /></ToastProvider>);
+  try {
+    act(() => toast.info('Closeable retry', { duration: 100, action: { label: 'Retry', onClick: () => {} } }));
+    act(() => vi.advanceTimersByTime(100));
+    expect(screen.getByText('Closeable retry').closest('[role="status"]')).toHaveAttribute('data-exiting', 'true');
+
+    await act(async () => { document.body.append(dialog); });
+    expect(screen.queryByText('Closeable retry')).toBeNull();
+    act(() => vi.advanceTimersByTime(100));
+
+    await act(async () => { dialog.remove(); });
+    expect(screen.getByText('Closeable retry').closest('[role="status"]')).toHaveAttribute('data-exiting', 'true');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeDisabled();
+
+    act(() => vi.advanceTimersByTime(100));
+    expect(screen.getByTestId('toast-count')).toHaveTextContent('0');
+    expect(screen.queryByText('Closeable retry')).toBeNull();
+  } finally {
+    dialog.remove();
+    view.unmount();
+  }
 });
 
 

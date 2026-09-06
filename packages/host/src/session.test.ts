@@ -15,6 +15,58 @@ function broker() {
  return {exchange, commit(){status='committed';state={...state,owned_panel_ids:[]}}, returned(){state={...state,owned_panel_ids:['editor']}},cancel(){status='cancelled'}};
 }
 describe('acknowledged window host session',()=>{
+ it('publishes terminal empty ownership and ignores a state response that resolves after release',async()=>{
+  let resolveState:((bytes:Uint8Array)=>void)|undefined;
+  const exchange=async(bytes:Uint8Array)=>{
+   const q=hostCodec.decodeJson('HostMessage',bytes);
+   if(q.operation==='bootstrap')return hostCodec.encodeJson('HostMessage',identity);
+   if(q.operation==='state')return new Promise<Uint8Array>(resolve=>{resolveState=resolve});
+   if(q.operation==='end_session')return hostCodec.encodeJson('HostMessage',{...identity,status:'ended'});
+   throw new Error(`Unexpected operation ${q.operation}`);
+  };
+  const host=await createWindowHostSession({exchange,appId:'atelier',projectId:'p1',panelIds:['editor'],pollIntervalMs:5});
+  const snapshots:string[][]=[];
+  host.subscribeOwnedPanels(panelIds=>snapshots.push([...panelIds]));
+  await vi.waitFor(()=>expect(resolveState).toBeDefined());
+  await host.endSession();
+  expect(snapshots).toEqual([['editor'],[]]);
+  expect(host.ownedPanelIds).toEqual([]);
+  resolveState!(hostCodec.encodeJson('HostMessage',{...identity,owned_panel_ids:['editor'],ownership_revision:'999'}));
+  await new Promise(resolve=>setTimeout(resolve,0));
+  expect(snapshots).toEqual([['editor'],[]]);
+  expect(host.ownedPanelIds).toEqual([]);
+ });
+ it('commits release when terminal ownership callbacks and diagnostics throw',async()=>{
+  const terminalError=new Error('terminal callback failed');
+  const first=vi.fn((panelIds:readonly string[])=>{if(panelIds.length===0)throw terminalError});
+  const second=vi.fn();
+  const returned=vi.fn();
+  const diagnostics:unknown[]=[];
+  let stateCalls=0;
+  const exchange=async(bytes:Uint8Array)=>{
+   const q=hostCodec.decodeJson('HostMessage',bytes);
+   if(q.operation==='bootstrap')return hostCodec.encodeJson('HostMessage',identity);
+   if(q.operation==='state'){stateCalls++;return hostCodec.encodeJson('HostMessage',identity)}
+   if(q.operation==='end_session')return hostCodec.encodeJson('HostMessage',{...identity,status:'ended'});
+   throw new Error(`Unexpected operation ${q.operation}`);
+  };
+  const host=await createWindowHostSession({exchange,appId:'atelier',projectId:'p1',panelIds:['editor'],pollIntervalMs:5,onError:error=>{diagnostics.push(error);throw new Error('diagnostic callback failed')}});
+  host.subscribeOwnedPanels(first);
+  host.subscribeOwnedPanels(second);
+  host.subscribeReturnedPanels(returned);
+  await expect(host.endSession()).resolves.toBeUndefined();
+  expect(first).toHaveBeenCalledTimes(2);
+  expect(first).toHaveBeenNthCalledWith(1,['editor']);
+  expect(first).toHaveBeenNthCalledWith(2,[]);
+  expect(second).toHaveBeenCalledTimes(2);
+  expect(second).toHaveBeenNthCalledWith(1,['editor']);
+  expect(second).toHaveBeenNthCalledWith(2,[]);
+  expect(diagnostics).toEqual([terminalError]);
+  expect(returned).not.toHaveBeenCalled();
+  expect(host.ownedPanelIds).toEqual([]);
+  await new Promise(resolve=>setTimeout(resolve,20));
+  expect(stateCalls).toBe(0);
+ });
  it('sends authenticated end with layout, stops polling only after success, and rejects reuse',async()=>{
   let fail=true;const calls:Record<string,any>[]=[];
   const exchange=async(bytes:Uint8Array)=>{const q=hostCodec.decodeJson('HostMessage',bytes);calls.push(q);if(q.operation==='end_session'&&fail)throw new Error('save failed');return hostCodec.encodeJson('HostMessage',{...identity,status:q.operation==='end_session'?'ended':undefined})};

@@ -1,10 +1,16 @@
-import { createRef } from "react";
-import { render, screen } from "@testing-library/react";
+import { StrictMode, createRef } from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Button, ButtonGroup, Checkbox, Input, Select, Switch, Textarea } from "./Controls";
 import { semanticTokens } from "./tokens";
 import { readFileSync } from "node:fs";
+
+const animalOptions = [
+  { value: "cat", label: "Cat" },
+  { value: "dog", label: "Dog" },
+  { value: "bird", label: "Bird" },
+];
 
 const shellCss = readFileSync("packages/ui/src/styles.css", "utf8");
 const controlsCss = readFileSync("packages/ui/src/controls.css", "utf8");
@@ -108,6 +114,250 @@ describe("shared controls", () => {
     expect(change).not.toHaveBeenCalled();
     await userEvent.selectOptions(select, "bird");
     expect(change).toHaveBeenLastCalledWith("bird");
+  });
+
+  it("starts an omitted single select on its disabled placeholder", () => {
+    const change = vi.fn();
+    const formRef = createRef<HTMLFormElement>();
+    render(<form ref={formRef}>
+      <Select label="Animal" name="animal" onChange={change} options={animalOptions} />
+    </form>);
+    const select = screen.getByRole("combobox", { name: "Animal" }) as HTMLSelectElement;
+    const placeholder = select.options[0];
+    expect(select.value).toBe("");
+    expect(placeholder.selected).toBe(true);
+    expect(placeholder.defaultSelected).toBe(true);
+    expect(Array.from(select.options).slice(1).every((option) => !option.selected)).toBe(true);
+    expect(new FormData(formRef.current!).get("animal")).toBe("");
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("keeps an omitted single select empty while searching and after reset", async () => {
+    const user = userEvent.setup();
+    const change = vi.fn();
+    const formRef = createRef<HTMLFormElement>();
+    render(<form ref={formRef}>
+      <Select label="Animal" name="animal" searchable onChange={change} options={animalOptions} />
+    </form>);
+    const select = screen.getByRole("combobox", { name: "Animal" }) as HTMLSelectElement;
+    const placeholder = select.options[0];
+    const search = screen.getByRole("searchbox", { name: "Search Animal" });
+    expect(select.value).toBe("");
+    await user.type(search, "dog");
+    expect(select.value).toBe("");
+    await user.selectOptions(select, "dog");
+    expect(select.value).toBe("dog");
+    change.mockClear();
+
+    act(() => formRef.current!.reset());
+    expect(select.value).toBe("");
+    expect(placeholder.selected).toBe(true);
+    expect(placeholder.defaultSelected).toBe(true);
+    expect(Array.from(select.options).slice(1).every((option) => !option.selected)).toBe(true);
+    expect(new FormData(formRef.current!).get("animal")).toBe("");
+    expect(change).not.toHaveBeenCalled();
+    await act(async () => {});
+    expect(search).toHaveValue("");
+  });
+
+  it("starts and resets an omitted multiple select with no selected options", async () => {
+    const user = userEvent.setup();
+    const change = vi.fn();
+    const formRef = createRef<HTMLFormElement>();
+    render(<form ref={formRef}>
+      <Select label="Tags" name="tags" multiple onChange={change} options={animalOptions} />
+    </form>);
+    const select = screen.getByRole("listbox", { name: "Tags" }) as HTMLSelectElement;
+    expect(Array.from(select.selectedOptions)).toHaveLength(0);
+    expect(new FormData(formRef.current!).getAll("tags")).toEqual([]);
+    await user.selectOptions(select, "dog");
+    expect(Array.from(select.selectedOptions, (option) => option.value)).toEqual(["dog"]);
+    change.mockClear();
+
+    act(() => formRef.current!.reset());
+    expect(Array.from(select.options).filter((option) => option.selected)).toHaveLength(0);
+    expect(Array.from(select.options).every((option) => !option.selected)).toBe(true);
+    expect(new FormData(formRef.current!).getAll("tags")).toEqual([]);
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("restores a non-first single default through form.reset and a reset button", async () => {
+    const user = userEvent.setup();
+    const change = vi.fn();
+    const formRef = createRef<HTMLFormElement>();
+    render(<form ref={formRef}>
+      <Select label="Animal" name="animal" defaultValue="dog" onChange={change} options={animalOptions} />
+      <button type="reset">Reset native select</button>
+    </form>);
+    const select = screen.getByRole("combobox", { name: "Animal" });
+    const form = formRef.current!;
+    expect(select).toHaveValue("dog");
+    await user.selectOptions(select, "cat");
+    change.mockClear();
+
+    act(() => form.reset());
+    expect(select).toHaveValue("dog");
+    expect(new FormData(form).get("animal")).toBe("dog");
+    expect(change).not.toHaveBeenCalled();
+
+    await user.selectOptions(select, "cat");
+    change.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Reset native select" }));
+    expect(select).toHaveValue("dog");
+    expect(new FormData(form).get("animal")).toBe("dog");
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("restores multiple defaults through search and rerender", async () => {
+    const user = userEvent.setup();
+    const change = vi.fn();
+    const formRef = createRef<HTMLFormElement>();
+    const view = render(<form ref={formRef}>
+      <Select label="Tags" name="tags" searchable multiple defaultValue={["dog", "bird"]} onChange={change} options={animalOptions} />
+    </form>);
+    const select = screen.getByRole("listbox", { name: "Tags" }) as HTMLSelectElement;
+    const form = formRef.current!;
+    await user.deselectOptions(select, ["dog", "bird"]);
+    await user.selectOptions(select, "cat");
+    expect(Array.from(select.selectedOptions, (option) => option.value)).toEqual(["cat"]);
+    const search = screen.getByRole("searchbox", { name: "Search Tags" });
+    await user.type(search, "cat");
+    const callsBeforeReset = change.mock.calls.length;
+
+    act(() => form.reset());
+    expect(Array.from(select.selectedOptions, (option) => option.value)).toEqual(["dog", "bird"]);
+    expect(new FormData(form).getAll("tags")).toEqual(["dog", "bird"]);
+    expect(change).toHaveBeenCalledTimes(callsBeforeReset);
+
+    await act(async () => {});
+    expect(search).toHaveValue("");
+    view.rerender(<form ref={formRef}>
+      <Select label="Tags" name="tags" searchable multiple defaultValue={["dog", "bird"]} onChange={change} options={animalOptions} />
+    </form>);
+    const searchAfterRerender = screen.getByRole("searchbox", { name: "Search Tags" });
+    await user.type(searchAfterRerender, "cat");
+    expect(screen.getByRole("option", { name: "Dog" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Bird" })).toBeInTheDocument();
+    expect(Array.from(select.selectedOptions, (option) => option.value)).toEqual(["dog", "bird"]);
+    expect(new FormData(form).getAll("tags")).toEqual(["dog", "bird"]);
+  });
+
+  it("leaves selection and search unchanged when form reset is prevented", async () => {
+    const user = userEvent.setup();
+    const change = vi.fn();
+    render(<form onReset={(event) => event.preventDefault()}>
+      <Select label="Animal" name="animal" searchable defaultValue="dog" onChange={change} options={animalOptions} />
+    </form>);
+    const select = screen.getByRole("combobox", { name: "Animal" }) as HTMLSelectElement;
+    await user.selectOptions(select, "cat");
+    const search = screen.getByRole("searchbox", { name: "Search Animal" });
+    await user.type(search, "ca");
+    change.mockClear();
+
+    act(() => select.form!.reset());
+    await act(async () => {});
+    expect(select).toHaveValue("cat");
+    expect(search).toHaveValue("ca");
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("resets a select owned by an external form", async () => {
+    const user = userEvent.setup();
+    render(<>
+      <form id="external-form" />
+      <Select form="external-form" label="Animal" name="animal" defaultValue="dog" options={animalOptions} />
+    </>);
+    const select = screen.getByRole("combobox", { name: "Animal" }) as HTMLSelectElement;
+    const form = document.getElementById("external-form") as HTMLFormElement;
+    await user.selectOptions(select, "cat");
+    act(() => form.reset());
+    await act(async () => {});
+    expect(select).toHaveValue("dog");
+    expect(new FormData(form).get("animal")).toBe("dog");
+  });
+
+  it("reapplies the controlled value after a native form reset", async () => {
+    const change = vi.fn();
+    const formRef = createRef<HTMLFormElement>();
+    render(<form ref={formRef}>
+      <Select label="Animal" name="animal" value="bird" defaultValue="dog" onChange={change} options={animalOptions} />
+    </form>);
+    const select = screen.getByRole("combobox", { name: "Animal" }) as HTMLSelectElement;
+    act(() => formRef.current!.reset());
+    await act(async () => {});
+    expect(select).toHaveValue("bird");
+    expect(new FormData(formRef.current!).get("animal")).toBe("bird");
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("cancels queued reset bookkeeping when an uncontrolled select unmounts", async () => {
+    const change = vi.fn();
+    const callbackRef = vi.fn();
+    const view = render(<form data-testid="reset-form">
+      <Select ref={callbackRef} label="Animal" name="animal" defaultValue="dog" onChange={change} options={animalOptions} />
+    </form>);
+    const select = screen.getByRole("combobox", { name: "Animal" }) as HTMLSelectElement;
+    const form = select.form!;
+    expect(callbackRef).toHaveBeenNthCalledWith(1, select);
+
+    act(() => {
+      form.reset();
+      view.rerender(<form data-testid="reset-form" />);
+    });
+    await act(async () => {});
+    expect(change).not.toHaveBeenCalled();
+    expect(callbackRef).toHaveBeenLastCalledWith(null);
+  });
+
+  it("preserves callback-ref cleanup on replacement and detach", () => {
+    const firstCleanup = vi.fn();
+    const secondCleanup = vi.fn();
+    const firstRef = vi.fn((node: HTMLSelectElement | null) => {
+      if (node) return () => firstCleanup();
+    });
+    const secondRef = vi.fn((node: HTMLSelectElement | null) => {
+      if (node) return () => secondCleanup();
+    });
+    const view = render(<Select ref={firstRef} label="Animal" options={animalOptions} />);
+    const select = screen.getByRole("combobox", { name: "Animal" });
+    expect(firstRef).toHaveBeenCalledWith(select);
+
+    view.rerender(<Select ref={secondRef} label="Animal" options={animalOptions} />);
+    expect(firstCleanup).toHaveBeenCalledTimes(1);
+    expect(firstRef).toHaveBeenCalledTimes(1);
+    expect(secondRef).toHaveBeenCalledTimes(1);
+    expect(secondRef).toHaveBeenCalledWith(select);
+
+    view.unmount();
+    expect(secondCleanup).toHaveBeenCalledTimes(1);
+    expect(secondRef).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-attaches callback refs under root StrictMode without a stale native node", async () => {
+    const user = userEvent.setup();
+    const cleanupRef = vi.fn();
+    const callbackRef = vi.fn((node: HTMLSelectElement | null) => {
+      if (node) return cleanupRef;
+    });
+    const view = render(<StrictMode><form>
+      <Select ref={callbackRef} label="Animal" name="animal" defaultValue="dog" searchable options={animalOptions} />
+    </form></StrictMode>);
+    const select = screen.getByRole("combobox", { name: "Animal" }) as HTMLSelectElement;
+    expect(callbackRef).toHaveBeenCalledTimes(2);
+    expect(callbackRef.mock.calls.every(([node]) => node === select)).toBe(true);
+    expect(cleanupRef).toHaveBeenCalledTimes(1);
+
+    await user.selectOptions(select, "cat");
+    const search = screen.getByRole("searchbox", { name: "Search Animal" });
+    await user.type(search, "ca");
+    act(() => select.form!.reset());
+    await act(async () => {});
+    expect(select).toHaveValue("dog");
+    expect(search).toHaveValue("");
+
+    view.unmount();
+    expect(cleanupRef).toHaveBeenCalledTimes(2);
+    expect(callbackRef).toHaveBeenCalledTimes(2);
   });
 
   it("supports search and multiple select values", async () => {
