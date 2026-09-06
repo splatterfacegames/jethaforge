@@ -109,4 +109,117 @@ describe("controlled panel activation", () => {
     expect(view.panel("b")).toHaveFocus();
     expect(view.changed.mock.lastCall?.[0]).toEqual(activatePanel(saved, "b"));
   });
+
+  it("waits for a current second load before activating and preserves its restored library", async () => {
+    const reads: Array<(value: PreferenceReadResult) => void> = [];
+    const write = vi.fn(async () => ({ ok: true as const }));
+    const preferenceAdapter: PreferenceAdapter = { read: () => new Promise((resolve) => { reads.push(resolve); }), write };
+    const first: DockLayout = { version: 1, root: { kind: "tabs", id: "first", panels: ["a"], active: "a" }, floating: [] };
+    const saved: DockLayout = { version: 1, root: null, floating: [{ x: 44, y: 66, width: 430, height: 320, group: { kind: "tabs", id: "saved", panels: ["a", "b"], active: "a" } }] };
+    const view = render(<DockWorkspace panels={[panels[0]]} defaultLayout={tabs} actions={[]} registration={{ appId: "second-load", preferenceAdapter }} />);
+    await act(async () => reads[0]({ values: { library: JSON.stringify({ version: 1, current: first, selected: "", layouts: {} }) } }));
+    write.mockClear();
+    view.rerender(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "second-load", preferenceAdapter, panelActivation: { panelId: "b", requestId: 1 } }} />);
+    expect(reads).toHaveLength(2);
+    expect(write).not.toHaveBeenCalled();
+    expect(view.container.querySelector('[data-dock-panel="b"]')).not.toHaveFocus();
+    await act(async () => reads[1]({ values: { library: JSON.stringify({ version: 1, current: saved, selected: "Named", layouts: { Named: saved } }) } }));
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("data-floating", "true");
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveFocus();
+    expect(write).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /Layouts/ }));
+    expect(screen.getByRole("option", { name: "Named" })).toBeInTheDocument();
+  });
+
+  it("retains a current-load unknown-panel warning while applying a second-load activation", async () => {
+    const reads: Array<(value: PreferenceReadResult) => void> = [];
+    const write = vi.fn(async () => ({ ok: true as const }));
+    const preferenceAdapter: PreferenceAdapter = { read: () => new Promise((resolve) => { reads.push(resolve); }), write };
+    const first: DockLayout = { version: 1, root: { kind: "tabs", id: "first", panels: ["a", "b"], active: "a" }, floating: [] };
+    const savedWithUnknown: DockLayout = { version: 1, root: { kind: "tabs", id: "saved", panels: ["a", "b", "missing"], active: "a" }, floating: [] };
+    const view = render(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "warning-reload", preferenceAdapter }} />);
+    await act(async () => reads[0]({ values: { library: JSON.stringify({ version: 1, current: first, selected: "", layouts: {} }) } }));
+    write.mockClear();
+    view.rerender(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "warning-reload", preferenceAdapter, reportUnknownPanels: true, panelActivation: { panelId: "b", requestId: 1 } }} />);
+    expect(reads).toHaveLength(2);
+    expect(write).not.toHaveBeenCalled();
+    await act(async () => reads[1]({ values: { library: JSON.stringify({ version: 1, current: savedWithUnknown, selected: "", layouts: { Saved: savedWithUnknown } }) } }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Some saved panels are unavailable");
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveFocus();
+  });
+
+  it("fences an activation observed in workspace A from workspace B and does not replay it on return", async () => {
+    const reads: Array<(value: PreferenceReadResult) => void> = [];
+    const write = vi.fn(async () => ({ ok: true as const }));
+    const preferenceAdapter: PreferenceAdapter = { read: () => new Promise((resolve) => { reads.push(resolve); }), write };
+    const activeA: DockLayout = { version: 1, root: { kind: "tabs", id: "a", panels: ["a", "b"], active: "a" }, floating: [] };
+    const activeB: DockLayout = { version: 1, root: { kind: "tabs", id: "b", panels: ["a", "b"], active: "a" }, floating: [] };
+    const view = render(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "scope-a", workspaceId: "A", preferenceAdapter, panelActivation: { panelId: "b", requestId: "same" } }} />);
+    await act(async () => {});
+    expect(reads).toHaveLength(1);
+    view.rerender(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "scope-b", workspaceId: "B", preferenceAdapter, panelActivation: { panelId: "b", requestId: "same" } }} />);
+    expect(reads).toHaveLength(2);
+    write.mockClear();
+    await act(async () => reads[1]({ values: { library: JSON.stringify({ version: 1, current: activeB, selected: "", layouts: {} }) } }));
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
+    expect(view.container.querySelector('[data-dock-panel="b"]')).not.toHaveFocus();
+    expect(write).not.toHaveBeenCalled();
+    await act(async () => reads[0]({ values: { library: JSON.stringify({ version: 1, current: activeA, selected: "", layouts: {} }) } }));
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
+    view.rerender(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "scope-b", workspaceId: "B", preferenceAdapter, panelActivation: { panelId: "b", requestId: "changed" } }} />);
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveFocus();
+    write.mockClear();
+    view.rerender(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "scope-a", workspaceId: "A", preferenceAdapter, panelActivation: { panelId: "b", requestId: "changed" } }} />);
+    expect(reads).toHaveLength(3);
+    await act(async () => reads[2]({ values: { library: JSON.stringify({ version: 1, current: activeA, selected: "", layouts: {} }) } }));
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
+  });
+
+  it("waits for authoritative ownership before deciding an activation", async () => {
+    let publish!: (ids: readonly string[]) => void;
+    const write = vi.fn(async () => ({ ok: true as const }));
+    const windowHost = { ownedPanelIds: undefined, detachPanel: vi.fn(async () => {}), subscribeOwnedPanels: (listener: typeof publish) => { publish = listener; return () => {}; } };
+    const view = setup(tabs, { appId: "authoritative", windowHost, preferenceAdapter: { read: async () => ({ values: {} }), write }, panelActivation: { panelId: "b", requestId: 1 } }, panels);
+    await act(async () => {});
+    expect(view.panel("b")).toHaveAttribute("hidden");
+    expect(view.panel("b")).not.toHaveFocus();
+    expect(write).not.toHaveBeenCalled();
+    act(() => publish(["a"]));
+    expect(view.panel("b")).toHaveAttribute("hidden");
+    act(() => publish(["a", "b"]));
+    expect(view.panel("b")).toHaveAttribute("hidden");
+  });
+
+  it("activates only when the first authoritative ownership snapshot includes the target", async () => {
+    let publish!: (ids: readonly string[]) => void;
+    const windowHost = { ownedPanelIds: undefined, detachPanel: vi.fn(async () => {}), subscribeOwnedPanels: (listener: typeof publish) => { publish = listener; return () => {}; } };
+    const view = setup(tabs, { appId: "authoritative-includes", windowHost, panelActivation: { panelId: "b", requestId: 1 } });
+    await act(async () => {});
+    expect(view.panel("b")).toHaveAttribute("hidden");
+    act(() => publish(["a", "b"]));
+    expect(view.panel("b")).not.toHaveAttribute("hidden");
+    expect(view.panel("b")).toHaveFocus();
+  });
+
+  it("gives a simultaneous command precedence over convenience activation and does not suppress later convenience requests", async () => {
+    const onCommandResult = vi.fn();
+    const view = render(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "precedence", panelActivation: { panelId: "b", requestId: 1 } }} command={{ requestId: "command-1", kind: "activate", panelId: "a" }} onCommandResult={onCommandResult} />);
+    await act(async () => {});
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
+    expect(view.container.querySelector('[data-dock-panel="b"]')).not.toHaveFocus();
+    expect(onCommandResult).toHaveBeenCalledWith({ requestId: "command-1", status: "applied" });
+    view.rerender(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "precedence", panelActivation: { panelId: "b", requestId: 2 } }} command={{ requestId: "command-1", kind: "activate", panelId: "a" }} onCommandResult={onCommandResult} />);
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveFocus();
+  });
+
+  it("gives a readiness-delayed reset precedence over convenience activation", async () => {
+    let resolve!: (value: PreferenceReadResult) => void;
+    const preferenceAdapter: PreferenceAdapter = { read: () => new Promise((done) => { resolve = done; }), write: vi.fn(async () => ({ ok: true as const })) };
+    const onCommandResult = vi.fn();
+    const view = render(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "delayed-precedence", preferenceAdapter, panelActivation: { panelId: "b", requestId: 1 } }} command={{ requestId: "reset-1", kind: "reset" }} onCommandResult={onCommandResult} />);
+    await act(async () => resolve({ values: {} }));
+    expect(onCommandResult).toHaveBeenCalledWith({ requestId: "reset-1", status: "applied" });
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
+    expect(view.container.querySelector('[data-dock-panel="b"]')).not.toHaveFocus();
+  });
 });

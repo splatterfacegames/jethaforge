@@ -30,6 +30,7 @@ type Drag = { type: "panel"; panelId: string; startX: number; startY: number; re
   | { type: "float-resize"; groupId: string; startX: number; startY: number; rect: DockRect; minWidth: number; minHeight: number };
 type Drop = { targetId: string | null; placement: DockPlacement; rect: DockRect };
 type PendingCommand = { command: DockCommand; generation: number; scope: string };
+type PendingActivation = { request: DockPanelActivationRequest; generation: number; scope: string };
 const positioned = (rect: DockRect): CSSProperties => ({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
 const legacyMetric = (separator: DockSeparator) => {
   const { id, ratio } = separator.node;
@@ -65,10 +66,9 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
   const ownedIdsKey = JSON.stringify(ownedIds);
   const owned = new Set(ownedIds);
   const persistenceScope = registration ? layoutPreferenceNamespace(registration) : "session";
-  const loadIdentity = useMemo(() => ({}), [persistenceScope, registration?.version, registration?.preferenceAdapter]);
-  const [loadedIdentity, setLoadedIdentity] = useState<object | null>(null);
   const consumedActivation = useRef<DockPanelActivationRequest | undefined>(undefined);
-  const activationFocus = useRef<string | null>(null);
+  const pendingActivation = useRef<PendingActivation | undefined>(undefined);
+  const activationFocus = useRef<{ id: string; generation: number; scope: string } | null>(null);
   const [detaching, setDetaching] = useState<string | null>(null);
   const [readyTick, setReadyTick] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -112,39 +112,46 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
       commandState.current.pending = undefined;
       reportCommand({ requestId: pending.command.requestId, status: "superseded" });
     }
-    initialization.current = { ...initialization.current, generation, loaded: !registration };
+    if (pendingActivation.current && pendingActivation.current.scope !== scope) pendingActivation.current = undefined;
+    initialization.current = { ...initialization.current, generation, loaded: !registration || !registration.preferenceAdapter };
     let cancelled = false;
     dirty.current = false;
     if (registration) void loadLayoutLibrary(registration, ids, initial).then((result) => {
       if (!cancelled && initialization.current.generation === generation) {
         initialization.current.loaded = true;
         if (!dirty.current) { snapshot.current = result.library; setLibrary(result.library); if (result.error) setError(result.error.message); }
-        setLoadedIdentity(loadIdentity);
         setReadyTick((tick) => tick + 1);
       }
     });
-    else { setLoadedIdentity(loadIdentity); setReadyTick((tick) => tick + 1); }
+    else setReadyTick((tick) => tick + 1);
     return () => { cancelled = true; };
-  }, [idsKey, persistenceScope, registration?.version, registration?.preferenceAdapter, registration?.reportUnknownPanels, loadIdentity]);
+  }, [idsKey, persistenceScope, registration?.version, registration?.preferenceAdapter, registration?.reportUnknownPanels]);
   useEffect(() => {
     const request = registration?.panelActivation;
-    if (!request) { consumedActivation.current = undefined; return; }
+    if (!request) { consumedActivation.current = undefined; pendingActivation.current = undefined; return; }
     const previous = consumedActivation.current;
-    if (previous?.panelId === request.panelId && previous.requestId === request.requestId) return;
-    // Do not queue a request for a pending or other-window panel, even while loading.
-    if (!owned.has(request.panelId)) { consumedActivation.current = { ...request }; return; }
-    if (loadedIdentity !== loadIdentity) return;
-    consumedActivation.current = { ...request };
-    activationFocus.current = request.panelId;
+    if (!(previous?.panelId === request.panelId && previous.requestId === request.requestId)) {
+      consumedActivation.current = { ...request };
+      pendingActivation.current = { request: { ...request }, generation: initialization.current.generation, scope: `${persistenceScope}|${idsKey}` };
+    }
+    const pending = pendingActivation.current;
+    if (!pending || !initialization.current.loaded || !initialization.current.ownershipReady) return;
+    pendingActivation.current = undefined;
+    if (pending.generation !== initialization.current.generation || pending.scope !== `${persistenceScope}|${idsKey}`) return;
+    // DockCommand is the result-bearing channel, so a simultaneous pending or newly observed command wins.
+    if (commandState.current.pending || (command && commandState.current.observedId !== command.requestId)) return;
+    if (!ids.includes(pending.request.panelId) || !owned.has(pending.request.panelId)) return;
+    activationFocus.current = { id: pending.request.panelId, generation: pending.generation, scope: pending.scope };
     // Registration and activation can arrive together before the IDs effect runs.
-    commit(activatePanel(normalizeLayout(snapshot.current.current, ids, initial), request.panelId));
-  }, [registration?.panelActivation?.panelId, registration?.panelActivation?.requestId, ownedIdsKey, loadedIdentity, loadIdentity]);
+    commit(activatePanel(normalizeLayout(snapshot.current.current, ids, initial), pending.request.panelId));
+  }, [registration?.panelActivation?.panelId, registration?.panelActivation?.requestId, ownedIdsKey, idsKey, persistenceScope, readyTick, command]);
   useLayoutEffect(() => {
-    const id = activationFocus.current;
-    if (!id) return;
+    const focus = activationFocus.current;
+    if (!focus) return;
     activationFocus.current = null;
-    const panel = [...(root.current?.querySelectorAll<HTMLElement>("[data-dock-panel]") ?? [])].find((element) => element.dataset.dockPanel === id);
-    if (owned.has(id) && panel && !panel.hidden) panel.focus({ preventScroll: true });
+    if (focus.generation !== initialization.current.generation || focus.scope !== `${persistenceScope}|${idsKey}`) return;
+    const panel = [...(root.current?.querySelectorAll<HTMLElement>("[data-dock-panel]") ?? [])].find((element) => element.dataset.dockPanel === focus.id);
+    if (owned.has(focus.id) && panel && !panel.hidden) panel.focus({ preventScroll: true });
   }, [library.current, maximized]);
   useEffect(() => {
     setLibrary((current) => ({ ...current, current: normalizeLayout(current.current, ids, initial) }));

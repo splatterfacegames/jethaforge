@@ -43,7 +43,9 @@ const revealQA = () => setPanelActivation(previous => ({
 
 Import `DockPanelActivationRequest` from `@jethac/tools-frontend-stack/ui`. Each changed `panelId`/`requestId` pair requests activation once; use a new string or number token to repeat a command for the same panel. An unchanged request leaves subsequent user tab selection and focus alone. Activation preserves splits, tab membership, floating geometry, and mounted content, and exits maximization so the requested panel can be shown. Focus moves to the accessible panel article after it becomes visible.
 
-Requests wait for the current saved-layout read and then apply to the restored layout. Only the latest pending request is applied. Unknown or currently unowned targets (including pending secondary-window panels) are discarded without transfer or later replay; issue a new request after ownership is acknowledged. Native-window routing remains the application's responsibility.
+Requests wait for the current saved-layout read and the first authoritative ownership snapshot, then apply to that restored layout. Each pending request is bounded by the initialization generation and persistence/registration scope; a workspace or current-load transition consumes it without replay. Only the latest pending request is applied. Unknown or currently unowned targets (including pending secondary-window panels) are discarded without transfer or later replay; issue a new request after ownership is acknowledged. Native-window routing remains the application's responsibility.
+
+`panelActivation` and `DockCommand` remain separate public channels. If a convenience activation is pending at the same time as a `DockCommand` activation or reset, the result-bearing `DockCommand` wins and the convenience request does not move focus. An unchanged, already-handled command does not suppress a later changed convenience request.
 
 ## Implemented interaction
 
