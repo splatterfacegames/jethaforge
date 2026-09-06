@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -35,6 +35,60 @@ function renderSettings(config = registration()) {
 }
 
 describe("SettingsScreen", () => {
+  it("supports extension-only settings and an empty search result", async () => {
+    const user = userEvent.setup();
+    render(<SettingsScreen registration={registration({ categories: [] })} open onOpenChange={vi.fn()} extensionSections={[
+      { id: "backup", label: "Backup", content: <button type="button">Export backup</button> },
+    ]} />);
+    expect(screen.getByRole("button", { name: "Backup" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Export backup" })).toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox"), "missing");
+    expect(screen.getByText("No settings match “missing”.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Export backup" })).not.toBeInTheDocument();
+  });
+
+  it("navigates and searches app sections by label and description without losing ordinary edits", async () => {
+    const user = userEvent.setup();
+    render(<SettingsScreen registration={registration()} open onOpenChange={vi.fn()} extensionSections={[
+      { id: "appearance", label: "Providers", description: "Credentials and API connections", content: <label>API key<input type="password" /></label> },
+    ]} />);
+    await user.click(screen.getByLabelText("Dark mode"));
+    await user.click(screen.getByRole("button", { name: "Providers" }));
+    expect(screen.getByRole("button", { name: "Providers" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("API key")).toBeInTheDocument();
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "credentials");
+    expect(screen.getByRole("heading", { name: "Providers" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Appearance" })).not.toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, "providers");
+    expect(screen.getByLabelText("API key")).toBeInTheDocument();
+    await user.clear(search);
+    await user.click(screen.getByRole("button", { name: "Appearance" }));
+    expect(screen.getByLabelText("Dark mode")).toBeChecked();
+  });
+
+  it("leaves extension persistence to the app and retains focus and IME handling", async () => {
+    const user = userEvent.setup();
+    const adapter = createMemoryPreferenceAdapter();
+    const write = vi.spyOn(adapter, "write");
+    const onOpenChange = vi.fn();
+    render(<SettingsScreen registration={registration({ preferenceAdapter: adapter, onSave: vi.fn() })} open onOpenChange={onOpenChange} extensionSections={[
+      { id: "credentials", label: "Credentials", content: <label>API key<input type="password" /></label> },
+    ]} />);
+    await user.click(screen.getByLabelText("Dark mode"));
+    await user.click(screen.getByRole("button", { name: "Credentials" }));
+    const key = screen.getByLabelText("API key");
+    await user.type(key, "app-owned-secret");
+    fireEvent.keyDown(key, { key: "Escape", isComposing: true });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Restore defaults" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(write).toHaveBeenCalledWith("sample.app", 1, { darkMode: true, zoom: 100, theme: "light" });
+  });
+
   it("filters fields and restores their defaults", async () => {
     const user = userEvent.setup();
     renderSettings();

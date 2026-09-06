@@ -47,6 +47,27 @@ export function Workbench() {
 
 The registrations and adapters in this example come from the consuming application. Register each editor as a stable panel ID; mark viewports with `viewport: true` for tap-Space maximization and hold-Space hotbox behavior. Menus, the palette and hotbox resolve the same action callbacks. Callbacks invoke application handlers with explicit targets and revisions.
 
+For applications with authentication screens or body-portaled dialogs, wrap the
+application in `ThemeProvider` from `/ui`. Pass the same `theme` and optional
+host-provided CSP `nonce` to both the provider and `WorkspaceShell`. The provider
+installs root tokens for pages and portals; each shell may also select its own
+theme. No application needs a copied token table or an unrestricted inline-style
+policy.
+
+The UI entry also exports `Button`, `ButtonGroup`, `Input`, `Textarea`, `Select`,
+`Checkbox`, `Switch`, `Modal`, `ConfirmModal`, `ToastProvider`, `useToast`, and
+`toast`. These use shared semantic tokens and the explicitly imported UI CSS.
+Select uses a native HTML select with a value-based callback; searchable mode
+adds a labeled filter input. Option labels are text; the forwarded ref is an
+`HTMLSelectElement`.
+
+`SettingsScreen.extensionSections` accepts application-owned category content
+with a stable ID, label, and optional search description. Keep persistent drafts
+above the selected section, since inactive content unmounts. Extensions own their
+domain persistence, including credentials; shared Save/Cancel/Restore defaults
+operate only on registered schema fields and never copy extension state into
+the preference adapter.
+
 Dragging a panel outside the current window, or choosing **Move to new window**, delegates to the host. Tauri creates a real native window using the application's entrypoint. Ownership transfers only after the destination has connected to the same project authority and acknowledged readiness. Closing or returning the secondary restores its panels to a live window. Layout preferences do not grant panel ownership or copy document state. See [docking](docs/docking-status.md) and [native host integration](docs/window-host-status.md).
 
 ## Data and rendering

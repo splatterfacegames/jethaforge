@@ -1,0 +1,116 @@
+import { createRef } from "react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { Button, ButtonGroup, Checkbox, Input, Select, Switch, Textarea } from "./Controls";
+import { semanticTokens } from "./tokens";
+import { readFileSync } from "node:fs";
+
+const shellCss = readFileSync("packages/ui/src/styles.css", "utf8");
+const controlsCss = readFileSync("packages/ui/src/controls.css", "utf8");
+
+describe("shared controls", () => {
+  it("retains semantic button colors and control typography inside the shell", () => {
+    // jsdom does not resolve custom properties: substitute the actual shared
+    // light-theme token values while keeping the production selectors intact.
+    const tokens = { ...semanticTokens.shared, ...semanticTokens.light };
+    const resolveTokens = (css: string) => css.replace(/var\(--atelier-([\w-]+)\)/g, (match, name: string) => tokens[name as keyof typeof tokens] ?? match);
+    render(<><style>{resolveTokens(`${shellCss}\n${controlsCss}`)}</style><div className="atelier-shell">
+      <Button>Save</Button><Button variant="danger">Delete</Button><Button variant="success">Done</Button>
+      <Button variant="secondary">Cancel</Button><Input label="Name" /><Select label="Kind" options={[]} />
+    </div></>);
+    const colorProbe = document.createElement("span");
+    colorProbe.style.color = semanticTokens.light["color-on-accent"];
+    document.body.appendChild(colorProbe);
+    const onAccent = getComputedStyle(colorProbe).color;
+    colorProbe.remove();
+    for (const name of ["Save", "Delete", "Done"]) {
+      expect(getComputedStyle(screen.getByRole("button", { name })).color).toBe(onAccent);
+    }
+    expect(getComputedStyle(screen.getByRole("button", { name: "Save" })).fontSize).toBe("14px");
+    expect(getComputedStyle(screen.getByLabelText("Name")).fontSize).toBe("14px");
+    expect(getComputedStyle(screen.getByLabelText("Kind")).fontSize).toBe("14px");
+  });
+  it("keeps a loading button named and prevents activation", async () => {
+    const click = vi.fn();
+    const ref = createRef<HTMLButtonElement>();
+    render(<Button ref={ref} loading onClick={click}>Save</Button>);
+    const button = screen.getByRole("button", { name: "Save" });
+    expect(ref.current).toBe(button);
+    expect(button).toHaveAttribute("aria-busy", "true");
+    await userEvent.click(button);
+    expect(click).not.toHaveBeenCalled();
+    expect(button).toBeDisabled();
+  });
+
+  it("supports an icon-only accessible name and grouped buttons", () => {
+    render(<ButtonGroup aria-label="Edit"><Button iconOnly aria-label="Add" leftIcon={<span>+</span>} /></ButtonGroup>);
+    expect(screen.getByRole("group", { name: "Edit" })).toContainElement(screen.getByRole("button", { name: "Add" }));
+  });
+
+  it("associates labels and error text while preserving caller descriptions and refs", async () => {
+    const ref = createRef<HTMLInputElement>();
+    render(<><p id="hint">Required for login</p><Input ref={ref} label="Email" helperText="Unused" errorMessage="Enter an email" aria-describedby="hint" containerClassName="field" /></>);
+    const input = screen.getByLabelText("Email");
+    await userEvent.type(input, "a@example.com");
+    expect(ref.current).toBe(input);
+    expect(input).toHaveValue("a@example.com");
+    expect(input).toHaveAccessibleDescription("Required for login Enter an email");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByText("Unused")).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute("containerClassName");
+  });
+
+  it("supports textarea typing and disabled inputs", async () => {
+    render(<><Textarea label="Notes" helperText="Optional" /><Input label="Locked" disabled /></>);
+    await userEvent.type(screen.getByLabelText("Notes"), "First{Enter}Second");
+    expect(screen.getByLabelText("Notes")).toHaveValue("First\nSecond");
+    expect(screen.getByLabelText("Notes")).toHaveAccessibleDescription("Optional");
+    expect(screen.getByLabelText("Locked")).toBeDisabled();
+  });
+
+  it("uses a native select with disabled options, a forwarded ref, and value callbacks", async () => {
+    const change = vi.fn();
+    const ref = createRef<HTMLSelectElement>();
+    render(<Select label="Animal" ref={ref} onChange={change} options={[{ value: "cat", label: "Cat" }, { value: "dog", label: "Dog", disabled: true }, { value: "bird", label: "Bird" }]} />);
+    const select = screen.getByRole("combobox", { name: "Animal" });
+    expect(select.tagName).toBe("SELECT");
+    expect(ref.current).toBe(select);
+    await userEvent.tab();
+    expect(select).toHaveFocus();
+    await userEvent.selectOptions(select, "dog");
+    expect(change).not.toHaveBeenCalled();
+    await userEvent.selectOptions(select, "bird");
+    expect(change).toHaveBeenLastCalledWith("bird");
+  });
+
+  it("supports search and multiple select values", async () => {
+    const change = vi.fn();
+    render(<Select label="Tags" searchable multiple onChange={change} options={[{ value: "cat", label: "Cat" }, { value: "dog", label: "Dog" }]} />);
+    const search = screen.getByRole("searchbox", { name: "Search Tags" });
+    await userEvent.type(search, "cat");
+    expect(screen.queryByRole("option", { name: "Dog" })).not.toBeInTheDocument();
+    await userEvent.clear(search);
+    await userEvent.selectOptions(screen.getByRole("listbox"), ["cat", "dog"]);
+    expect(change).toHaveBeenLastCalledWith(["cat", "dog"]);
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search Tags" }), "cat");
+    expect(screen.getByRole("option", { name: "Cat" })).toBeInTheDocument();
+  });
+
+  it("toggles uncontrolled checkbox and switch with labels and keyboard", async () => {
+    const ref = createRef<HTMLInputElement>();
+    render(<><Checkbox ref={ref} label="Enabled" description="Allow access" indeterminate /><Switch label="Notify" defaultChecked /><Checkbox label="Locked" disabled /></>);
+    const checkbox = screen.getByRole("checkbox", { name: "Enabled" });
+    expect(ref.current?.indeterminate).toBe(true);
+    expect(checkbox).toHaveAccessibleDescription("Allow access");
+    await userEvent.click(screen.getByText("Enabled"));
+    expect(checkbox).toBeChecked();
+    await userEvent.tab();
+    const toggle = screen.getByRole("switch", { name: "Notify" });
+    expect(toggle).toHaveFocus();
+    await userEvent.keyboard(" ");
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(screen.getByText("Locked"));
+    expect(screen.getByRole("checkbox", { name: "Locked" })).not.toBeChecked();
+  });
+});

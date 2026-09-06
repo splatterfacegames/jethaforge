@@ -1,0 +1,196 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Modal, ConfirmModal } from './Modal';
+import { renderToString } from 'react-dom/server';
+import { SettingsScreen } from './SettingsScreen';
+import { createMemoryPreferenceAdapter } from './settings';
+
+afterEach(() => { cleanup(); document.body.style.overflow = ''; });
+
+describe('Modal keyboard ownership', () => {
+  it('does not let editor shortcuts reach window handlers behind a dialog', () => {
+    const shortcut = vi.fn();
+    window.addEventListener('keydown', shortcut);
+    try {
+      render(<Modal isOpen onClose={() => {}}><input aria-label="Modal field" /></Modal>);
+      fireEvent.keyDown(screen.getByLabelText('Modal field'), { key: 's', ctrlKey: true });
+      expect(shortcut).not.toHaveBeenCalled();
+    } finally { window.removeEventListener('keydown', shortcut); }
+  });
+  it('wraps Tab and Shift+Tab and excludes hidden and disabled controls', () => {
+    render(<Modal isOpen onClose={() => {}} title="Example" showCloseButton={false}>
+      <button>First</button><button disabled>Disabled</button><div hidden><button>Hidden</button></div><button>Last</button>
+    </Modal>);
+    const first = screen.getByText('First');
+    const last = screen.getByText('Last');
+    last.focus();
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+  });
+
+  it('keeps focus in an empty dialog and redirects outside focus', () => {
+    render(<><button>Outside</button><Modal isOpen onClose={() => {}} title="Empty" showCloseButton={false}>Text</Modal></>);
+    const dialog = screen.getByRole('dialog');
+    dialog.focus();
+    expect(fireEvent.keyDown(dialog, { key: 'Tab' })).toBe(false);
+    screen.getByText('Outside').focus();
+    expect(document.activeElement).toBe(dialog);
+  });
+
+  it('respects consumed Escape and composition, and consumes handled Escape', () => {
+    const close = vi.fn();
+    render(<Modal isOpen onClose={close}><input aria-label="Input" onKeyDown={event => { if (event.key === 'Escape') event.preventDefault(); }} /></Modal>);
+    fireEvent.keyDown(screen.getByLabelText('Input'), { key: 'Escape' });
+    fireEvent.keyDown(document, { key: 'Escape', isComposing: true });
+    fireEvent.keyDown(document, { key: 'Escape', keyCode: 229 });
+    expect(close).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(false);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores the opener without stealing focus when the callback changes', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    const view = render(<Modal isOpen onClose={() => {}}><input aria-label="Editing" /></Modal>);
+    const input = screen.getByLabelText('Editing');
+    input.focus();
+    view.rerender(<Modal isOpen onClose={() => {}}><input aria-label="Editing" /></Modal>);
+    expect(document.activeElement).toBe(input);
+    view.unmount();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('restores the opener when a child requests autofocus', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    const view = render(<Modal isOpen onClose={() => {}}><input autoFocus /></Modal>);
+    view.unmount();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('only closes the top modal and preserves scroll locking until all open dialogs close', () => {
+    document.body.style.overflow = 'scroll';
+    const lowerClose = vi.fn();
+    const upperClose = vi.fn();
+    const lower = render(<Modal isOpen onClose={lowerClose} title="Lower"><button>Lower action</button></Modal>);
+    const upper = render(<Modal isOpen onClose={upperClose} title="Upper">Upper body</Modal>);
+    render(<Modal isOpen={false} onClose={() => {}}>Closed</Modal>).unmount();
+    expect(document.body.style.overflow).toBe('hidden');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(upperClose).toHaveBeenCalledTimes(1);
+    expect(lowerClose).not.toHaveBeenCalled();
+    const dialogs = screen.getAllByRole('dialog');
+    expect(dialogs[0]?.getAttribute('aria-labelledby')).not.toBe(dialogs[1]?.getAttribute('aria-labelledby'));
+    upper.unmount();
+    expect(document.body.style.overflow).toBe('hidden');
+    lower.unmount();
+    expect(document.body.style.overflow).toBe('scroll');
+  });
+
+  it('does not let Escape pass through a top modal that disables dismissal', () => {
+    const close = vi.fn();
+    render(<Modal isOpen onClose={close}>Lower</Modal>);
+    render(<Modal isOpen closeOnEscape={false} onClose={close}>Upper</Modal>);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(close).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('Modal presentation and pointer dismissal', () => {
+  it('applies custom classes, drawer placement, and only dismisses the top overlay', () => {
+    const close = vi.fn();
+    render(<Modal isOpen onClose={close} title="Lower" className="custom-dialog" overlayClassName="custom-overlay" placement="right">Body</Modal>);
+    const lower = screen.getByRole('dialog');
+    expect(lower.classList.contains('custom-dialog')).toBe(true);
+    expect(lower.parentElement?.classList.contains('custom-overlay')).toBe(true);
+    expect(lower.parentElement?.getAttribute('data-placement')).toBe('right');
+    fireEvent.click(lower);
+    expect(close).not.toHaveBeenCalled();
+    const upper = render(<Modal isOpen onClose={() => {}} title="Upper">Body</Modal>);
+    fireEvent.click(lower.parentElement!);
+    expect(close).not.toHaveBeenCalled();
+    upper.unmount();
+    fireEvent.click(lower.parentElement!);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+  it('restores focus to a nested opener and locks scroll when the lower dialog closes first', () => {
+    document.body.style.overflow = 'auto';
+    const lower = render(<Modal isOpen onClose={() => {}}><button>Open child</button></Modal>);
+    const opener = screen.getByText('Open child');
+    opener.focus();
+    const upper = render(<Modal isOpen onClose={() => {}}>Child</Modal>);
+    upper.unmount();
+    expect(document.activeElement).toBe(opener);
+    const another = render(<Modal isOpen onClose={() => {}}>Another child</Modal>);
+    lower.unmount();
+    expect(document.body.style.overflow).toBe('hidden');
+    another.unmount();
+    expect(document.body.style.overflow).toBe('auto');
+  });
+});
+
+
+it('supports confirmation actions and disables them while loading', () => {
+  const confirm = vi.fn();
+  const close = vi.fn();
+  const view = render(<ConfirmModal isOpen onClose={close} onConfirm={confirm} title="Delete" message="Remove this item?" variant="danger" />);
+  fireEvent.click(screen.getByText('Confirm'));
+  fireEvent.click(screen.getByText('Cancel'));
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(close).toHaveBeenCalledTimes(1);
+  view.rerender(<ConfirmModal isOpen onClose={close} onConfirm={confirm} title="Delete" message="Removing" loading />);
+  fireEvent.click(screen.getByText('Confirm'));
+  fireEvent.click(screen.getByText('Cancel'));
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+
+it('prevents every confirmation dismissal channel while loading', () => {
+  const close = vi.fn();
+  const view = render(<ConfirmModal isOpen onClose={close} onConfirm={() => {}} title="Busy" message="Working" loading />);
+  expect(screen.queryByLabelText('Close modal')).toBeNull();
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  fireEvent.click(screen.getByRole('dialog').parentElement!);
+  fireEvent.click(screen.getByText('Cancel'));
+  expect(close).not.toHaveBeenCalled();
+  view.rerender(<ConfirmModal isOpen onClose={close} onConfirm={() => {}} title="Busy" message="Finished" />);
+  fireEvent.click(screen.getByLabelText('Close modal'));
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+it('owns Escape and Tab before a containing settings extension handles portal events', () => {
+  const closeSettings = vi.fn();
+  const closeModal = vi.fn();
+  render(<SettingsScreen open onOpenChange={closeSettings} registration={{ appId: 'dialog.test', version: 1, categories: [], preferenceAdapter: createMemoryPreferenceAdapter() }}
+    extensionSections={[{ id: 'tools', label: 'Tools', content:
+      <Modal isOpen onClose={closeModal} title="Nested" showCloseButton={false}><button>First nested</button><button>Last nested</button></Modal>
+    }]} />);
+  const first = screen.getByText('First nested');
+  const last = screen.getByText('Last nested');
+  last.focus();
+  fireEvent.keyDown(last, { key: 'Tab' });
+  expect(document.activeElement).toBe(first);
+  fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+  expect(document.activeElement).toBe(last);
+  fireEvent.keyDown(last, { key: 'Escape' });
+  expect(closeModal).toHaveBeenCalledTimes(1);
+  expect(closeSettings).not.toHaveBeenCalled();
+});
+
+
+it('renders safely without a document during server rendering', () => {
+  vi.stubGlobal('document', undefined);
+  try {
+    expect(renderToString(<Modal isOpen onClose={() => {}}>Server content</Modal>)).toBe('');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
