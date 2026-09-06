@@ -27,6 +27,24 @@
 
 `DockPanel` has `id`, `title`, `content`, optional `toolbar`, `viewport`, `minWidth`, and `minHeight`. Providing `panels` replaces the named-slot registrations. Stable slot IDs are `library`, `view-3d`, `view-2d`, `objects`, `inspector`, and `bottom`; the two view IDs are explicitly registered as viewports. General panel registrations need `viewport: true` to receive Space behavior. `docking.defaultLayout` accepts a `DockLayout` preset. `initialLayout` and `onLayoutChange` remain supported for legacy named-slot dimensions; the general tree callback is `onDockLayoutChange`.
 
+### Reveal a panel from a command
+
+Pass `docking.panelActivation` to reveal and focus a registered panel in its current tab group, including floating groups:
+
+```tsx
+const [panelActivation, setPanelActivation] = useState<DockPanelActivationRequest>();
+const revealQA = () => setPanelActivation(previous => ({
+  panelId: "qa",
+  requestId: Number(previous?.requestId ?? 0) + 1,
+}));
+
+<WorkspaceShell panels={panels} docking={{ appId: "my-app", panelActivation }} />
+```
+
+Import `DockPanelActivationRequest` from `@jethac/tools-frontend-stack/ui`. Each changed `panelId`/`requestId` pair requests activation once; use a new string or number token to repeat a command for the same panel. An unchanged request leaves subsequent user tab selection and focus alone. Activation preserves splits, tab membership, floating geometry, and mounted content, and exits maximization so the requested panel can be shown. Focus moves to the accessible panel article after it becomes visible.
+
+Requests wait for the current saved-layout read and then apply to the restored layout. Only the latest pending request is applied. Unknown or currently unowned targets (including pending secondary-window panels) are discarded without transfer or later replay; issue a new request after ownership is acknowledged. Native-window routing remains the application's responsibility.
+
 ## Implemented interaction
 
 - Drag headers or tabs onto another dock group. Center creates tabs; edges create horizontal/vertical splits. A visible target and shaded preview describe the drop. Dragging away from groups floats the panel inside the workspace.
