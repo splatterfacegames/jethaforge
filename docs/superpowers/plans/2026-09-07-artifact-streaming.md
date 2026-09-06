@@ -258,6 +258,8 @@ The host computes authoritative output hashes while copying from CapturedOutput 
 
 ## Task 3: Descriptor pin admission and atomic output publication
 
+Coordinator-approved extension: after the Task 2 descriptor API freeze, implement the additive synchronous source transaction in [2026-09-07-source-artifact-commit.md](2026-09-07-source-artifact-commit.md). It reuses the same descriptors and guarded publications, preserves operation replay before derived-output validation, and records source-operation provenance without inventing a job. Same-authority checks mean actual retained file/directory identity, not canonical pathname equality. Migration 0004 and exports remain coordinator-owned registration steps.
+
 **Files:** `src/jobs/{types,mod,execution,read}.rs`, `src/artifacts/mod.rs`, `tests/{artifact_publication,jobs}.rs`.
 
 - [ ] Add a job admission fixture referencing an existing raw blob under an absent artifact key; require rejection. Register a real descriptor and require exact key/hash/size agreement, rejecting wrong namespace, changed hash/count and partial input. Retain exact operation replay behavior after later source edits.

@@ -2,9 +2,14 @@ use crate::{Error, Result};
 use rusqlite::{Connection, OptionalExtension};
 
 const LEDGER_SQL: &str = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, sha256 TEXT NOT NULL);";
-const MIGRATIONS: [(i64, &str); 2] = [
+const MIGRATIONS: [(i64, &str); 4] = [
     (1, include_str!("../migrations/0001_baseline.sql")),
     (2, include_str!("../migrations/0002_runtime.sql")),
+    (3, include_str!("../migrations/0003_artifacts.sql")),
+    (
+        4,
+        include_str!("../migrations/0004_source_artifact_publications.sql"),
+    ),
 ];
 
 fn unsupported(detail: impl Into<String>) -> Error {
@@ -115,6 +120,23 @@ fn preflight(connection: &Connection) -> Result<()> {
     }
     // A nonempty unversioned database must be the complete recognized baseline.
     let current = applied.last().copied().unwrap_or(1);
+    if current < 3 {
+        for (_, name, _) in &objects {
+            if [
+                "artifacts",
+                "artifact_sources",
+                "artifact_uploads",
+                "artifact_chunks",
+                "job_attempt_outputs",
+            ]
+            .contains(&name.as_str())
+            {
+                return Err(unsupported(format!(
+                    "artifact migration name {name} already belongs to an unknown schema object"
+                )));
+            }
+        }
+    }
     for (version, sql) in MIGRATIONS {
         if version <= current {
             expected.execute_batch(sql)?;

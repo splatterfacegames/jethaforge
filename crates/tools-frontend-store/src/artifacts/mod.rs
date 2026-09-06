@@ -1,10 +1,23 @@
 //! Bounded immutable artifact file I/O and namespace metadata.
 mod blob;
+pub(crate) mod metadata;
 mod platform;
+mod read;
+mod source_commit;
 mod types;
+mod upload_files;
+mod upload_types;
+mod uploads;
+pub(crate) mod validation;
 use crate::{BlobRef, Result, Store};
+pub use read::{ArtifactRead, VerifiedArtifactRead};
+pub use source_commit::{
+    SourceArtifactLimits, SourceArtifactOutput, SourceArtifactPublication, SourceArtifactSubmission,
+};
 use std::io::Read;
 pub use types::{ArtifactIo, PublishedBlob};
+pub use upload_types::{ArtifactDescriptor, ArtifactLimits, UploadSpec, UploadView};
+pub use uploads::UploadSession;
 
 impl Store {
     /// Detaches file I/O from the database connection and any caller mutex.

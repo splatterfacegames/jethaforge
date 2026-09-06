@@ -14,7 +14,7 @@ fn valid_host(c: &Connection, host: &HostEpoch) -> Result<()> {
         Err(Error::StaleFence)
     }
 }
-fn live_attempt(c: &Connection, fence: &AttemptFence) -> Result<Option<AttemptView>> {
+pub(super) fn live_attempt(c: &Connection, fence: &AttemptFence) -> Result<Option<AttemptView>> {
     let Some(attempt) = read_attempt(c, &fence.namespace, &fence.attempt_id)? else {
         return Ok(None);
     };
@@ -50,7 +50,7 @@ pub(super) fn finish_in_tx(
     event(c, &fence.namespace, &fence.job_id, &fence.attempt_id, kind)?;
     Ok(())
 }
-fn check_evidence(attempt: &AttemptView, result: &Finalization) -> Result<()> {
+pub(super) fn check_evidence(attempt: &AttemptView, result: &Finalization) -> Result<()> {
     if !result.evidence.process_tree_empty
         || result.evidence.reason.is_empty()
         || result.evidence.reason.len() > 8192
@@ -274,29 +274,7 @@ impl Store {
         fence: &AttemptFence,
         result: &Finalization,
     ) -> Result<FinishDisposition> {
-        let tx = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let Some(attempt) = live_attempt(&tx, fence)? else {
-            return Ok(FinishDisposition::StaleAttempt);
-        };
-        if let Some(outcome) = attempt.outcome {
-            return Ok(
-                if outcome == result.outcome
-                    && attempt.result.as_ref() == Some(&result.result)
-                    && attempt.evidence.as_ref() == Some(&result.evidence)
-                    && attempt.diagnostic == result.diagnostic
-                {
-                    FinishDisposition::ExactReplay
-                } else {
-                    FinishDisposition::AlreadyTerminal
-                },
-            );
-        }
-        check_evidence(&attempt, result)?;
-        finish_in_tx(&tx, fence, result, "finished")?;
-        tx.commit()?;
-        Ok(FinishDisposition::Applied)
+        artifact_publication::finish_with_outputs(self, fence, result, None, &[], false)
     }
     pub fn recover_attempt(
         &mut self,

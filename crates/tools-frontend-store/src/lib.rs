@@ -123,6 +123,7 @@ impl From<rusqlite::Error> for Error {
 pub struct Store {
     root: PathBuf,
     connection: Connection,
+    artifact_limits: ArtifactLimits,
 }
 impl Store {
     /// Opens an explicit local authority root. No receipts, revisions or events are evicted.
@@ -137,7 +138,11 @@ impl Store {
         connection.busy_timeout(Duration::from_secs(30))?;
         // The rollback journal avoids a WAL setup race on simultaneous first opens.
         migrations::apply(&mut connection)?;
-        Ok(Self { root, connection })
+        Ok(Self {
+            root,
+            connection,
+            artifact_limits: ArtifactLimits::default(),
+        })
     }
 
     /// Atomically compares identity, checks revision and commits a validated snapshot.
