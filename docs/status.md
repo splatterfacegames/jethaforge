@@ -48,6 +48,8 @@ These additions extend the shell foundation with numerical and storage APIs that
 
 ## Remaining shared framework work
 
+The 7 September geometry follow-up adds open-chain containment with native boundary attachments, global cubic arclength error budgeting, and mixed-kind original-parameter endpoint distance bounds. The coordinator's fresh `cargo test --workspace --locked` passes **215 Rust tests**. Both changes have independent reviews: [containment](implementation/reports/curve-chain-containment-review.md) includes 109 external cases, and [length/endpoint bounds](implementation/reports/curve-length-refinement-review.md) includes 95 high-precision oracle cases. These are scoped numerical guarantees; downstream garment dart/component workflows have their own consumer gates. Frontend and protocol sources are unchanged from the preceding package checkpoint.
+
 The [ownership rule](ownership.md) applies to all reusable infrastructure, including capabilities not yet implemented:
 
 - General reconnect/replay orchestration beyond the implemented opaque pending-operation journal, cursor expiry and application catalog-upgrade integration.

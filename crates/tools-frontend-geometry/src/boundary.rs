@@ -10,6 +10,9 @@ use crate::curve_ops::{ParameterInterval, interval_length, reversed, split, sum_
 use crate::{Curve, GeometryError, LengthEstimate, Point2, Result, Tolerance, Winding};
 use std::f64::consts::FRAC_PI_2;
 
+mod containment;
+pub use containment::validate_curve_chain_in_region;
+
 const WORK_LIMIT: usize = 262_144;
 
 #[derive(Debug, Clone, PartialEq)]

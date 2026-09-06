@@ -129,6 +129,123 @@ fn independent_polynomial_length_oracle_and_stationary_speed_inversion() {
 }
 
 #[test]
+fn cubic_length_global_budget_reaches_garment_intake_precision() {
+    let curve = Curve::cubic(p(0.25, 0.5), p(0.24, 0.55), p(0.16, 0.55), p(0.15, 0.5));
+    let requested = 1.5625e-10;
+    // Independently integrated at 90 decimal digits using the exact input f64
+    // values. Decimal-to-f64 rounding of the oracle is covered separately.
+    let expected = 0.135_854_508_875_500_15;
+    for range in [interval(0., 1.), interval(1., 0.)] {
+        let measured = interval_length(&curve, range, requested, 24).unwrap();
+        assert!(measured.error_bound <= requested);
+        close(measured.value, expected, measured.error_bound + 3e-17);
+    }
+}
+
+#[test]
+fn cubic_length_global_budget_retains_analytic_trim_and_inversion_bounds() {
+    // Exact polynomial C(t)=(3t,3t²), so the oracle is independent of subdivision.
+    let curve = Curve::cubic(p(0., 0.), p(1., 0.), p(2., 1.), p(3., 3.));
+    let primitive = |t: f64| 1.5 * t * (1. + 4. * t * t).sqrt() + 0.75 * (2. * t).asinh();
+    for (start, end) in [(0., 1.), (0.125, 0.875), (0.875, 0.125)] {
+        let measured = interval_length(&curve, interval(start, end), 1e-10, 24).unwrap();
+        close(
+            measured.value,
+            (primitive(end) - primitive(start)).abs(),
+            measured.error_bound + 2e-15,
+        );
+        assert!(measured.error_bound <= 1e-10);
+    }
+    for range in [interval(0.125, 0.875), interval(0.875, 0.125)] {
+        let distance = (primitive(0.375) - primitive(range.start)).abs();
+        let result = parameter_at_length(&curve, range, distance, search(1e-9)).unwrap();
+        let actual = (primitive(result.value) - primitive(range.start)).abs();
+        close(actual, distance, result.arclength_error_m + 2e-15);
+        assert!(result.arclength_error_m <= 1e-9);
+    }
+}
+
+#[test]
+fn cubic_length_global_budget_certifies_backtracking_at_two_stationary_points() {
+    // x(t)=3t³-4.5t²+1.5t, y=0 has extrema ±sqrt(3)/12 and coincident
+    // endpoints. Its length is total variation, sqrt(3)/3, not endpoint distance.
+    let curve = Curve::cubic(p(0., 0.), p(0.5, 0.), p(-0.5, 0.), p(0., 0.));
+    let measured = interval_length(&curve, interval(0., 1.), 1e-11, 24).unwrap();
+    close(
+        measured.value,
+        3.0_f64.sqrt() / 3.0,
+        measured.error_bound + 2e-16,
+    );
+    assert!(measured.error_bound <= 1e-11);
+    let midpoint = parameter_at_length(
+        &curve,
+        interval(0., 1.),
+        3.0_f64.sqrt() / 6.0,
+        search(1e-10),
+    )
+    .unwrap();
+    close(midpoint.value, 0.5, 1e-9);
+    assert!(midpoint.arclength_error_m <= 1e-10);
+}
+
+#[test]
+fn endpoint_certificates_support_mixed_native_curves_and_exact_source_parameters() {
+    let line = Curve::line(p(0., 0.), p(0.3, 0.));
+    let arc = Curve::circular_arc(p(0.3, 0.05), 0.05, -FRAC_PI_2, PI).unwrap();
+    let cubic = Curve::cubic(p(0.3, 0.), p(0.4, 0.), p(0.4, 0.1), p(0.3, 0.1));
+    for (a, ta, b, tb) in [
+        (&line, 1., &arc, 0.),
+        (&arc, 0., &cubic, 0.),
+        (&line, 1., &cubic, 0.),
+    ] {
+        let bound = endpoint_distance_bound(a, ta, b, tb, search(1e-10)).unwrap();
+        assert!((0.0..=1e-10).contains(&bound));
+    }
+    let shifted = Curve::line(p(0.3, 0.01), p(0.4, 0.01));
+    let bound = endpoint_distance_bound(&arc, 0., &shifted, 0., search(1e-10)).unwrap();
+    assert!((0.01..=0.010_000_000_1).contains(&bound));
+    for curve in [&line, &arc, &cubic] {
+        assert_eq!(
+            endpoint_distance_bound(curve, 0.375, curve, 0.375, search(1e-30)).unwrap(),
+            0.
+        );
+    }
+    // A shared rounded evaluation is not proof of shared original geometry.
+    let large = Curve::line(p(1e4, 0.), p(1e4 + 1., 0.));
+    assert!(
+        endpoint_distance_bound(&large, 0.3, &large, 0.300_000_000_000_01, search(1e-16)).is_err()
+    );
+}
+
+#[test]
+fn endpoint_certificates_preserve_distance_bounds_and_explicit_limits() {
+    // Exact polynomial C(t)=(3t,3t²), evaluated at exact dyadic parameters.
+    let cubic = Curve::cubic(p(0., 0.), p(1., 0.), p(2., 1.), p(3., 3.));
+    let line = Curve::line(p(0., 0.), p(1., 0.));
+    let bound = endpoint_distance_bound(&cubic, 0.5, &line, 0.5, search(1e-12)).unwrap();
+    assert!((1.25..=1.250_000_000_001).contains(&bound));
+    for parameter in [-0.1, 1.1, f64::NAN] {
+        assert!(endpoint_distance_bound(&cubic, parameter, &line, 0., search(1e-8)).is_err());
+    }
+    assert!(
+        endpoint_distance_bound(
+            &cubic,
+            0.,
+            &line,
+            0.,
+            LengthSearch {
+                max_iterations: 0,
+                ..search(1e-8)
+            }
+        )
+        .is_err()
+    );
+    assert!(endpoint_distance_bound(&cubic, 0.5, &line, 0.5, search(1e-30)).is_err());
+    let huge = Curve::circular_arc(p(0., 0.), 1., 1e16, FRAC_PI_2).unwrap();
+    assert!(endpoint_distance_bound(&huge, 0.5, &line, 0.5, search(1e-12)).is_err());
+}
+
+#[test]
 fn inversion_line_circle_endpoints_and_out_of_domain() {
     let line = Curve::line(p(0., 0.), p(3., 4.));
     close(

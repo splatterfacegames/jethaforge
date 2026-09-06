@@ -13,6 +13,8 @@
 //! promise correctly rounded platform trigonometric functions.
 
 use crate::{Curve, GeometryError, LengthEstimate, Point2};
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
 use std::f64::consts::TAU;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -416,58 +418,174 @@ fn i_trim(p: [IP; 4], start: f64, end: f64) -> [IP; 4] {
     i_split(tail, ratio).0
 }
 
-fn length_bounds(p: [IP; 4]) -> I {
-    let lower = p[3].sub(p[0]).norm().lo.max(0.0);
-    let upper = p[1]
-        .sub(p[0])
-        .norm()
-        .add(p[2].sub(p[1]).norm())
-        .add(p[3].sub(p[2]).norm())
-        .hi;
+fn derivative_length_bounds(d: [IP; 3]) -> I {
+    // The integral of a quadratic Bernstein basis function is 1/3. The
+    // integral of the derivative gives a chord lower bound; convexity of norm
+    // gives the control-polygon upper bound. Work with derivative controls so
+    // subdivision scales their uncertainty with the child parameter interval,
+    // instead of repeatedly subtracting uncertain world-space endpoints.
+    let third = I::exact(1.0).div_positive(I::exact(3.0));
+    let lower = d[0].add(d[1]).add(d[2]).mul(third).norm().lo.max(0.0);
+    let upper = d[0].norm().add(d[1].norm()).add(d[2].norm()).mul(third).hi;
     I {
         lo: lower,
         hi: upper,
     }
 }
 
+fn split_derivative(d: [IP; 3]) -> ([IP; 3], [IP; 3]) {
+    let half = I::exact(0.5);
+    let a = d[0].add(d[1]).mul(half);
+    let b = d[1].add(d[2]).mul(half);
+    let middle = a.add(b).mul(half);
+    // Chain rule for each child's normalized local parameter.
+    (
+        [d[0], a, middle].map(|p| p.mul(half)),
+        [middle, b, d[2]].map(|p| p.mul(half)),
+    )
+}
+
+struct LengthNode {
+    bound: I,
+    parent: Option<usize>,
+    children: Option<(usize, usize)>,
+}
+
+struct LengthLeaf {
+    derivative: [IP; 3],
+    node: usize,
+    depth: u32,
+    uncertainty: f64,
+}
+impl PartialEq for LengthLeaf {
+    fn eq(&self, other: &Self) -> bool {
+        self.node == other.node
+    }
+}
+impl Eq for LengthLeaf {}
+impl PartialOrd for LengthLeaf {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for LengthLeaf {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.uncertainty
+            .total_cmp(&other.uncertainty)
+            .then_with(|| self.node.cmp(&other.node))
+    }
+}
+
 fn cubic_interval_length(p: [IP; 4], error: f64, max_depth: u32) -> Result<I> {
-    // An explicit work cap prevents callers turning a huge depth into unbounded allocation.
-    const WORK_LIMIT: usize = 262_144;
-    let mut pending = vec![(p, error * 0.5, 0_u32)];
-    let mut total = I::exact(0.0);
-    let mut work = 0;
-    while let Some((segment, budget, depth)) = pending.pop() {
-        if work >= WORK_LIMIT {
+    cubic_length_with_work_limit(p, error, max_depth, 262_144)
+}
+
+fn cubic_length_with_work_limit(
+    p: [IP; 4],
+    error: f64,
+    max_depth: u32,
+    work_limit: usize,
+) -> Result<I> {
+    // One global certificate, with the largest unresolved contribution refined
+    // first. Cached parent sums avoid O(n²) rescans and keep every aggregation
+    // rounded outwards. A depth-limited leaf remains in the certificate while
+    // other leaves can still improve it. Every computed bound consumes work.
+    if work_limit == 0 {
+        return Err(limit(
+            "cubic interval length work budget",
+            error,
+            f64::INFINITY,
+        ));
+    }
+    let derivative = std::array::from_fn(|i| p[i + 1].sub(p[i]).mul(I::exact(3.0)));
+    let bound = derivative_length_bounds(derivative);
+    if !bound.finite() {
+        return Err(limit(
+            "cubic interval length arithmetic",
+            error,
+            f64::INFINITY,
+        ));
+    }
+    let mut nodes = vec![LengthNode {
+        bound,
+        parent: None,
+        children: None,
+    }];
+    let mut pending = BinaryHeap::from([LengthLeaf {
+        derivative,
+        node: 0,
+        depth: 0,
+        uncertainty: bound.half_width(),
+    }]);
+    loop {
+        let total = nodes[0].bound;
+        if total.half_width() <= error {
+            return Ok(total);
+        }
+        let Some(leaf) = pending.pop() else {
+            return Err(limit(
+                "cubic interval length depth budget",
+                error,
+                total.half_width(),
+            ));
+        };
+        if leaf.depth >= max_depth {
+            continue;
+        }
+        if nodes.len().saturating_add(2) > work_limit {
             return Err(limit(
                 "cubic interval length work budget",
                 error,
-                f64::INFINITY,
+                total.half_width(),
             ));
         }
-        work += 1;
-        let bounds = length_bounds(segment);
-        if !bounds.finite() {
-            return Err(limit("cubic interval length", error, f64::INFINITY));
-        }
-        if bounds.half_width() <= budget {
-            total = total.add(bounds);
-        } else {
-            if depth >= max_depth {
-                return Err(limit("cubic interval length", error, bounds.half_width()));
+        let (left, right) = split_derivative(leaf.derivative);
+        let first_child = nodes.len();
+        for derivative in [left, right] {
+            let bound = derivative_length_bounds(derivative);
+            if !bound.finite() {
+                return Err(limit(
+                    "cubic interval length arithmetic",
+                    error,
+                    f64::INFINITY,
+                ));
             }
-            let (left, right) = i_split(segment, I::exact(0.5));
-            pending.push((right, budget * 0.5, depth + 1));
-            pending.push((left, budget * 0.5, depth + 1));
+            pending.push(LengthLeaf {
+                derivative,
+                node: nodes.len(),
+                depth: leaf.depth + 1,
+                uncertainty: bound.half_width(),
+            });
+            nodes.push(LengthNode {
+                bound,
+                parent: Some(leaf.node),
+                children: None,
+            });
+        }
+        nodes[leaf.node].children = Some((first_child, first_child + 1));
+        let mut ancestor = Some(leaf.node);
+        while let Some(index) = ancestor {
+            let (left, right) = nodes[index]
+                .children
+                .expect("refined ancestor has children");
+            let sum = nodes[left].bound.add(nodes[right].bound);
+            // Both the old bound and the refined sum enclose the same length.
+            // Their intersection avoids losing an established bound to roundoff.
+            let tightened = I {
+                lo: nodes[index].bound.lo.max(sum.lo),
+                hi: nodes[index].bound.hi.min(sum.hi),
+            };
+            if !tightened.finite() || tightened.lo > tightened.hi {
+                return Err(limit(
+                    "cubic interval length arithmetic",
+                    error,
+                    f64::INFINITY,
+                ));
+            }
+            nodes[index].bound = tightened;
+            ancestor = nodes[index].parent;
         }
     }
-    if !total.finite() || total.half_width() > error {
-        return Err(limit(
-            "cubic interval length roundoff",
-            error,
-            total.half_width(),
-        ));
-    }
-    Ok(total)
 }
 
 pub fn interval_length(
@@ -1088,6 +1206,77 @@ fn certified_sin_cos(argument: I) -> Option<(I, I)> {
     Some((inflate(sine, remainder(34)), inflate(cosine, remainder(33))))
 }
 
+fn certified_curve_point(curve: &Curve, t: f64) -> Option<IP> {
+    match *curve {
+        Curve::Line { start, end } | Curve::Cubic { start, end, .. } if t == 0.0 || t == 1.0 => {
+            // Native polynomial endpoints are stored exactly. Do not turn them
+            // into rounded interpolations before establishing correspondence.
+            Some(IP::exact(if t == 0.0 { start } else { end }))
+        }
+        Curve::Line { start, end } => Some(i_lerp(IP::exact(start), IP::exact(end), I::exact(t))),
+        Curve::Cubic { .. } => Some(i_split(cubic_points(curve), I::exact(t)).0[3]),
+        Curve::CircularArc {
+            center,
+            radius,
+            start_angle,
+            sweep_angle,
+        } => {
+            let angle = if t == 0.0 {
+                I::exact(start_angle)
+            } else {
+                I::exact(start_angle).add(I::exact(sweep_angle).mul(I::exact(t)))
+            };
+            let (sine, cosine) = certified_sin_cos(angle)?;
+            Some(IP::exact(center).add(IP { x: cosine, y: sine }.mul(I::exact(radius))))
+        }
+    }
+}
+
+/// Upper bound on distance between the two original curve evaluations at the
+/// supplied parameters, including mixed native kinds. The certified upper/lower
+/// gap is at most `search.error_m`; this is not a tolerance test. Native stored
+/// polynomial endpoints are used exactly, and identical source/parameter pairs
+/// have zero distance. No equality of rounded evaluated points is used.
+///
+/// This direct certificate consumes one work item and no subdivision depth.
+/// Unresolvable arithmetic/trigonometric uncertainty returns `NumericalLimit`.
+pub fn endpoint_distance_bound(
+    a: &Curve,
+    ta: f64,
+    b: &Curve,
+    tb: f64,
+    search: LengthSearch,
+) -> Result<f64> {
+    a.validate()?;
+    b.validate()?;
+    valid_parameter(ta)?;
+    valid_parameter(tb)?;
+    valid_search(search)?;
+    if a == b && ta == tb {
+        return Ok(0.0);
+    }
+    let points = certified_curve_point(a, ta).zip(certified_curve_point(b, tb));
+    let bound = points
+        .map(|(a, b)| a.sub(b).norm())
+        .filter(|bound| bound.finite())
+        .ok_or_else(|| {
+            limit(
+                "endpoint distance arithmetic",
+                search.error_m,
+                f64::INFINITY,
+            )
+        })?;
+    let uncertainty = up(bound.hi - bound.lo);
+    if uncertainty > search.error_m {
+        return Err(limit(
+            "endpoint distance roundoff",
+            search.error_m,
+            uncertainty,
+        ));
+    }
+    Ok(bound.hi)
+}
+
 #[derive(Clone, Copy)]
 struct ArcDifference {
     center_delta: IP,
@@ -1302,4 +1491,46 @@ pub fn parameterized_distance_bound(
         pending.push((left, depth + 1));
     }
     Ok(upper)
+}
+
+#[cfg(test)]
+mod length_budget_tests {
+    use super::*;
+
+    #[test]
+    fn global_length_work_cap_counts_root_and_both_children() {
+        let points = [
+            (-1.0, 1.0),
+            (-1.0 / 3.0, -1.0 / 3.0),
+            (1.0 / 3.0, -1.0 / 3.0),
+            (1.0, 1.0),
+        ]
+        .map(|(x, y)| IP::exact(Point2 { x, y }));
+        // The root is too wide at this accuracy; its two children establish a
+        // certificate. Processing that split costs three bounds, never two.
+        assert!(
+            matches!(cubic_length_with_work_limit(points, 0.2, 1, 2), Err(GeometryError::NumericalLimit { operation: "cubic interval length work budget", achievable, .. }) if achievable > 0.2)
+        );
+        let result = cubic_length_with_work_limit(points, 0.2, 1, 3).unwrap();
+        let oracle = 5.0_f64.sqrt() + 2.0_f64.asinh() * 0.5;
+        assert!(result.lo <= oracle && oracle <= result.hi);
+        assert!(result.half_width() <= 0.2);
+        assert!(
+            matches!(cubic_length_with_work_limit(points, 0.2, 0, 3), Err(GeometryError::NumericalLimit { operation: "cubic interval length depth budget", achievable, .. }) if achievable > 0.2)
+        );
+    }
+
+    #[test]
+    fn unattainable_length_precision_remains_a_bounded_failure() {
+        let points = [
+            (1e12, 1e12),
+            (1e12 + 1.0, 1e12),
+            (1e12 + 2.0, 1e12 + 1.0),
+            (1e12 + 3.0, 1e12 + 3.0),
+        ]
+        .map(|(x, y)| IP::exact(Point2 { x, y }));
+        assert!(
+            matches!(cubic_length_with_work_limit(points, 1e-30, 40, 127), Err(GeometryError::NumericalLimit { operation: "cubic interval length work budget", achievable, .. }) if achievable > 1e-30)
+        );
+    }
 }
