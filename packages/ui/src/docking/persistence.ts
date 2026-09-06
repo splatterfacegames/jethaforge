@@ -80,11 +80,16 @@ export function layoutPreferenceNamespace(registration: DockingRegistration): st
   const scope = registration.windowHost?.persistenceScope;
   return `${registration.appId}:layouts:${encodeURIComponent(registration.workspaceId ?? scope?.workspaceId ?? "default")}:${encodeURIComponent(registration.windowId ?? scope?.windowId ?? "main")}`;
 }
-export async function loadLayoutLibrary(registration: DockingRegistration, panels: readonly string[], fallback: DockLayout): Promise<{ library: DockLayoutLibrary; error?: Error }> {
-  const empty = { current: fallback, selected: "", layouts: {} };
-  if (!registration.preferenceAdapter) return { library: empty };
+type DockLayoutLoadContext = { panels: readonly string[]; fallback: DockLayout };
+type DockLayoutLoadContextProvider = () => DockLayoutLoadContext;
+const emptyLayoutLibrary = (fallback: DockLayout): DockLayoutLibrary => ({ current: fallback, selected: "", layouts: {} });
+
+async function loadLayoutLibraryWithContext(registration: DockingRegistration, getContext: DockLayoutLoadContextProvider): Promise<{ library: DockLayoutLibrary; error?: Error }> {
+  if (!registration.preferenceAdapter) return { library: emptyLayoutLibrary(getContext().fallback) };
   try {
     const read = await registration.preferenceAdapter.read(layoutPreferenceNamespace(registration), registration.version ?? 1);
+    const { panels, fallback } = getContext();
+    const empty = emptyLayoutLibrary(fallback);
     if (read.error) return { library: empty, error: read.error };
     if (read.values.library === undefined) return { library: empty };
     if (typeof read.values.library !== "string") throw new Error("Saved layouts have an invalid format.");
@@ -104,7 +109,14 @@ export async function loadLayoutLibrary(registration: DockingRegistration, panel
     }
     unknownPanels ||= Boolean(registration.reportUnknownPanels && inspectStoredLayout(stored.current, panels).unknown);
     return { library: { current: normalizeLayout(stored.current, panels, fallback), selected: typeof stored.selected === "string" && Object.hasOwn(layouts, stored.selected) ? stored.selected : "", layouts }, ...(unknownPanels ? { error: new Error("Some saved panels are unavailable and were restored to the current registration.") } : {}) };
-  } catch (error) { return { library: empty, error: error instanceof Error ? error : new Error("Could not load layouts.") }; }
+  } catch (error) { return { library: emptyLayoutLibrary(getContext().fallback), error: error instanceof Error ? error : new Error("Could not load layouts.") }; }
+}
+export async function loadLayoutLibrary(registration: DockingRegistration, panels: readonly string[], fallback: DockLayout): Promise<{ library: DockLayoutLibrary; error?: Error }> {
+  return loadLayoutLibraryWithContext(registration, () => ({ panels, fallback }));
+}
+/** Loads saved layouts with the registration context that exists when storage finishes reading. */
+export async function loadLayoutLibraryWithCurrentContext(registration: DockingRegistration, getContext: DockLayoutLoadContextProvider): Promise<{ library: DockLayoutLibrary; error?: Error }> {
+  return loadLayoutLibraryWithContext(registration, getContext);
 }
 export async function saveLayoutLibrary(registration: DockingRegistration, library: DockLayoutLibrary) {
   if (!registration.preferenceAdapter) return { ok: true };
