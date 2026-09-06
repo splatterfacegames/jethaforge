@@ -10,6 +10,7 @@ pub mod boundary;
 pub mod correspondence;
 pub mod curve_ops;
 pub mod offset;
+pub use curve_ops::offset_span;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum GeometryError {

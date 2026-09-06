@@ -342,9 +342,12 @@ fn cubic_variable_offset_reports_verified_approximation_not_an_exact_cubic() {
             distance_m: 0.01,
         },
     ];
-    let r = offset_curve_chain(&c, &profiles, options(OffsetJoin::Bevel)).unwrap();
-    assert!(r.positional_error_m <= 1e-5);
-    assert!(r.length_error_m <= 1e-5);
+    let mut precision = options(OffsetJoin::Bevel);
+    precision.positional_m = 1e-8;
+    precision.length_m = 1e-8;
+    let r = offset_curve_chain(&c, &profiles, precision).unwrap();
+    assert!(r.positional_error_m <= precision.positional_m);
+    assert!(r.length_error_m <= precision.length_m);
     assert!(
         r.correspondences
             .iter()
@@ -426,6 +429,104 @@ fn cubic_variable_offset_reports_verified_approximation_not_an_exact_cubic() {
         (candidate_length - reference_length).abs() <= r.length_error_m + 2e-9,
         "candidate {candidate_length}, oracle {reference_length}, bound {}",
         r.length_error_m
+    );
+}
+
+#[test]
+fn variable_semicircle_at_default_precision_encloses_analytic_spiral_length() {
+    let pi = std::f64::consts::PI;
+    let c = CurveLoop {
+        curves: vec![
+            DirectedCurve {
+                curve: Curve::circular_arc(p(0., 0.), 0.2, 0., pi).unwrap(),
+                reversed: false,
+            },
+            DirectedCurve {
+                curve: Curve::line(p(-0.2, 0.), p(0.2, 0.)),
+                reversed: false,
+            },
+        ],
+    };
+    let mut profiles = constant(&c, 0.01);
+    profiles[0].knots[1].distance_m = 0.02;
+    let mut precision = options(OffsetJoin::Round);
+    precision.positional_m = 5e-9;
+    precision.length_m = 5e-9;
+    let result = offset_curve_chain(&c, &profiles, precision).unwrap();
+    assert!(result.positional_error_m <= precision.positional_m);
+    assert!(result.length_error_m <= precision.length_m);
+    // Independent antiderivative of sqrt(R(theta)^2 + R'(theta)^2),
+    // R(theta)=.21+.01*theta/pi; add the diameter and explicit round joins.
+    let slope = 0.01 / pi;
+    let primitive = |radius: f64| {
+        let hypotenuse = radius.hypot(slope);
+        (radius * hypotenuse + slope * slope * (radius + hypotenuse).ln()) / (2. * slope)
+    };
+    let oracle = primitive(0.22) - primitive(0.21) + 0.4 + 0.01 + 0.015 * pi;
+    let actual: f64 = result.loops[0]
+        .curves
+        .iter()
+        .map(|c| c.curve.length(1e-12, 24).unwrap().value)
+        .sum();
+    assert!(
+        (actual - oracle).abs() <= result.length_error_m + 2e-12,
+        "candidate {actual}, analytic oracle {oracle}, bound {}",
+        result.length_error_m
+    );
+}
+
+#[test]
+fn nonuniform_straight_cubic_width_map_encloses_exact_piecewise_line_perimeter() {
+    let mut c = polygon(&[(0., 0.), (0.4, 0.), (0.4, 0.5), (0., 0.5)]);
+    c.curves[0].curve = Curve::cubic(p(0., 0.), p(0.1, 0.), p(0.3, 0.), p(0.4, 0.));
+    let mut profiles = constant(&c, 0.01);
+    profiles[0].knots.insert(
+        1,
+        OffsetKnot {
+            source_m: 0.16,
+            distance_m: 0.02,
+        },
+    );
+    let mut precision = options(OffsetJoin::Bevel);
+    precision.positional_m = 1e-8;
+    precision.length_m = 1e-8;
+    let result = offset_curve_chain(&c, &profiles, precision).unwrap();
+    let expected = 0.16_f64.hypot(0.01) + 0.24_f64.hypot(0.01) + 1.4 + 4. * 0.01 * 2_f64.sqrt();
+    let actual: f64 = result.loops[0]
+        .curves
+        .iter()
+        .map(|c| {
+            let Curve::Line { start, end } = c.curve else {
+                panic!("straight source generated nonline")
+            };
+            start.distance_to(end)
+        })
+        .sum();
+    assert!((actual - expected).abs() <= result.length_error_m + 2e-13);
+    assert!(result.length_error_m <= precision.length_m);
+    assert!(result.positional_error_m <= precision.positional_m);
+}
+
+#[test]
+fn mapped_cubic_refuses_unattainable_precision_with_the_same_finite_work_cap() {
+    let mut c = polygon(&[(0., 0.), (0.4, 0.), (0.4, 0.5), (0., 0.5)]);
+    c.curves[0].curve = Curve::cubic(p(0., 0.), p(0.1, 0.), p(0.3, 0.), p(0.4, 0.));
+    let mut profiles = constant(&c, 0.01);
+    profiles[0].knots[1].distance_m = 0.02;
+    let mut precision = options(OffsetJoin::Bevel);
+    precision.positional_m = 2e-11;
+    precision.length_m = 2e-11;
+    let error = offset_curve_chain(&c, &profiles, precision).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            tools_frontend_geometry::GeometryError::NumericalLimit {
+                operation: "offset arc-map work" | "offset work budget",
+                requested: 131_072.,
+                achievable: 131_073.
+            }
+        ),
+        "unexpected refusal: {error:?}"
     );
 }
 

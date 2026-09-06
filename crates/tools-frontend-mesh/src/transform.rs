@@ -1,6 +1,34 @@
 use crate::types::*;
 use crate::validate::{check_mesh, check_profile, degenerate};
 
+// Shared finite-affine admission and checked multiplication. Extracted from
+// skinning without changing its arithmetic, accepted singular poses, or meter.
+pub(crate) fn affine(matrix: &Mat4) -> MeshResult<()> {
+    if !matrix.iter().all(|v| v.is_finite()) {
+        return Err(error("nonfinite_transform", None, "matrix must be finite"));
+    }
+    if matrix[3] != 0. || matrix[7] != 0. || matrix[11] != 0. || matrix[15] != 1. {
+        return Err(error(
+            "non_affine_transform",
+            None,
+            "last row must be exactly [0,0,0,1]",
+        ));
+    }
+    Ok(())
+}
+pub(crate) fn matrix_product(a: &Mat4, b: &Mat4, work: &mut Work) -> MeshResult<Mat4> {
+    work.take(1)?;
+    let mut result = [0.; 16];
+    for c in 0..4 {
+        for r in 0..3 {
+            result[c * 4 + r] = (0..4).map(|k| a[k * 4 + r] * b[c * 4 + k]).sum();
+        }
+    }
+    result[15] = 1.;
+    affine(&result)?;
+    Ok(result)
+}
+
 pub fn transform_mesh(mesh: &Mesh, matrix: &Mat4, profile: &MeshProfile) -> MeshResult<Mesh> {
     transform_mesh_counted(mesh, matrix, profile).map(|result| result.value)
 }

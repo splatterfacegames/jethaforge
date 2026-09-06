@@ -1,0 +1,4 @@
+.atelier-context-menu.atelier-menu-popup { position:fixed; z-index:1000; min-width:min(180px, calc(100vw - 16px)); max-width:calc(100vw - 16px); max-height:calc(100vh - 16px); overflow:auto; color:var(--atelier-color-text); font:14px/1.4 var(--atelier-font-sans); }
+.atelier-context-menu button { color:inherit; font:inherit; }
+.atelier-context-menu, .atelier-context-menu * { box-sizing:border-box; }
+.atelier-context-menu button > span { overflow-wrap:anywhere; }

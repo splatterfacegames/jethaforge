@@ -1,5 +1,7 @@
 use tools_frontend_mesh::transform::transform_mesh_counted;
-use tools_frontend_mesh::validate::validate_mesh_counted;
+use tools_frontend_mesh::validate::{
+    mesh_tolerance, mesh_tolerance_counted, validate_mesh_counted,
+};
 use tools_frontend_mesh::{Check, Mat4, Mesh, MeshProfile};
 
 fn mesh() -> Mesh {
@@ -78,6 +80,53 @@ fn composed_stages_cannot_reuse_consumed_work() {
         )
         .unwrap_err()
         .code,
+        "work_limit"
+    );
+}
+
+#[test]
+fn mesh_tolerance_reports_exact_admission_count_without_a_second_traversal() {
+    // Original fixture: three source vertices + one face + three corner visits.
+    // The independent geometric oracle is a sqrt(2) source box diagonal.
+    let expected = 1e-10 + 1e-12 * 2_f64.sqrt();
+    for budget in [7, 10000, u64::MAX] {
+        let result = mesh_tolerance_counted(&mesh(), &profile(budget)).unwrap();
+        assert_eq!(result.value, expected);
+        assert_eq!(result.work_used, 7);
+        assert_eq!(
+            mesh_tolerance(&mesh(), &profile(budget)).unwrap(),
+            result.value
+        );
+    }
+    for budget in [0, 6] {
+        let counted = mesh_tolerance_counted(&mesh(), &profile(budget)).unwrap_err();
+        let original = mesh_tolerance(&mesh(), &profile(budget)).unwrap_err();
+        assert_eq!(counted, original);
+        assert_eq!(counted.code, "work_limit");
+    }
+    let mut invalid = mesh();
+    invalid.triangles[0][2] = 99;
+    assert_eq!(
+        mesh_tolerance_counted(&invalid, &profile(100)).unwrap_err(),
+        mesh_tolerance(&invalid, &profile(100)).unwrap_err()
+    );
+}
+
+#[test]
+fn normalization_and_tolerance_share_one_composed_budget() {
+    // Reflection consumes admission(7), positions(3), winding correction(1).
+    // Tolerance consumes exactly one fresh admission(7): total 18, not 11 or 25.
+    let transformed = transform_mesh_counted(&mesh(), &reflection(), &profile(18)).unwrap();
+    assert_eq!(transformed.work_used, 11);
+    let tolerance =
+        mesh_tolerance_counted(&transformed.value, &profile(18 - transformed.work_used)).unwrap();
+    assert_eq!(transformed.work_used + tolerance.work_used, 18);
+    assert_eq!(tolerance.value, 1e-10 + 1e-12 * 2_f64.sqrt());
+    let transformed = transform_mesh_counted(&mesh(), &reflection(), &profile(17)).unwrap();
+    assert_eq!(
+        mesh_tolerance_counted(&transformed.value, &profile(17 - transformed.work_used))
+            .unwrap_err()
+            .code,
         "work_limit"
     );
 }

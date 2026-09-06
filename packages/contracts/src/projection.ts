@@ -62,6 +62,8 @@ export function createCodec(metadata: any, limits: DecodeLimits = {}) {
   const bytes=builder.asUint8Array();if(bytes.length>maxBytes)fail('LIMIT_EXCEEDED');return bytes;
  };
  const decodeJson=(root:string,bytes:Uint8Array,expand=true,budget:DecodeBudget={tables:0,apparentBytes:0},initialDepth=0):any=>{
+  if(!Number.isSafeInteger(initialDepth)||initialDepth<0||initialDepth>=maxDepth)fail('Invalid decode depth');
+  if(!budget||!Number.isSafeInteger(budget.tables)||budget.tables<0||budget.tables>100000||!Number.isSafeInteger(budget.apparentBytes)||budget.apparentBytes<0||budget.apparentBytes>67108864)fail('Invalid decode budget');
   if(bytes.length<4||bytes.length>maxBytes)fail('Invalid buffer size');
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const charge=(count:number)=>{budget.apparentBytes+=count;if(budget.apparentBytes>64*1024*1024)fail('Apparent size limit exceeded')};

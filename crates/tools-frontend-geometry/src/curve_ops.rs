@@ -19,8 +19,13 @@ use std::f64::consts::TAU;
 
 mod composed;
 pub use composed::composed_interval_length;
+mod composed_overlap;
+pub use composed_overlap::composed_overlap_length;
 mod composed_point;
 pub use composed_point::{ComposedPointEstimate, composed_point_at_length};
+mod restriction;
+pub use restriction::{ComposedCurveSpan, CurveRestriction, restrict_composed_curve};
+pub mod offset_span;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ParameterInterval {

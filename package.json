@@ -35,6 +35,7 @@
     },
     "./runtime-contracts/metadata": "./schemas/runtime/generated/projection.json",
     "./runtime-contracts/python": "./packages/workers/python/tools_frontend_worker/generated/codec.py",
+    "./workers/python": "./packages/workers/python/tools_frontend_worker/__init__.py",
     "./documents/python": "./packages/documents/python/tools_frontend_documents/__init__.py",
     "./documents/runtime-manifest": "./packages/documents/python/runtime-manifest.json",
     "./documents/bootstrap": "./packages/documents/python/bootstrap_runtime.py",
