@@ -47,6 +47,10 @@ export interface ModalProps {
   onClose: () => void;
   /** Modal title */
   title?: ReactNode;
+  /** Explicit accessible name; used when aria-labelledby and title do not provide one. */
+  'aria-label'?: string;
+  /** ID(s) of external element(s) that provide the accessible name. */
+  'aria-labelledby'?: string;
   /** Modal content */
   children: ReactNode;
   /** Modal size */
@@ -74,6 +78,8 @@ export function Modal({
   isOpen,
   onClose,
   title,
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
   children,
   size = 'md',
   placement = 'center',
@@ -92,6 +98,11 @@ export function Modal({
     setFocusOrigin({ isOpen, element: typeof document === 'undefined' ? null : document.activeElement as HTMLElement | null });
   }
   const titleId = useId();
+  const explicitLabelledBy = ariaLabelledBy?.trim() || undefined;
+  const explicitLabel = ariaLabel?.trim() || undefined;
+  const hasTitle = Boolean(title);
+  const dialogLabelledBy = explicitLabelledBy ?? (!explicitLabel && hasTitle ? titleId : undefined);
+  const dialogLabel = explicitLabelledBy ? undefined : (explicitLabel ?? (!hasTitle ? 'Dialog' : undefined));
   const closeOptions = useRef({ closeOnEscape, onClose });
   useEffect(() => { closeOptions.current = { closeOnEscape, onClose }; }, [closeOnEscape, onClose]);
 
@@ -173,7 +184,7 @@ export function Modal({
         keyboardHandler.current(event.nativeEvent);
         event.stopPropagation();
       }}>
-      <div ref={modalRef} aria-modal="true" role="dialog" aria-labelledby={title ? titleId : undefined}
+      <div ref={modalRef} aria-modal="true" role="dialog" aria-labelledby={dialogLabelledBy} aria-label={dialogLabel}
         tabIndex={-1} className={['atelier-modal', className].filter(Boolean).join(' ')} style={{ maxWidth: sizes[size] || sizes.md }}>
         {(title || showCloseButton) && <div className="atelier-modal__header">
           {title && <h2 id={titleId}>{title}</h2>}

@@ -4,8 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DockWorkspace } from "./DockWorkspace";
 import { panelIds, type DockLayout } from "./model";
 import { createMemoryPreferenceAdapter } from "../settings";
+import { saveLayoutLibrary } from "./persistence";
 
 const layout: DockLayout = { version: 1, root: { kind: "split", id: "split", axis: "horizontal", ratio: .5, first: { kind: "tabs", id: "a-tabs", panels: ["a"], active: "a" }, second: { kind: "tabs", id: "b-tabs", panels: ["b"], active: "b" } }, floating: [] };
+const tabbedLayout: DockLayout = { version: 1, root: { kind: "tabs", id: "tabs", panels: ["a", "b"], active: "a" }, floating: [] };
+const multiPanelLayout: DockLayout = { version: 1, root: { kind: "split", id: "main-split", axis: "horizontal", ratio: .37, first: { kind: "tabs", id: "left-tabs", panels: ["one", "two"], active: "one" }, second: { kind: "tabs", id: "right-tabs", panels: ["three"], active: "three" } }, floating: [{ x: 40, y: 50, width: 320, height: 220, group: { kind: "tabs", id: "float-tabs", panels: ["four"], active: "four" } }] };
 afterEach(() => vi.useRealTimers());
 function setup(extra = {}) {
   const action = vi.fn();
@@ -16,6 +19,144 @@ function setup(extra = {}) {
   return { ...view, canvas, action, changed };
 }
 describe("DockWorkspace", () => {
+  it("applies an external activation command once and reports its result without moving focus", async () => {
+    const onCommandResult = vi.fn();
+    const view = render(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} onCommandResult={onCommandResult} />);
+    const active = view.container.querySelector('[data-dock-panel="a"]') as HTMLElement;
+    active.focus();
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
+    view.rerender(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} command={{ requestId: "nav-1", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
+    await waitFor(() => expect(view.container.querySelector('[data-dock-panel="b"]')).not.toHaveAttribute("hidden"));
+    expect(onCommandResult).toHaveBeenCalledWith({ requestId: "nav-1", status: "applied" });
+    expect(document.activeElement).toBe(active);
+    view.rerender(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} command={{ requestId: "nav-1", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
+    expect(onCommandResult).toHaveBeenCalledTimes(1);
+    view.rerender(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} command={{ requestId: "nav-2", kind: "activate", panelId: "a" }} onCommandResult={onCommandResult} />);
+    await waitFor(() => expect(view.container.querySelector('[data-dock-panel="a"]')).not.toHaveAttribute("hidden"));
+    expect(onCommandResult).toHaveBeenLastCalledWith({ requestId: "nav-2", status: "applied" });
+  });
+
+  it("rejects invalid and unowned activation commands without revealing a panel", async () => {
+    const onCommandResult = vi.fn();
+    const windowHost = { ownedPanelIds: ["a"], detachPanel: async () => {} };
+    const view = render(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "command-validation", windowHost }} command={{ requestId: "nav unknown", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
+    await waitFor(() => expect(onCommandResult).toHaveBeenCalledWith({ requestId: "nav unknown", status: "rejected", error: "Panel is not owned by this workspace." }));
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
+    view.rerender(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} command={{ requestId: "", kind: "reset" }} onCommandResult={onCommandResult} registration={{ appId: "command-validation", windowHost }} />);
+    await waitFor(() => expect(onCommandResult).toHaveBeenLastCalledWith({ requestId: "", status: "rejected", error: "Invalid request ID." }));
+  });
+
+  it("supersedes an older pending command and lets the newest command win after storage load", async () => {
+    let release!: (value: { values: Record<string, string> }) => void;
+    const read = vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => { release = resolve; }));
+    const preferenceAdapter = { read, write: vi.fn(async () => ({ ok: true as const })) };
+    const onCommandResult = vi.fn();
+    const view = render(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "delayed-command", preferenceAdapter }} command={{ requestId: "nav-old", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
+    view.rerender(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "delayed-command", preferenceAdapter }} command={{ requestId: "nav-new", kind: "activate", panelId: "a" }} onCommandResult={onCommandResult} />);
+    const savedActiveB: DockLayout = { version: 1, root: { kind: "tabs", id: "tabs", panels: ["a", "b"], active: "b" }, floating: [] };
+    await act(async () => release({ values: { library: JSON.stringify({ version: 1, current: savedActiveB, selected: "", layouts: {} }) } }));
+    await waitFor(() => expect(onCommandResult).toHaveBeenCalledWith({ requestId: "nav-old", status: "superseded" }));
+    expect(onCommandResult).toHaveBeenCalledWith({ requestId: "nav-new", status: "applied" });
+    expect(view.container.querySelector('[data-dock-panel="a"]')).not.toHaveAttribute("hidden");
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
+  });
+
+  it("supersedes a pending command before rejecting an invalid replacement", async () => {
+    let release!: (value: { values: Record<string, string> }) => void;
+    const preferenceAdapter = { read: vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => { release = resolve; })), write: vi.fn(async () => ({ ok: true as const })) };
+    const onCommandResult = vi.fn();
+    const panels = [{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }];
+    const view = render(<DockWorkspace panels={panels} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "delayed-invalid-replacement", preferenceAdapter }} command={{ requestId: "nav-old", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
+    await waitFor(() => expect(preferenceAdapter.read).toHaveBeenCalled());
+    view.rerender(<DockWorkspace panels={panels} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "delayed-invalid-replacement", preferenceAdapter }} command={{ requestId: "", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
+    const savedActiveA: DockLayout = { version: 1, root: { kind: "tabs", id: "tabs", panels: ["a", "b"], active: "a" }, floating: [] };
+    await act(async () => release({ values: { library: JSON.stringify({ version: 1, current: savedActiveA, selected: "", layouts: {} }) } }));
+    await waitFor(() => expect(onCommandResult).toHaveBeenCalledWith({ requestId: "nav-old", status: "superseded" }));
+    expect(onCommandResult).toHaveBeenCalledWith({ requestId: "", status: "rejected", error: "Invalid request ID." });
+    expect(onCommandResult).not.toHaveBeenCalledWith({ requestId: "nav-old", status: "applied" });
+    expect(view.container.querySelector('[data-dock-panel="a"]')).not.toHaveAttribute("hidden");
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
+  });
+
+  it("does not carry a command observed in workspace A into workspace B", async () => {
+    const pending: Array<(value: { values: Record<string, string> }) => void> = [];
+    const preferenceAdapter = { read: vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => pending.push(resolve))), write: vi.fn(async () => ({ ok: true as const })) };
+    const onCommandResult = vi.fn();
+    const view = render(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "scope-a", preferenceAdapter }} command={{ requestId: "scope-command", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
+    await waitFor(() => expect(pending).toHaveLength(1));
+    view.rerender(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "scope-b", preferenceAdapter }} command={{ requestId: "scope-command", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    const savedA: DockLayout = { version: 1, root: { kind: "tabs", id: "tabs", panels: ["a", "b"], active: "a" }, floating: [] };
+    await act(async () => {
+      pending[1]({ values: { library: JSON.stringify({ version: 1, current: savedA, selected: "", layouts: {} }) } });
+      pending[0]({ values: { library: JSON.stringify({ version: 1, current: tabbedLayout, selected: "", layouts: {} }) } });
+    });
+    await waitFor(() => expect(onCommandResult).toHaveBeenCalledWith({ requestId: "scope-command", status: "superseded" }));
+    expect(onCommandResult).not.toHaveBeenCalledWith({ requestId: "scope-command", status: "applied" });
+    expect(view.container.querySelector('[data-dock-panel="a"]')).not.toHaveAttribute("hidden");
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
+  });
+
+  it("activates a real split-and-tabs layout without changing geometry, floats, saved layouts, or content identity", async () => {
+    let mounts = 0;
+    function StatefulPane({ id }: { id: string }) { useEffect(() => { mounts++; }, []); return <span>{id} content</span>; }
+    const preferenceAdapter = createMemoryPreferenceAdapter();
+    const namedFloat: DockLayout = { version: 1, root: { kind: "tabs", id: "main-tabs", panels: ["one", "two", "three"], active: "one" }, floating: [{ x: 12, y: 18, width: 260, height: 180, group: { kind: "tabs", id: "saved-float", panels: ["four"], active: "four" } }] };
+    await saveLayoutLibrary({ appId: "multi-command", preferenceAdapter }, { current: multiPanelLayout, selected: "Floating", layouts: { Floating: namedFloat } });
+    const onCommandResult = vi.fn(), changed = vi.fn();
+    const panels = ["one", "two", "three", "four"].map((id) => ({ id, title: id, content: <StatefulPane id={id} /> }));
+    const view = render(<DockWorkspace panels={panels} defaultLayout={multiPanelLayout} actions={[]} registration={{ appId: "multi-command", preferenceAdapter }} command={{ requestId: "multi-activate", kind: "activate", panelId: "two" }} onCommandResult={onCommandResult} onLayoutChange={changed} />);
+    await waitFor(() => expect(onCommandResult).toHaveBeenCalledWith({ requestId: "multi-activate", status: "applied" }));
+    expect(view.container.querySelector('[data-dock-panel="two"]')).not.toHaveAttribute("hidden");
+    expect(view.container.querySelector('[data-dock-panel="one"]')).toHaveAttribute("hidden");
+    const layoutResult = changed.mock.calls.at(-1)?.[0] as DockLayout;
+    expect(layoutResult.root).toMatchObject({ kind: "split", id: "main-split", ratio: .37 });
+    expect(layoutResult.floating).toHaveLength(1);
+    expect(screen.queryByRole("option", { name: "Floating" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Layouts/ }));
+    expect(screen.getByRole("option", { name: "Floating" })).toBeInTheDocument();
+    expect(mounts).toBe(4);
+    const two = screen.getByText("two content");
+    view.rerender(<DockWorkspace panels={panels} defaultLayout={multiPanelLayout} actions={[]} registration={{ appId: "multi-command", preferenceAdapter }} command={{ requestId: "multi-activate", kind: "activate", panelId: "two" }} onCommandResult={onCommandResult} onLayoutChange={changed} />);
+    expect(screen.getByText("two content")).toBe(two);
+    expect(onCommandResult).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an activation command for an unregistered panel", async () => {
+    const onCommandResult = vi.fn();
+    render(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }]} defaultLayout={{ version: 1, root: { kind: "tabs", id: "a-tabs", panels: ["a"], active: "a" }, floating: [] }} actions={[]} command={{ requestId: "unknown-panel", kind: "activate", panelId: "missing" }} onCommandResult={onCommandResult} />);
+    await waitFor(() => expect(onCommandResult).toHaveBeenCalledWith({ requestId: "unknown-panel", status: "rejected", error: "Panel is not registered." }));
+  });
+
+  it("resets through the command while preserving named layouts", async () => {
+    const preferenceAdapter = createMemoryPreferenceAdapter();
+    const onCommandResult = vi.fn();
+    const view = render(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "reset-command", preferenceAdapter }} onCommandResult={onCommandResult} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Layouts" }));
+    fireEvent.change(screen.getByLabelText("Layout name"), { target: { value: "Saved" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save layout" }));
+    view.rerender(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "reset-command", preferenceAdapter }} command={{ requestId: "reset-1", kind: "reset" }} onCommandResult={onCommandResult} />);
+    await waitFor(() => expect(onCommandResult).toHaveBeenCalledWith({ requestId: "reset-1", status: "applied" }));
+    expect(screen.getByRole("option", { name: "Saved" })).toBeInTheDocument();
+  });
+
+  it("fences a stale workspace load when the registration changes", async () => {
+    const pending: Array<(value: { values: Record<string, string> }) => void> = [];
+    const preferenceAdapter = { read: vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => pending.push(resolve))), write: vi.fn(async () => ({ ok: true as const })) };
+    const view = render(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "workspace-a", preferenceAdapter }} />);
+    await waitFor(() => expect(pending).toHaveLength(1));
+    view.rerender(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "workspace-b", preferenceAdapter }} />);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    const savedB: DockLayout = { version: 1, root: { kind: "tabs", id: "tabs", panels: ["a", "b"], active: "b" }, floating: [] };
+    const savedA: DockLayout = { version: 1, root: { kind: "tabs", id: "tabs", panels: ["a", "b"], active: "a" }, floating: [] };
+    await act(async () => {
+      pending[0]({ values: { library: JSON.stringify({ version: 1, current: savedB, selected: "", layouts: {} }) } });
+      pending[1]({ values: { library: JSON.stringify({ version: 1, current: savedA, selected: "", layouts: {} }) } });
+    });
+    await waitFor(() => expect(view.container.querySelector('[data-dock-panel="a"]')).not.toHaveAttribute("hidden"));
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
+  });
   it("maximizes on Space tap and restores the exact layout without remounting a pane", () => {
     let mounts = 0;
     function Pane() { useEffect(() => { mounts++; }, []); return <p>Persistent renderer</p>; }
