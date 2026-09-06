@@ -460,8 +460,14 @@ mod tests {
             r.exchange("main", op(&next, "state")).unwrap()["owned_panel_ids"],
             json!(["viewport"])
         );
-        assert_eq!(r.exchange("main", op(&s, "end_session")).unwrap()["status"], "ended");
-        assert_eq!(r.exchange("main", op(&next, "state")).unwrap()["project_id"], "p2");
+        assert_eq!(
+            r.exchange("main", op(&s, "end_session")).unwrap()["status"],
+            "ended"
+        );
+        assert_eq!(
+            r.exchange("main", op(&next, "state")).unwrap()["project_id"],
+            "p2"
+        );
         let mut altered = op(&s, "end_session");
         altered["generation"] = json!(2);
         assert!(r.exchange("main", altered).is_err());
