@@ -3,6 +3,8 @@ import "./styles.css";
 export { CommandPalette } from "./CommandPalette";
 export type { ActionPresentation, CommandPaletteProps } from "./CommandPalette";
 export { MenuBar } from "./MenuBar";
+export { ContextMenu } from "./ContextMenu";
+export type { ContextMenuItem, ContextMenuProps } from "./ContextMenu";
 export type { MenuActionItem, MenuBarProps, MenuDefinition, MenuItem, MenuSeparatorItem, MenuSubmenuItem } from "./MenuBar";
 export { SettingsScreen } from "./SettingsScreen";
 export type { SettingsScreenProps, SettingsExtensionSection } from "./SettingsScreen";
