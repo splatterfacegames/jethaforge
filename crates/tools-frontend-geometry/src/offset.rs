@@ -88,7 +88,7 @@ fn scale(curve: &Curve) -> Result<f64> {
     let b = curve.bounds()?;
     Ok(b.min.norm().max(b.max.norm()).max(1.))
 }
-fn arithmetic(curve: &Curve) -> Result<f64> {
+pub(crate) fn arithmetic(curve: &Curve) -> Result<f64> {
     let mut bound = scale(curve)?;
     if let Curve::CircularArc {
         radius,
@@ -104,7 +104,7 @@ fn arithmetic(curve: &Curve) -> Result<f64> {
 fn interval(a: f64, b: f64) -> ParameterInterval {
     ParameterInterval { start: a, end: b }
 }
-fn derivatives(curve: &Curve, t: f64) -> (Point2, Point2) {
+pub(crate) fn derivatives(curve: &Curve, t: f64) -> (Point2, Point2) {
     match *curve {
         Curve::Line { start, end } => (end - start, Point2::origin()),
         Curve::CircularArc {
@@ -217,17 +217,67 @@ struct Certificate {
     total_length: f64,
     work: usize,
 }
+struct CubicJet {
+    first: [Point2; 3],
+    second: [Point2; 2],
+    third: Point2,
+    first_error: f64,
+    second_error: f64,
+    third_error: f64,
+}
+impl CubicJet {
+    fn new(curve: &Curve, a: f64, b: f64) -> Option<Self> {
+        let Curve::Cubic {
+            start: p0,
+            control1: p1,
+            control2: p2,
+            end: p3,
+        } = *curve
+        else {
+            return None;
+        };
+        let width = b - a;
+        let q = [(p1 - p0) * 3., (p2 - p1) * 3., (p3 - p2) * 3.];
+        let blossom = |u: f64, v: f64| {
+            q[0] * ((1. - u) * (1. - v)) + q[1] * (u * (1. - v) + v * (1. - u)) + q[2] * (u * v)
+        };
+        let acceleration = [(q[1] - q[0]) * 2., (q[2] - q[1]) * 2.];
+        let scale = [p0, p1, p2, p3].iter().map(|p| p.norm()).fold(1., f64::max);
+        let guard = 2048. * f64::EPSILON * scale;
+        Some(Self {
+            first: [blossom(a, a), blossom(a, b), blossom(b, b)].map(|d| d * width),
+            second: [a, b]
+                .map(|t| (acceleration[0] * (1. - t) + acceleration[1] * t) * (width * width)),
+            third: (q[2] - q[1] * 2. + q[0]) * (2. * width * width * width),
+            first_error: inflate(guard * width),
+            second_error: inflate(guard * width * width),
+            third_error: inflate(guard * width * width * width),
+        })
+    }
+    fn midpoint(&self) -> (Point2, Point2) {
+        (
+            (self.first[0] + self.first[1] * 2. + self.first[2]) * 0.25,
+            (self.second[0] + self.second[1]) * 0.5,
+        )
+    }
+}
 struct ArcCell {
     start: f64,
     end: f64,
     source_m: f64,
-    origin: Point2,
+    derivative: [Point2; 3],
     axis: Point2,
     chord: f64,
 }
 impl ArcCell {
-    fn evaluate(&self, curve: &Curve, t: f64) -> Result<f64> {
-        Ok(self.source_m + (curve.evaluate(t)? - self.origin).dot(self.axis))
+    fn evaluate(&self, _curve: &Curve, t: f64) -> Result<f64> {
+        let u = (t - self.start) / (self.end - self.start);
+        let [a, b, c] = self.derivative;
+        // Integrate the local quadratic hodograph. Every intermediate scales
+        // with the cell width; subtracting world-space C(t)-C(start) would
+        // introduce a fixed absolute uncertainty in every smaller cell.
+        let displacement = a * u + (b - a) * (u * u) + (a - b * 2. + c) * (u * u * u / 3.);
+        Ok(self.source_m + displacement.dot(self.axis))
     }
     fn parameter(&self, curve: &Curve, distance: f64) -> Result<f64> {
         let (mut a, mut b) = (self.start, self.end);
@@ -254,6 +304,7 @@ struct ArcMap {
     position: f64,
     error: f64,
     turn: f64,
+    work: usize,
 }
 fn arc_cells(
     curve: &Curve,
@@ -264,30 +315,28 @@ fn arc_cells(
     options: OffsetOptions,
     map: &mut ArcMap,
 ) -> Result<()> {
-    if map.cells.len() >= WORK_LIMIT {
+    map.work += 1;
+    if map.work > WORK_LIMIT {
         return Err(limit(
             "offset arc-map work",
             WORK_LIMIT as f64,
-            map.cells.len() as f64,
+            map.work as f64,
         ));
     }
-    let piece = trim(curve, interval(a, b))?;
-    let start = curve.evaluate(a)?;
-    let end = curve.evaluate(b)?;
-    let chord = start.distance_to(end);
-    let guard = arithmetic(curve)?;
-    if let Curve::Cubic {
-        start: p0,
-        control1: p1,
-        control2: p2,
-        end: p3,
-    } = piece
-    {
-        let upper = inflate(p0.distance_to(p1) + p1.distance_to(p2) + p2.distance_to(p3) + guard);
-        let deficit = inflate((upper - chord).max(0.) + guard);
+    if let Some(jet) = CubicJet::new(curve, a, b) {
+        let derivative = jet.first;
+        let guard = jet.first_error;
+        let displacement = (derivative[0] + derivative[1] + derivative[2]) * (1. / 3.);
+        let chord_norm = displacement.norm();
+        let upper = inflate(
+            (derivative[0].norm() + derivative[1].norm() + derivative[2].norm()) / 3. + guard,
+        );
+        // Strictly contractive projection preserves the monotone arclength
+        // deficit despite normalization rounding.
+        let axis = displacement * (1. / (chord_norm + 4. * guard));
+        let chord = displacement.dot(axis);
+        let deficit = inflate((upper - chord).max(0.) + 4. * guard);
         if chord > guard {
-            let axis = (end - start) * (1. / chord);
-            let derivative = [(p1 - p0) * 3., (p2 - p1) * 3., (p3 - p2) * 3.];
             let low = derivative
                 .iter()
                 .map(|d| d.dot(axis))
@@ -298,16 +347,14 @@ fn arc_cells(
                     start: a,
                     end: b,
                     source_m: map.position,
-                    origin: start,
+                    derivative,
                     axis,
                     chord,
                 });
                 map.position += chord;
-                map.error += deficit;
-                let acceleration = ((derivative[1] - derivative[0]) * 2.)
-                    .norm()
-                    .max(((derivative[2] - derivative[1]) * 2.).norm())
-                    + guard;
+                map.error = inflate(map.error + deficit + 2. * f64::EPSILON * map.position.abs());
+                let acceleration =
+                    jet.second[0].norm().max(jet.second[1].norm()) + jet.second_error;
                 map.turn += inflate(acceleration / (low * low) * upper);
                 return Ok(());
             }
@@ -330,6 +377,56 @@ struct Approximation<'a> {
     source_count: usize,
     arc_cell: Option<&'a ArcCell>,
 }
+
+// For a continuous polyline with endpoint perturbations bounded by E, the
+// first variation of its length telescopes to the two endpoints and adjacent
+// unit-tangent differences. The norm Hessian contributes at most
+// (2E)^2/(2*(edge_length-2E)) per edge. Charging 2E independently to every
+// increasingly short edge discards this correlation and prevents refinement.
+fn polyline_rounding(spans: &[Span]) -> Result<f64> {
+    if spans.is_empty() {
+        return Ok(0.);
+    }
+    let error = spans.iter().map(|s| s.endpoint_error).fold(0., f64::max);
+    let mut bound = 2. * error;
+    let mut previous: Option<(Point2, Point2, f64)> = None;
+    for span in spans {
+        let Curve::Line { start, end } = span.curve else {
+            return Err(GeometryError::DegenerateCurve);
+        };
+        let edge = end - start;
+        let length = edge.norm();
+        let guard = arithmetic(&span.curve)?;
+        let margin = length - guard - 2. * error;
+        if margin <= 0. {
+            // Isolated short edges retain the direct endpoint bound.
+            bound = inflate(bound + 4. * error);
+            previous = None;
+            continue;
+        }
+        let tangent = edge * (1. / length);
+        let tangent_error = inflate(4. * guard / (length - guard));
+        if let Some((last_end, last_tangent, last_error)) = previous {
+            if last_end != start {
+                return Err(limit(
+                    "offset rounding chain continuity",
+                    0.,
+                    last_end.distance_to(start),
+                ));
+            }
+            bound = inflate(
+                bound + error * (tangent.distance_to(last_tangent) + tangent_error + last_error),
+            );
+        }
+        bound = inflate(bound + 2. * error * error / margin);
+        previous = Some((end, tangent, tangent_error));
+    }
+    if !bound.is_finite() {
+        return Err(limit("offset rounding finite bound", 0., bound));
+    }
+    Ok(bound)
+}
+
 impl Approximation<'_> {
     fn point(&self, t: f64) -> Result<(Point2, f64, f64)> {
         let s = if self.slope == 0. {
@@ -366,7 +463,12 @@ impl Approximation<'_> {
     // Bounds on the second derivative of Q(u)=C(u)+d(s(u))*N(u), u in [0,1].
     // Cubic derivative controls enclose C'; a positive projection certifies its
     // speed lower bound. No sampled flatness or sampled length is used as proof.
-    fn second_bound(&self, curve: &Curve, dmax: f64) -> Result<Option<f64>> {
+    fn second_bound(
+        &self,
+        curve: &Curve,
+        dmax: f64,
+        jet: Option<&CubicJet>,
+    ) -> Result<Option<f64>> {
         let k = self.slope.abs();
         match *curve {
             Curve::Line { .. } => Ok(Some(0.)),
@@ -377,24 +479,16 @@ impl Approximation<'_> {
             } => Ok(Some(inflate(
                 (radius + dmax + 2. * k * radius) * sweep_angle * sweep_angle,
             ))),
-            Curve::Cubic {
-                start,
-                control1,
-                control2,
-                end,
-            } => {
-                let controls = [
-                    (control1 - start) * 3.,
-                    (control2 - control1) * 3.,
-                    (end - control2) * 3.,
-                ];
-                let (mid, _) = derivatives(curve, 0.5);
+            Curve::Cubic { .. } => {
+                let jet = jet.unwrap();
+                let controls = jet.first;
+                let (mid, _) = jet.midpoint();
                 let speed = mid.norm();
                 if speed == 0. {
                     return Ok(None);
                 }
                 let axis = mid * (1. / speed);
-                let round = arithmetic(curve)?;
+                let round = 4. * jet.first_error;
                 let low = controls
                     .iter()
                     .map(|p| p.dot(axis))
@@ -404,14 +498,9 @@ impl Approximation<'_> {
                     return Ok(None);
                 }
                 let high = inflate(controls.iter().map(|p| p.norm()).fold(0., f64::max) + round);
-                let acceleration = inflate(
-                    ((controls[1] - controls[0]) * 2.)
-                        .norm()
-                        .max(((controls[2] - controls[1]) * 2.).norm())
-                        + round,
-                );
-                let jerk =
-                    inflate(((controls[2] - controls[1] * 2. + controls[0]) * 2.).norm() + round);
+                let acceleration =
+                    inflate(jet.second[0].norm().max(jet.second[1].norm()) + 4. * jet.second_error);
+                let jerk = inflate(jet.third.norm() + 4. * jet.third_error);
                 let first_normal = 2. * acceleration / low;
                 let second_normal =
                     2. * jerk / low + 6. * acceleration * acceleration / (low * low);
@@ -429,6 +518,19 @@ impl Approximation<'_> {
         out: &mut Vec<Span>,
         certificate: &mut Certificate,
     ) -> Result<()> {
+        let start = out.len();
+        self.subdivide(a, b, depth, out, certificate)?;
+        certificate.total_length += polyline_rounding(&out[start..])?;
+        Ok(())
+    }
+    fn subdivide(
+        &self,
+        a: f64,
+        b: f64,
+        depth: u32,
+        out: &mut Vec<Span>,
+        certificate: &mut Certificate,
+    ) -> Result<()> {
         certificate.work += 1;
         if certificate.work > WORK_LIMIT {
             return Err(limit(
@@ -438,14 +540,18 @@ impl Approximation<'_> {
             ));
         }
         let piece = trim(self.curve, interval(a, b))?;
+        let jet = CubicJet::new(self.curve, a, b);
         let (pa, ea, da) = self.point(a)?;
         let (pb, eb, db) = self.point(b)?;
         let dmax = da.abs().max(db.abs()) + ea + eb;
         let round = arithmetic(self.curve)?;
-        if let Some(second) = self.second_bound(&piece, dmax)? {
+        let second_bound = self.second_bound(&piece, dmax, jet.as_ref())?;
+        if let Some(second) = second_bound {
             let mid = (a + b) * 0.5;
             let (_, _, dm) = self.point(mid)?;
-            let (v, acceleration) = derivatives(&piece, 0.5);
+            let (v, acceleration) = jet
+                .as_ref()
+                .map_or_else(|| derivatives(&piece, 0.5), CubicJet::midpoint);
             let speed = v.norm();
             if speed > 0. {
                 let tangent = v * (1. / speed);
@@ -463,9 +569,9 @@ impl Approximation<'_> {
                 // L-chord <= integral |Q' - projection_on_mid_tangent|. With
                 // positive mid-tangent projection this is <= M2^2/(24*speed_lower).
                 let length_error = if second == 0. {
-                    inflate(ea + eb + round)
+                    0.
                 } else if speed_lower > 0. {
-                    inflate(second * second / (24. * speed_lower) + ea + eb + round)
+                    inflate(second * second / (24. * speed_lower))
                 } else {
                     f64::INFINITY
                 };
@@ -499,8 +605,8 @@ impl Approximation<'_> {
                 f64::INFINITY,
             ));
         }
-        self.generate(a, mid, depth + 1, out, certificate)?;
-        self.generate(mid, b, depth + 1, out, certificate)
+        self.subdivide(a, mid, depth + 1, out, certificate)?;
+        self.subdivide(mid, b, depth + 1, out, certificate)
     }
 }
 
@@ -527,7 +633,7 @@ fn intersect_lines(a: Point2, va: Point2, b: Point2, vb: Point2) -> Option<(Poin
         Some((point, alpha, beta))
     }
 }
-fn endpoint_profile(
+pub(crate) fn endpoint_profile(
     curve: &Curve,
     profile: &OffsetProfile,
     end: bool,
@@ -559,7 +665,7 @@ fn endpoint_profile(
     }
     Ok((distance, distance_error, slope))
 }
-fn endpoint_tangent(
+pub(crate) fn endpoint_tangent(
     curve: &Curve,
     profile: &OffsetProfile,
     end: bool,
@@ -904,6 +1010,18 @@ pub fn offset_curve_chain(
         total_length: 0.,
         work: 0,
     };
+    let mapped_count = curves
+        .iter()
+        .zip(profiles)
+        .filter(|(curve, profile)| {
+            matches!(curve, Curve::Cubic { .. })
+                && profile
+                    .knots
+                    .windows(2)
+                    .any(|pair| pair[0].distance_m != pair[1].distance_m)
+        })
+        .count()
+        .max(1) as f64;
     for (index, (curve, profile)) in curves.iter().zip(profiles).enumerate() {
         if profile.knots.len() < 2 || profile.knots.len() > 4096 {
             return Err(GeometryError::InvalidParameter {
@@ -1002,10 +1120,23 @@ pub fn offset_curve_chain(
         let mut parameters = vec![0.];
         let mut knot_error: f64 = 0.;
         if matches!(curve, Curve::Cubic { .. }) && !constant {
-            let mut map = ArcMap::default();
-            let map_budget = options.length_m.min(options.positional_m)
-                / (64. * (1. + max_slope) * (profile.knots.len() + curves.len()) as f64);
+            let mut map = ArcMap {
+                work: certificate.work,
+                ..ArcMap::default()
+            };
+            // A regular quadratic hodograph has absolute tangent rotation at
+            // most 4π. Allocate to the WIDTH effect of coordinate error and to
+            // actual mapped cubics, instead of dividing by unrelated straight
+            // edges and forcing thousands of unnecessary coordinate cells.
+            // Actual map.error/map.turn are still charged below, and the final
+            // aggregate gate remains authoritative.
+            let variation = 1. + 2. * profile.knots.len() as f64 + 4. * std::f64::consts::PI;
+            let map_budget = (0.2 * options.positional_m.min(options.length_m / variation)
+                / max_slope
+                / mapped_count)
+                .min(measured.value);
             arc_cells(curve, 0., 1., 0, map_budget, options, &mut map)?;
+            certificate.work = map.work;
             for cell in &map.cells {
                 let mut breaks = vec![cell.start];
                 let start = profile

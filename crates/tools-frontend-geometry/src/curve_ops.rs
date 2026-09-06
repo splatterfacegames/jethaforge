@@ -25,6 +25,7 @@ mod composed_point;
 pub use composed_point::{ComposedPointEstimate, composed_point_at_length};
 mod restriction;
 pub use restriction::{ComposedCurveSpan, CurveRestriction, restrict_composed_curve};
+pub mod offset_span;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ParameterInterval {
