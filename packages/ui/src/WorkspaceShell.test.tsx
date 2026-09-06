@@ -14,6 +14,21 @@ const actions: ActionPresentation[] = [
   },
 ];
 
+type NavigatorWithUserAgentData = Navigator & {
+  userAgentData?: { platform?: string };
+};
+
+function mockNavigatorPlatforms(platform: string, userAgentData?: { platform?: string }) {
+  const platformGetter = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, "userAgentData");
+  Object.defineProperty(navigator, "userAgentData", { configurable: true, value: userAgentData });
+  return () => {
+    platformGetter.mockRestore();
+    if (descriptor) Object.defineProperty(navigator, "userAgentData", descriptor);
+    else delete (navigator as NavigatorWithUserAgentData).userAgentData;
+  };
+}
+
 function renderShell(overrides: Partial<React.ComponentProps<typeof WorkspaceShell>> = {}) {
   return render(
     <WorkspaceShell
@@ -46,11 +61,11 @@ describe("WorkspaceShell", () => {
   });
 
   it.each([
-    { platform: "Win32", hint: "Ctrl K", modifier: { ctrlKey: true } },
-    { platform: "Linux x86_64", hint: "Ctrl K", modifier: { ctrlKey: true } },
-    { platform: "MacIntel", hint: "⌘K", modifier: { metaKey: true } },
-  ])("shows the $platform command shortcut and opens the palette with it", ({ platform, hint, modifier }) => {
-    const platformGetter = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+    { platform: "Win32", userAgentData: undefined, hint: "Ctrl K", modifier: { ctrlKey: true } },
+    { platform: "Linux x86_64", userAgentData: {}, hint: "Ctrl K", modifier: { ctrlKey: true } },
+    { platform: "MacIntel", userAgentData: undefined, hint: "⌘K", modifier: { metaKey: true } },
+  ])("falls back to the $platform command shortcut and opens the palette with it", ({ platform, userAgentData, hint, modifier }) => {
+    const restorePlatforms = mockNavigatorPlatforms(platform, userAgentData);
     try {
       renderShell();
       const launcher = screen.getByRole("button", { name: "Search commands" });
@@ -58,7 +73,23 @@ describe("WorkspaceShell", () => {
       fireEvent.keyDown(document, { key: "k", ...modifier });
       expect(screen.getByRole("searchbox")).toHaveFocus();
     } finally {
-      platformGetter.mockRestore();
+      restorePlatforms();
+    }
+  });
+
+  it.each([
+    { userAgentPlatform: "MacIntel", platform: "Win32", hint: "⌘K", modifier: { metaKey: true } },
+    { userAgentPlatform: "Windows", platform: "MacIntel", hint: "Ctrl K", modifier: { ctrlKey: true } },
+  ])("prefers $userAgentPlatform over conflicting legacy platform data", ({ userAgentPlatform, platform, hint, modifier }) => {
+    const restorePlatforms = mockNavigatorPlatforms(platform, { platform: userAgentPlatform });
+    try {
+      renderShell();
+      const launcher = screen.getByRole("button", { name: "Search commands" });
+      expect(launcher.querySelector("kbd")).toHaveTextContent(hint);
+      fireEvent.keyDown(document, { key: "k", ...modifier });
+      expect(screen.getByRole("searchbox")).toHaveFocus();
+    } finally {
+      restorePlatforms();
     }
   });
 

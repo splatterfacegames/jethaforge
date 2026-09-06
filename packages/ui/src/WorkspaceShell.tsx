@@ -53,6 +53,16 @@ export interface WorkspaceShellProps {
 
 const defaultLayout: WorkspaceLayout = { libraryWidth: 238, rightDockWidth: 280, bottomHeight: 154 };
 
+type NavigatorWithUserAgentData = Navigator & {
+  readonly userAgentData?: { readonly platform?: string };
+};
+
+function commandShortcutHint() {
+  if (typeof navigator === "undefined") return "Ctrl K";
+  const platform = (navigator as NavigatorWithUserAgentData).userAgentData?.platform || navigator.platform;
+  return /Mac|iPhone|iPad|iPod/.test(platform) ? "⌘K" : "Ctrl K";
+}
+
 function hasOpenDialog() {
   return Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"], dialog[open]'))
     .some((dialog) => {
@@ -205,7 +215,7 @@ export function WorkspaceShell({
         {menus.length ? <MenuBar menus={menus} actions={effectiveActions} /> : null}
         <Toolbar label="Application tools" className="atelier-header__tools">
           {headerTools}
-          <button type="button" className="atelier-command-trigger" onClick={() => setPaletteOpen(true)} aria-label="Search commands"><Search size={15} aria-hidden="true" /><span>Search commands</span><kbd>{typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd></button>
+          <button type="button" className="atelier-command-trigger" onClick={() => setPaletteOpen(true)} aria-label="Search commands"><Search size={15} aria-hidden="true" /><span>Search commands</span><kbd>{commandShortcutHint()}</kbd></button>
           {settings ? <button type="button" className="atelier-icon-button" onClick={() => setSettingsOpen(true)} aria-label="Workspace settings"><Settings2 size={16} aria-hidden="true" /></button> : null}
         </Toolbar>
       </header>
