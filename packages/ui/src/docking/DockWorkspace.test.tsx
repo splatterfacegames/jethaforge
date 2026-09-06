@@ -53,10 +53,12 @@ describe("DockWorkspace", () => {
     const onCommandResult = vi.fn();
     const view = render(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "delayed-command", preferenceAdapter }} command={{ requestId: "nav-old", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
     view.rerender(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "delayed-command", preferenceAdapter }} command={{ requestId: "nav-new", kind: "activate", panelId: "a" }} onCommandResult={onCommandResult} />);
-    await act(async () => release({ values: { library: JSON.stringify({ version: 1, current: tabbedLayout, selected: "", layouts: {} }) } }));
+    const savedActiveB: DockLayout = { version: 1, root: { kind: "tabs", id: "tabs", panels: ["a", "b"], active: "b" }, floating: [] };
+    await act(async () => release({ values: { library: JSON.stringify({ version: 1, current: savedActiveB, selected: "", layouts: {} }) } }));
     await waitFor(() => expect(onCommandResult).toHaveBeenCalledWith({ requestId: "nav-old", status: "superseded" }));
     expect(onCommandResult).toHaveBeenCalledWith({ requestId: "nav-new", status: "applied" });
     expect(view.container.querySelector('[data-dock-panel="a"]')).not.toHaveAttribute("hidden");
+    expect(view.container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
   });
 
   it("does not carry a command observed in workspace A into workspace B", async () => {
