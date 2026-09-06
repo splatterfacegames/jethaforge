@@ -79,6 +79,191 @@ fn measured_output(result: &tools_frontend_geometry::offset::OffsetResult) -> f6
         .sum()
 }
 
+fn partial_line_width_step(
+    first: Point2,
+    side: Point2,
+    width: f64,
+    reversed: bool,
+) -> Vec<OffsetSpanInput> {
+    let original = if reversed {
+        Curve::line(first, p(0., 0.))
+    } else {
+        Curve::line(p(0., 0.), first)
+    };
+    let base = if reversed {
+        range(1., 0.)
+    } else {
+        range(0., 1.)
+    };
+    let mut inputs = [(0., 0.25, 0.), (0.25, 0.75, width), (0.75, 1., 0.)]
+        .into_iter()
+        .map(|(start, end, w)| {
+            input(
+                ComposedCurveSpan {
+                    curve: original.clone(),
+                    base,
+                    fractions: range(start, end),
+                },
+                w,
+            )
+        })
+        .collect::<Vec<_>>();
+    for (start, end) in [
+        (first, first + side),
+        (first + side, side),
+        (side, p(0., 0.)),
+    ] {
+        inputs.push(input(
+            ComposedCurveSpan {
+                curve: Curve::line(start, end),
+                base: range(0., 1.),
+                fractions: range(0., 1.),
+            },
+            0.,
+        ));
+    }
+    inputs
+}
+
+#[test]
+fn actual_partial_hem_constant_width_steps_keep_bounded_native_bevels() {
+    for width in [0.04, 0.03, 0.01] {
+        for join in [
+            OffsetJoin::Miter { limit: 4. },
+            OffsetJoin::Bevel,
+            OffsetJoin::Round,
+        ] {
+            let mut inputs = partial_line_width_step(p(0.4, 0.), p(0., 0.6), width, false);
+            // Actual retained profiles exported by the Atelier partial-hem
+            // adapter, including its bounded original-length midpoint values.
+            for (item, length) in inputs.iter_mut().zip([
+                0.10000000000000005,
+                0.2000000000000001,
+                0.10000000000000005,
+                0.6000000000000001,
+                0.40000000000000013,
+                0.6000000000000001,
+            ]) {
+                item.profile.knots[1].source_m = length;
+            }
+            let opts = OffsetOptions {
+                positional_m: 1e-5,
+                length_m: 1e-5,
+                ..options(join)
+            };
+            let result = offset_composed_curve_chain(&inputs, opts).unwrap();
+            assert_eq!(result.original_topology, OriginalOffsetTopology::Unresolved);
+            assert!(
+                (measured_output(&result.offset) - (2. + 2. * width)).abs()
+                    <= result.offset.length_error_m
+            );
+            assert_eq!(result.inputs, inputs);
+            for source in [0, 1] {
+                if matches!(join, OffsetJoin::Miter { .. }) {
+                    assert!(result.offset.findings.iter().any(|f|matches!(f,OffsetFinding::MiterLimit{source_curve} if *source_curve==source)));
+                }
+                let maps = result
+                    .offset
+                    .correspondences
+                    .iter()
+                    .filter(|m| {
+                        m.source_curve == source
+                            && m.kind == tools_frontend_geometry::offset::OffsetMappingKind::Join
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(maps.len(), 1);
+                assert!(matches!(
+                    result.offset.loops[maps[0].output_loop].curves[maps[0].output_curve].curve,
+                    Curve::Line { .. }
+                ));
+            }
+        }
+    }
+}
+
+#[test]
+fn exact_line_step_proof_preserves_diagonal_and_reversed_sources() {
+    for reversed in [false, true] {
+        let width = 1. / 64.;
+        let inputs = partial_line_width_step(p(0.375, 0.5), p(-0.5, 0.375), width, reversed);
+        let result =
+            offset_composed_curve_chain(&inputs, options(OffsetJoin::Miter { limit: 4. })).unwrap();
+        assert!(
+            (measured_output(&result.offset) - (2.5 + 2. * width)).abs()
+                <= result.offset.length_error_m
+        );
+        assert_eq!(result.original_topology, OriginalOffsetTopology::Unresolved);
+        assert_eq!(result.inputs, inputs);
+        if reversed {
+            assert!(
+                !result
+                    .offset
+                    .findings
+                    .iter()
+                    .any(|f| matches!(f, OffsetFinding::MiterLimit { source_curve: 0 }))
+            );
+            let velocity = |index: usize| match result.restrictions[index].geometry {
+                Curve::Line { start, end } => end - start,
+                _ => unreachable!(),
+            };
+            assert!(velocity(0).cross(velocity(1)) * width < 0.);
+            let maps = result
+                .offset
+                .correspondences
+                .iter()
+                .filter(|m| {
+                    m.source_curve == 0
+                        && m.kind == tools_frontend_geometry::offset::OffsetMappingKind::Join
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(maps.len(), 1);
+            assert!(matches!(
+                result.offset.loops[maps[0].output_loop].curves[maps[0].output_curve].curve,
+                Curve::Line { .. }
+            ));
+        }
+    }
+}
+
+#[test]
+fn omitted_exact_line_width_step_charges_the_entire_missing_connector() {
+    let width = 2_f64.powi(-46);
+    let inputs = partial_line_width_step(p(0.4, 0.), p(0., 0.6), width, false);
+    let result =
+        offset_composed_curve_chain(&inputs, options(OffsetJoin::Miter { limit: 4. })).unwrap();
+    assert!(
+        result
+            .offset
+            .correspondences
+            .iter()
+            .all(|m| m.kind != tools_frontend_geometry::offset::OffsetMappingKind::Join)
+    );
+    assert!(
+        (measured_output(&result.offset) - (2. + 2. * width)).abs() <= result.offset.length_error_m
+    );
+    assert!(result.offset.length_error_m >= 2. * width);
+}
+
+#[test]
+fn line_step_exception_does_not_admit_variable_slopes_or_round_half_turns() {
+    let mut inputs = partial_line_width_step(p(0.4, 0.), p(0., 0.6), 0.04, false);
+    inputs[1].profile.knots[0].distance_m = 0.03;
+    assert!(matches!(
+        offset_composed_curve_chain(&inputs, options(OffsetJoin::Miter { limit: 4. })),
+        Err(GeometryError::NumericalLimit { .. })
+    ));
+    inputs = partial_line_width_step(p(0.4, 0.), p(0., 0.6), -0.01, false);
+    for index in [0, 2] {
+        for knot in &mut inputs[index].profile.knots {
+            knot.distance_m = 0.01;
+        }
+    }
+    assert!(matches!(
+        offset_composed_curve_chain(&inputs, options(OffsetJoin::Round)),
+        Err(GeometryError::NumericalLimit { .. })
+    ));
+}
+
 #[test]
 fn composed_rectangle_all_join_styles_enclose_independent_perimeter_oracles() {
     for (join, expected) in [
