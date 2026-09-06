@@ -16,7 +16,7 @@ let bodyOverflow = '';
 const ModalParentContext = createContext<ModalEntry | null>(null);
 
 // Size configurations (max-width values in pixels)
-const sizes: Record<string, string> = {
+const sizes = {
   sm: '384px',
   md: '448px',
   lg: '512px',
@@ -25,7 +25,7 @@ const sizes: Record<string, string> = {
   '3xl': '768px',
   '4xl': '896px',
   full: '90vw',
-} as const;
+} as const satisfies Record<string, string>;
 
 export interface ModalProps {
   /** Whether the modal is open */

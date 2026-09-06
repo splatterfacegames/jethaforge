@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StrictMode, useState } from 'react';
-import { Modal, ConfirmModal } from './Modal';
+import { Modal, ConfirmModal, type ModalProps } from './Modal';
 import { renderToString } from 'react-dom/server';
 import { SettingsScreen } from './SettingsScreen';
 import { createMemoryPreferenceAdapter } from './settings';
@@ -189,6 +189,24 @@ describe('Modal keyboard ownership', () => {
 
 
 describe('Modal presentation and pointer dismissal', () => {
+  it.each([
+    { size: 'sm', maxWidth: '384px' },
+    { size: 'md', maxWidth: '448px' },
+    { size: 'lg', maxWidth: '512px' },
+    { size: 'xl', maxWidth: '576px' },
+    { size: '2xl', maxWidth: '672px' },
+    { size: '3xl', maxWidth: '768px' },
+    { size: '4xl', maxWidth: '896px' },
+    { size: 'full', maxWidth: '90vw' },
+    { size: undefined, maxWidth: '448px' },
+  ] satisfies { size: ModalProps['size']; maxWidth: string }[])(
+    'uses the $size size max-width',
+    ({ size, maxWidth }) => {
+      render(<Modal isOpen onClose={() => {}} size={size}>Body</Modal>);
+      expect(screen.getByRole('dialog').style.maxWidth).toBe(maxWidth);
+    },
+  );
+
   it('applies custom classes, drawer placement, and only dismisses the top overlay', () => {
     const close = vi.fn();
     render(<Modal isOpen onClose={close} title="Lower" className="custom-dialog" overlayClassName="custom-overlay" placement="right">Body</Modal>);
