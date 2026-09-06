@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development task-by-task. Luna implements; Sol reviews. Steps use checkbox syntax.
 
 **Goal:** Fix shared accessibility/keyboard defects and supply the missing reusable docking-command seam required by GameQA routes.
-**Architecture:** Extend existing shared UI components and their layout owner; keep application routing and authority outside. Preserve current APIs with optional additions, and publish reviewed fixes as an upstream PR stacked on existing adoption work.
+**Architecture:** Extend existing shared UI components and their layout owner; keep application routing and authority outside. Preserve current APIs with optional additions. Integrate reviewed adoption ancestry with current main and publish a new upstream PR explicitly identifying the existing adoption dependencies.
 **Tech Stack:** Existing React19/TypeScript/Vitest shared package; no new runtime dependency.
 **Spec:** docs/adoption-workbench-fixes-design.md
 
@@ -86,6 +86,6 @@ expect(screen.getByText('two content')).toBeVisible();
 
 Files: adoption docs and existing package exports only if required by integrated output. No changes to other open PR branches.
 
-- [ ] Integrate reviewed Tasks1/2 in the feature branch, run combined UI suite/typecheck/build once and confirm no copied app implementation or lock drift. Review combined exact diff including pending minor compatibility notes.
-- [ ] Push only the new feature branch and open a PR stacked on existing `housecat-session-release`, explicitly referencing PR1/PR2 and reporting that native/consumer runtime remains unproved. Do not merge any PR or publish a release.
+- [ ] Integrate reviewed Tasks1/2 and main revision `f4c8c0a52cdeb11e272c72ccc8b4cdfbe2c0010d` in the feature branch, preserving both ancestries and all existing exports. This revision adds the configurable shared codec limits required by GameQA's generated-contract task; the older adoption base lacks them. Run combined UI suite/typecheck/build once and confirm no copied app implementation or unintended lock drift. Review combined exact diff against this main revision, including pending minor compatibility notes.
+- [ ] Push only the new feature branch and open a PR targeting `main`, explicitly identifying included dependencies PR1/PR2 and reporting that native/consumer runtime remains unproved. Targeting main avoids presenting the unrelated already-landed 85,423-line upstream change as part of a PR against an older adoption branch. Do not modify or merge those PR branches or publish a release. The controller publishes after the Sol whole-change gate, not during the first integration dispatch.
 - [ ] Record PR URL and immutable head for GameQA to pin. Native bridge branch must reuse this reviewed ancestry before host/CSP integration, without duplicating these fixes. An open PR head is not a released version.
