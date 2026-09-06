@@ -90,6 +90,71 @@ describe("shared controls", () => {
     expect(change).toHaveBeenLastCalledWith("bird");
   });
 
+  it("starts an omitted single select on its disabled placeholder", () => {
+    const change = vi.fn();
+    const formRef = createRef<HTMLFormElement>();
+    render(<form ref={formRef}>
+      <Select label="Animal" name="animal" onChange={change} options={animalOptions} />
+    </form>);
+    const select = screen.getByRole("combobox", { name: "Animal" }) as HTMLSelectElement;
+    const placeholder = select.options[0];
+    expect(select.value).toBe("");
+    expect(placeholder.selected).toBe(true);
+    expect(placeholder.defaultSelected).toBe(true);
+    expect(Array.from(select.options).slice(1).every((option) => !option.selected)).toBe(true);
+    expect(new FormData(formRef.current!).get("animal")).toBe("");
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("keeps an omitted single select empty while searching and after reset", async () => {
+    const user = userEvent.setup();
+    const change = vi.fn();
+    const formRef = createRef<HTMLFormElement>();
+    render(<form ref={formRef}>
+      <Select label="Animal" name="animal" searchable onChange={change} options={animalOptions} />
+    </form>);
+    const select = screen.getByRole("combobox", { name: "Animal" }) as HTMLSelectElement;
+    const placeholder = select.options[0];
+    const search = screen.getByRole("searchbox", { name: "Search Animal" });
+    expect(select.value).toBe("");
+    await user.type(search, "dog");
+    expect(select.value).toBe("");
+    await user.selectOptions(select, "dog");
+    expect(select.value).toBe("dog");
+    change.mockClear();
+
+    act(() => formRef.current!.reset());
+    expect(select.value).toBe("");
+    expect(placeholder.selected).toBe(true);
+    expect(placeholder.defaultSelected).toBe(true);
+    expect(Array.from(select.options).slice(1).every((option) => !option.selected)).toBe(true);
+    expect(new FormData(formRef.current!).get("animal")).toBe("");
+    expect(change).not.toHaveBeenCalled();
+    await act(async () => {});
+    expect(search).toHaveValue("");
+  });
+
+  it("starts and resets an omitted multiple select with no selected options", async () => {
+    const user = userEvent.setup();
+    const change = vi.fn();
+    const formRef = createRef<HTMLFormElement>();
+    render(<form ref={formRef}>
+      <Select label="Tags" name="tags" multiple onChange={change} options={animalOptions} />
+    </form>);
+    const select = screen.getByRole("listbox", { name: "Tags" }) as HTMLSelectElement;
+    expect(Array.from(select.selectedOptions)).toHaveLength(0);
+    expect(new FormData(formRef.current!).getAll("tags")).toEqual([]);
+    await user.selectOptions(select, "dog");
+    expect(Array.from(select.selectedOptions, (option) => option.value)).toEqual(["dog"]);
+    change.mockClear();
+
+    act(() => formRef.current!.reset());
+    expect(Array.from(select.options).filter((option) => option.selected)).toHaveLength(0);
+    expect(Array.from(select.options).every((option) => !option.selected)).toBe(true);
+    expect(new FormData(formRef.current!).getAll("tags")).toEqual([]);
+    expect(change).not.toHaveBeenCalled();
+  });
+
   it("restores a non-first single default through form.reset and a reset button", async () => {
     const user = userEvent.setup();
     const change = vi.fn();

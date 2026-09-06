@@ -108,7 +108,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   const latestMultiple = useRef(Boolean(multiple));
   latestControlled.current = value;
   latestMultiple.current = Boolean(multiple);
-  const selectionProps = controlled ? { value } : { defaultValue };
+  const selectionProps = controlled ? { value } : { defaultValue: defaultValue ?? (multiple ? [] : "") };
   useEffect(() => {
     const node = nativeRef.current;
     if (!node) return;
