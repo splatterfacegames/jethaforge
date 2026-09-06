@@ -7,6 +7,14 @@ import { useSpaceHotbox } from "./useSpaceHotbox";
 import "./docking.css";
 
 export interface DockPanel { id: string; title: string; content: ReactNode; viewport?: boolean; minWidth?: number; minHeight?: number; toolbar?: ReactNode; }
+export type DockCommand =
+  | { requestId: string; kind: "activate"; panelId: string }
+  | { requestId: string; kind: "reset" };
+export interface DockCommandResult {
+  requestId: string;
+  status: "applied" | "rejected" | "superseded";
+  error?: string;
+}
 export interface DockWorkspaceProps {
   panels: readonly DockPanel[];
   defaultLayout: DockLayout;
@@ -14,6 +22,8 @@ export interface DockWorkspaceProps {
   actions: readonly ActionPresentation[];
   menus?: readonly MenuDefinition[];
   onLayoutChange?: (layout: DockLayout) => void;
+  command?: DockCommand;
+  onCommandResult?: (result: DockCommandResult) => void;
 }
 type Drag = { type: "panel"; panelId: string; startX: number; startY: number; rect: DockRect; moved: boolean }
   | { type: "split"; separator: DockSeparator; startX: number; startY: number; ratio: number }
@@ -28,7 +38,7 @@ const legacyMetric = (separator: DockSeparator) => {
   return { label: `Resize ${separator.node.axis === "horizontal" ? "columns" : "rows"}`, value: Math.round(ratio * 100), min: Math.round(separator.minRatio * 100), max: Math.round(separator.maxRatio * 100), fromValue: (value: number) => Math.max(separator.minRatio, Math.min(separator.maxRatio, value / 100)), direction: 1 };
 };
 
-export function DockWorkspace({ panels, defaultLayout, registration, actions, menus = [], onLayoutChange }: DockWorkspaceProps) {
+export function DockWorkspace({ panels, defaultLayout, registration, actions, menus = [], onLayoutChange, command, onCommandResult }: DockWorkspaceProps) {
   const ids = panels.map((panel) => panel.id);
   const idsKey = JSON.stringify(ids);
   const registry = new Map(panels.map((panel) => [panel.id, panel]));
@@ -55,6 +65,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
   const owned = new Set(ownedIds);
   const persistenceScope = registration ? layoutPreferenceNamespace(registration) : "session";
   const [detaching, setDetaching] = useState<string | null>(null);
+  const [readyTick, setReadyTick] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const moveDialog = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -62,6 +73,8 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
   const previewRef = useRef<DockLayout | null>(null);
   const dirty = useRef(false);
   const saveQueue = useRef(Promise.resolve());
+  const commandState = useRef<{ observedId?: string; pending?: DockCommand; result?: DockCommandResult }>({});
+  const initialization = useRef({ generation: 0, loaded: !registration, ownershipReady: !windowHost || windowHost.ownedPanelIds !== undefined || !windowHost.subscribeOwnedPanels });
   snapshot.current = library;
   const layout = preview ?? library.current;
   // Saved intent retains former positions; recovery is restricted to currently owned IDs.
@@ -84,21 +97,31 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
     persist(next);
   };
   const commit = (next: DockLayout) => { updateLibrary({ ...snapshot.current, current: next }); setMaximized(null); };
+  const resetLayout = () => { updateLibrary({ ...snapshot.current, selected: "", current: initial }); setMaximized(null); };
   const showPreview = (next: DockLayout) => { previewRef.current = next; setPreview(next); };
   useEffect(() => {
+    const generation = initialization.current.generation + 1;
+    initialization.current = { ...initialization.current, generation, loaded: !registration };
     let cancelled = false;
     dirty.current = false;
     if (registration) void loadLayoutLibrary(registration, ids, initial).then((result) => {
-      if (!cancelled && !dirty.current) { snapshot.current = result.library; setLibrary(result.library); if (result.error) setError(result.error.message); }
+      if (!cancelled && initialization.current.generation === generation) {
+        initialization.current.loaded = true;
+        if (!dirty.current) { snapshot.current = result.library; setLibrary(result.library); if (result.error) setError(result.error.message); }
+        setReadyTick((tick) => tick + 1);
+      }
     });
+    else setReadyTick((tick) => tick + 1);
     return () => { cancelled = true; };
-  }, [persistenceScope, registration?.version, registration?.preferenceAdapter]);
+  }, [idsKey, persistenceScope, registration?.version, registration?.preferenceAdapter, registration?.reportUnknownPanels]);
   useEffect(() => {
     setLibrary((current) => ({ ...current, current: normalizeLayout(current.current, ids, initial) }));
   }, [idsKey]);
   useLayoutEffect(() => {
-    const publish = (ids: readonly string[]) => setOwnership({ host: windowHost, ids: [...ids] });
+    const publish = (ids: readonly string[]) => { initialization.current.ownershipReady = true; setOwnership({ host: windowHost, ids: [...ids] }); setReadyTick((tick) => tick + 1); };
     setOwnership({ host: windowHost, ids: windowHost?.ownedPanelIds });
+    initialization.current.ownershipReady = !windowHost || windowHost.ownedPanelIds !== undefined || !windowHost.subscribeOwnedPanels;
+    if (initialization.current.ownershipReady) setReadyTick((tick) => tick + 1);
     if (windowHost?.subscribeOwnedPanels) return windowHost.subscribeOwnedPanels(publish);
     // Older custom hosts only report returns; the shared host always sends complete ownership.
     return windowHost?.subscribeReturnedPanels?.((returned) => {
@@ -200,6 +223,43 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
     if (!name || name.length > 80 || ["__proto__", "constructor", "prototype"].includes(name)) { setError("Enter a layout name between 1 and 80 characters."); return null; }
     return name;
   };
+  const reportCommand = (result: DockCommandResult) => {
+    commandState.current.result = result;
+    onCommandResult?.(result);
+  };
+  useEffect(() => {
+    if (!command) return;
+    if (commandState.current.observedId === command.requestId) return;
+    commandState.current.observedId = command.requestId;
+    if (!/^[\x20-\x7e]{1,128}$/.test(command.requestId)) {
+      reportCommand({ requestId: command.requestId, status: "rejected", error: "Invalid request ID." });
+      return;
+    }
+    const pending = commandState.current.pending;
+    if (pending) reportCommand({ requestId: pending.requestId, status: "superseded" });
+    commandState.current.pending = command;
+    setReadyTick((tick) => tick + 1);
+  }, [command]);
+  useEffect(() => {
+    const pending = commandState.current.pending;
+    if (!pending || !initialization.current.loaded || !initialization.current.ownershipReady) return;
+    commandState.current.pending = undefined;
+    if (pending.kind === "reset") {
+      resetLayout();
+      reportCommand({ requestId: pending.requestId, status: "applied" });
+      return;
+    }
+    if (!ids.includes(pending.panelId)) {
+      reportCommand({ requestId: pending.requestId, status: "rejected", error: "Panel is not registered." });
+      return;
+    }
+    if (!owned.has(pending.panelId)) {
+      reportCommand({ requestId: pending.requestId, status: "rejected", error: "Panel is not owned by this workspace." });
+      return;
+    }
+    commit(activatePanel(snapshot.current.current, pending.panelId));
+    reportCommand({ requestId: pending.requestId, status: "applied" });
+  }, [readyTick, ownedIdsKey, idsKey]);
   return <section className="atelier-dock-workbench" aria-label="Docking workspace">
     <div className="atelier-layout-bar">
       <button type="button" aria-expanded={layoutsOpen} onClick={() => setLayoutsOpen((open) => !open)}>Layouts{library.selected ? ` · ${library.selected}` : ""}</button>
@@ -214,7 +274,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
       <button type="button" onClick={() => { const name = checkedName(); if (name) { updateLibrary({ ...snapshot.current, selected: name, layouts: { ...library.layouts, [name]: library.current } }, false); setNotice(`Saved layout ${name}.`); } }}>Save layout</button>
       <button type="button" disabled={!library.selected} onClick={() => { const name = checkedName(); if (!name) return; if (name !== library.selected && Object.hasOwn(library.layouts, name)) { setError("A layout already has that name."); return; } const layouts = { ...library.layouts }; const selected = layouts[library.selected]; delete layouts[library.selected]; layouts[name] = selected; updateLibrary({ ...snapshot.current, selected: name, layouts }, false); }}>Rename layout</button>
       <button type="button" disabled={!library.selected} onClick={() => { const layouts = { ...library.layouts }; delete layouts[library.selected]; updateLibrary({ ...snapshot.current, selected: "", layouts }, false); setLayoutName(""); }}>Delete layout</button>
-      <button type="button" onClick={() => { updateLibrary({ ...snapshot.current, selected: "", current: initial }); setMaximized(null); }}>Reset layout</button>
+      <button type="button" onClick={resetLayout}>Reset layout</button>
       {!registration?.preferenceAdapter ? <small>Layouts stay in this session.</small> : null}
     </div> : null}
     <div className="atelier-dock-surface" ref={root} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelDrag} onPointerLeave={() => { if (!drag.current) setContext(null); }} onKeyDown={(event) => { if (event.key === "Escape") { cancelDrag(); if (movingPanel) { focusPanel(movingPanel); setMovingPanel(null); } } }}>

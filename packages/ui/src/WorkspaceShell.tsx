@@ -2,7 +2,7 @@ import { Box, Search, Settings2 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CommandPalette, type ActionPresentation } from "./CommandPalette";
 import { MenuBar, type MenuDefinition } from "./MenuBar";
-import { DockWorkspace, type DockPanel } from "./docking/DockWorkspace";
+import { DockWorkspace, type DockCommand, type DockCommandResult, type DockPanel } from "./docking/DockWorkspace";
 import { createNamedSlotLayout, type DockLayout, type DockNode } from "./docking/model";
 import type { DockingRegistration } from "./docking/persistence";
 import { SettingsScreen } from "./SettingsScreen";
@@ -45,6 +45,8 @@ export interface WorkspaceShellProps {
   panels?: readonly DockPanel[];
   docking?: DockingRegistration;
   onDockLayoutChange?: (layout: DockLayout) => void;
+  dockCommand?: DockCommand;
+  onDockCommandResult?: (result: DockCommandResult) => void;
   initialLayout?: Partial<WorkspaceLayout>;
   onLayoutChange?: (layout: WorkspaceLayout) => void;
 }
@@ -108,6 +110,8 @@ export function WorkspaceShell({
   panels,
   docking,
   onDockLayoutChange,
+  dockCommand,
+  onDockCommandResult,
 }: WorkspaceShellProps) {
   const [layout, setLayout] = useState<WorkspaceLayout>(() => restoredLayout(initialLayout));
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -205,7 +209,7 @@ export function WorkspaceShell({
           {settings ? <button type="button" className="atelier-icon-button" onClick={() => setSettingsOpen(true)} aria-label="Workspace settings"><Settings2 size={16} aria-hidden="true" /></button> : null}
         </Toolbar>
       </header>
-      <DockWorkspace panels={registeredPanels} defaultLayout={dockDefault} registration={docking} actions={effectiveActions} menus={menus} onLayoutChange={dockChanged} />
+      <DockWorkspace panels={registeredPanels} defaultLayout={dockDefault} registration={docking} actions={effectiveActions} menus={menus} onLayoutChange={dockChanged} command={dockCommand} onCommandResult={onDockCommandResult} />
       {status ? <footer className="atelier-status">{status}</footer> : <footer className="atelier-status" aria-label="Application status" />}
       <CommandPalette actions={effectiveActions} open={paletteOpen} onOpenChange={setPaletteOpen} />
       {settings ? <SettingsScreen registration={settings} open={activeSettingsOpen} onOpenChange={setSettingsOpen} /> : null}

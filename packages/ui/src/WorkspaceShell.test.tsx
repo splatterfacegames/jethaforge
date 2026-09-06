@@ -31,6 +31,20 @@ function renderShell(overrides: Partial<React.ComponentProps<typeof WorkspaceShe
 }
 
 describe("WorkspaceShell", () => {
+  it("forwards docking commands and results to the live workspace", async () => {
+    const onDockCommandResult = vi.fn();
+    const view = renderShell({
+      panels: [
+        { id: "one", title: "One", content: <span>one content</span> },
+        { id: "two", title: "Two", content: <span>two content</span> },
+      ],
+      dockCommand: { requestId: "shell-nav-1", kind: "activate", panelId: "two" },
+      onDockCommandResult,
+    });
+    expect(view.container.querySelector('[data-dock-panel="two"]')).not.toHaveAttribute("hidden");
+    expect(onDockCommandResult).toHaveBeenCalledWith({ requestId: "shell-nav-1", status: "applied" });
+  });
+
   it("uses registered menus and opens the shared settings screen from the palette action", async () => {
     const user = userEvent.setup();
     const menus: MenuDefinition[] = [{ id: "file", label: "File", items: [{ id: "save", actionId: "file.save" }] }];
