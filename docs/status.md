@@ -17,7 +17,7 @@
 | Installed generator resources | Packaged schemas, generator/bootstrap/reflection inputs, Python bridge/accessors and fixtures with explicit exports | [Adoption resource contract](adoption.md#reuse-protocol-resources-and-authority-primitives); consumer checks must establish deterministic generation and unchanged installed resources |
 | Other application migrations | Boundary and adoption guidance | [Adoption](adoption.md); Housecat, Game QA and Megumi have not been migrated |
 
-Final combined verification of the reviewed library source passed `npm run build`, all **105 TypeScript tests**, and `cargo test --workspace --locked` with **39 Rust tests**. Consult the linked reports for reproduction details and the timing of fixes. Earlier implementation reports may still describe runtime checks as pending; the coordinator verification below records the subsequent consumer result.
+Combined verification of the initial reviewed library passed `npm run build`, all **105 TypeScript tests**, and `cargo test --workspace --locked` with **39 Rust tests**. A subsequent viewport fix adds two regressions for empty mesh publication and disposal; its 19 viewport tests pass. Consult the linked reports for reproduction details and the timing of fixes. Earlier implementation reports may still describe runtime checks as pending; the coordinator verification below records the subsequent consumer result.
 
 ## Consumer runtime verification
 

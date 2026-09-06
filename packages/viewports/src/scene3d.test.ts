@@ -4,6 +4,33 @@ import { MeshScene, validateMesh } from './scene3d';
 
 const triangle = () => ({ entityId: 'panel', revision: 7, positions: new Float32Array([-1, -1, 0, 1, -1, 0, 0, 1, 0]) });
 describe('3D render input ownership', () => {
+  it('accepts an initially empty publication without Three.js errors', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const scene = new MeshScene();
+    scene.update([]);
+    expect(scene.group.children).toHaveLength(0);
+    expect(scene.bounds().isEmpty()).toBe(true);
+    scene.dispose();
+    expect(errors).not.toHaveBeenCalled();
+  });
+  it('clears populated scenes and releases resources without Three.js errors', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const scene = new MeshScene(); scene.update([triangle()]);
+    const mesh = scene.group.children[0] as import('three').Mesh;
+    const geometryDisposed = vi.fn(); const materialDisposed = vi.fn();
+    mesh.geometry.addEventListener('dispose', geometryDisposed);
+    (mesh.material as import('three').Material).addEventListener('dispose', materialDisposed);
+    scene.update([]);
+    expect(scene.group.children).toHaveLength(0);
+    expect(scene.bounds().isEmpty()).toBe(true);
+    expect(scene.pick(new Raycaster())).toBeNull();
+    expect(geometryDisposed).toHaveBeenCalledTimes(1);
+    expect(materialDisposed).toHaveBeenCalledTimes(1);
+    scene.dispose();
+    expect(geometryDisposed).toHaveBeenCalledTimes(1);
+    expect(materialDisposed).toHaveBeenCalledTimes(1);
+    expect(errors).not.toHaveBeenCalled();
+  });
   it('rejects malformed positions, indices, normals, transforms and duplicate IDs', () => {
     expect(() => validateMesh({ ...triangle(), positions: new Float32Array([0, 1]) })).toThrow();
     expect(() => validateMesh({ ...triangle(), positions: new Float32Array([0, 0, NaN]) })).toThrow();

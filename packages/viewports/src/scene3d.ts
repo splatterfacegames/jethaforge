@@ -50,7 +50,8 @@ export class MeshScene {
       }
     } catch (error) { staged.forEach(release); throw error; }
     for (const child of this.group.children) release(child as RenderMesh);
-    this.group.clear(); this.group.add(...staged);
+    this.group.clear();
+    if (staged.length) this.group.add(...staged);
     this.setSelection([...this.selected]); this.group.updateMatrixWorld(true);
   }
   setSelection(ids: readonly string[]): void {
