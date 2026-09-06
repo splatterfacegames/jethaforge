@@ -29,6 +29,7 @@ type Drag = { type: "panel"; panelId: string; startX: number; startY: number; re
   | { type: "split"; separator: DockSeparator; startX: number; startY: number; ratio: number }
   | { type: "float-resize"; groupId: string; startX: number; startY: number; rect: DockRect; minWidth: number; minHeight: number };
 type Drop = { targetId: string | null; placement: DockPlacement; rect: DockRect };
+type PendingCommand = { command: DockCommand; generation: number; scope: string };
 const positioned = (rect: DockRect): CSSProperties => ({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
 const legacyMetric = (separator: DockSeparator) => {
   const { id, ratio } = separator.node;
@@ -73,7 +74,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
   const previewRef = useRef<DockLayout | null>(null);
   const dirty = useRef(false);
   const saveQueue = useRef(Promise.resolve());
-  const commandState = useRef<{ observedId?: string; pending?: DockCommand; result?: DockCommandResult }>({});
+  const commandState = useRef<{ observedId?: string; pending?: PendingCommand; result?: DockCommandResult }>({});
   const initialization = useRef({ generation: 0, loaded: !registration, ownershipReady: !windowHost || windowHost.ownedPanelIds !== undefined || !windowHost.subscribeOwnedPanels });
   snapshot.current = library;
   const layout = preview ?? library.current;
@@ -101,6 +102,12 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
   const showPreview = (next: DockLayout) => { previewRef.current = next; setPreview(next); };
   useEffect(() => {
     const generation = initialization.current.generation + 1;
+    const scope = `${persistenceScope}|${idsKey}`;
+    const pending = commandState.current.pending;
+    if (pending && pending.scope !== scope) {
+      commandState.current.pending = undefined;
+      reportCommand({ requestId: pending.command.requestId, status: "superseded" });
+    }
     initialization.current = { ...initialization.current, generation, loaded: !registration };
     let cancelled = false;
     dirty.current = false;
@@ -236,30 +243,34 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
       return;
     }
     const pending = commandState.current.pending;
-    if (pending) reportCommand({ requestId: pending.requestId, status: "superseded" });
-    commandState.current.pending = command;
+    if (pending) reportCommand({ requestId: pending.command.requestId, status: "superseded" });
+    commandState.current.pending = { command, generation: initialization.current.generation, scope: `${persistenceScope}|${idsKey}` };
     setReadyTick((tick) => tick + 1);
   }, [command]);
   useEffect(() => {
     const pending = commandState.current.pending;
     if (!pending || !initialization.current.loaded || !initialization.current.ownershipReady) return;
     commandState.current.pending = undefined;
-    if (pending.kind === "reset") {
+    if (pending.generation !== initialization.current.generation || pending.scope !== `${persistenceScope}|${idsKey}`) {
+      reportCommand({ requestId: pending.command.requestId, status: "superseded" });
+      return;
+    }
+    if (pending.command.kind === "reset") {
       resetLayout();
-      reportCommand({ requestId: pending.requestId, status: "applied" });
+      reportCommand({ requestId: pending.command.requestId, status: "applied" });
       return;
     }
-    if (!ids.includes(pending.panelId)) {
-      reportCommand({ requestId: pending.requestId, status: "rejected", error: "Panel is not registered." });
+    if (!ids.includes(pending.command.panelId)) {
+      reportCommand({ requestId: pending.command.requestId, status: "rejected", error: "Panel is not registered." });
       return;
     }
-    if (!owned.has(pending.panelId)) {
-      reportCommand({ requestId: pending.requestId, status: "rejected", error: "Panel is not owned by this workspace." });
+    if (!owned.has(pending.command.panelId)) {
+      reportCommand({ requestId: pending.command.requestId, status: "rejected", error: "Panel is not owned by this workspace." });
       return;
     }
-    commit(activatePanel(snapshot.current.current, pending.panelId));
-    reportCommand({ requestId: pending.requestId, status: "applied" });
-  }, [readyTick, ownedIdsKey, idsKey]);
+    commit(activatePanel(snapshot.current.current, pending.command.panelId));
+    reportCommand({ requestId: pending.command.requestId, status: "applied" });
+  }, [readyTick, ownedIdsKey, idsKey, persistenceScope]);
   return <section className="atelier-dock-workbench" aria-label="Docking workspace">
     <div className="atelier-layout-bar">
       <button type="button" aria-expanded={layoutsOpen} onClick={() => setLayoutsOpen((open) => !open)}>Layouts{library.selected ? ` · ${library.selected}` : ""}</button>

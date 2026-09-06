@@ -93,4 +93,18 @@ describe("docking model", () => {
     expect(result.library).toEqual({ current: initial, selected: "", layouts: {} });
     expect(result.error?.message).toBe("Saved layouts contain an invalid layout.");
   });
+
+  it.each([
+    { label: "non-string", active: 1 },
+    { label: "missing", active: undefined },
+    { label: "unknown", active: "missing" },
+  ])("returns defaults and an explicit error for a $label stored tab active value", async ({ active }) => {
+    const preferenceAdapter = createMemoryPreferenceAdapter();
+    const tabs: Record<string, unknown> = { kind: "tabs", id: "tabs", panels: ["a"] };
+    if (active !== undefined) tabs.active = active;
+    await preferenceAdapter.write(`active-${String(active)}:layouts:default:main`, 1, { library: JSON.stringify({ version: 1, current: { version: 1, root: tabs, floating: [] }, selected: "", layouts: {} }) });
+    const result = await loadLayoutLibrary({ appId: `active-${String(active)}`, preferenceAdapter }, ["a"], initial);
+    expect(result.library).toEqual({ current: initial, selected: "", layouts: {} });
+    expect(result.error?.message).toBe("Saved layouts contain an invalid layout.");
+  });
 });

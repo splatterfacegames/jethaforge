@@ -17,6 +17,7 @@ function inspectStoredLayout(input: unknown, registered: readonly string[]): { v
         if (typeof panel !== "string" || panels.has(panel)) throw new Error("Duplicate panel");
         panels.add(panel); unknown ||= !allowed.has(panel);
       }
+      if (typeof node.active !== "string" || !node.panels.includes(node.active)) throw new Error("Invalid active panel");
       return;
     }
     if (node.kind !== "split" || (node.axis !== "horizontal" && node.axis !== "vertical") || typeof node.ratio !== "number" || !Number.isFinite(node.ratio)) throw new Error("Invalid split");
