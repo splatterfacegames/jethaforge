@@ -29,7 +29,7 @@ type Drag = { type: "panel"; panelId: string; startX: number; startY: number; re
   | { type: "split"; separator: DockSeparator; startX: number; startY: number; ratio: number }
   | { type: "float-resize"; groupId: string; startX: number; startY: number; rect: DockRect; minWidth: number; minHeight: number };
 type Drop = { targetId: string | null; placement: DockPlacement; rect: DockRect };
-type PendingCommand = { command: DockCommand; generation: number; scope: string };
+type PendingCommand = { command: DockCommand; generation: number; scope: string; identity: object };
 const positioned = (rect: DockRect): CSSProperties => ({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
 const legacyMetric = (separator: DockSeparator) => {
   const { id, ratio } = separator.node;
@@ -38,12 +38,21 @@ const legacyMetric = (separator: DockSeparator) => {
   if (id === "bottom-split") return { label: "Resize bottom panel", value: Math.round((1 - ratio) * 900), min: 92, max: 360, fromValue: (value: number) => 1 - Math.max(92, Math.min(360, value)) / 900, direction: -1 };
   return { label: `Resize ${separator.node.axis === "horizontal" ? "columns" : "rows"}`, value: Math.round(ratio * 100), min: Math.round(separator.minRatio * 100), max: Math.round(separator.maxRatio * 100), fromValue: (value: number) => Math.max(separator.minRatio, Math.min(separator.maxRatio, value / 100)), direction: 1 };
 };
+const normalizeLibrary = (library: DockLayoutLibrary, ids: readonly string[], fallback: DockLayout): DockLayoutLibrary => {
+  const layouts: Record<string, DockLayout> = Object.create(null);
+  for (const [name, layout] of Object.entries(library.layouts)) layouts[name] = normalizeLayout(layout, ids, fallback);
+  return { ...library, current: normalizeLayout(library.current, ids, fallback), layouts };
+};
 
 export function DockWorkspace({ panels, defaultLayout, registration, actions, menus = [], onLayoutChange, command, onCommandResult }: DockWorkspaceProps) {
   const ids = panels.map((panel) => panel.id);
   const idsKey = JSON.stringify(ids);
   const registry = new Map(panels.map((panel) => [panel.id, panel]));
   const initial = useMemo(() => normalizeLayout(registration?.defaultLayout ?? defaultLayout, ids, defaultLayout), [idsKey, registration?.defaultLayout, defaultLayout]);
+  const currentIds = useRef(ids);
+  const currentInitial = useRef(initial);
+  currentIds.current = ids;
+  currentInitial.current = initial;
   const [library, setLibrary] = useState<DockLayoutLibrary>(() => ({ current: initial, layouts: {}, selected: "" }));
   const [preview, setPreview] = useState<DockLayout | null>(null);
   const [bounds, setBounds] = useState({ width: 1200, height: 720 });
@@ -79,7 +88,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
   const dirty = useRef(false);
   const saveQueue = useRef(Promise.resolve());
   const commandState = useRef<{ observedId?: string; pending?: PendingCommand; result?: DockCommandResult }>({});
-  const initialization = useRef({ generation: 0, loaded: !registration, ownershipReady: !windowHost || windowHost.ownedPanelIds !== undefined || !windowHost.subscribeOwnedPanels });
+  const initialization = useRef<{ generation: number; identity: object | null; loaded: boolean; ownershipReady: boolean }>({ generation: 0, identity: null, loaded: !registration, ownershipReady: !windowHost || windowHost.ownedPanelIds !== undefined || !windowHost.subscribeOwnedPanels });
   snapshot.current = library;
   const layout = preview ?? library.current;
   // Saved intent retains former positions; recovery is restricted to currently owned IDs.
@@ -105,27 +114,29 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
   const resetLayout = () => { updateLibrary({ ...snapshot.current, selected: "", current: initial }); setMaximized(null); };
   const showPreview = (next: DockLayout) => { previewRef.current = next; setPreview(next); };
   useEffect(() => {
-    const generation = initialization.current.generation + 1;
+    const sameIdentity = initialization.current.identity === loadIdentity;
+    const generation = sameIdentity ? initialization.current.generation : initialization.current.generation + 1;
     const scope = `${persistenceScope}|${idsKey}`;
     const pending = commandState.current.pending;
-    if (pending && pending.scope !== scope) {
+    if (pending && (pending.scope !== scope || pending.identity !== loadIdentity)) {
       commandState.current.pending = undefined;
       reportCommand({ requestId: pending.command.requestId, status: "superseded" });
     }
-    initialization.current = { ...initialization.current, generation, loaded: !registration };
+    initialization.current = { ...initialization.current, generation, identity: loadIdentity, loaded: !registration };
     let cancelled = false;
-    dirty.current = false;
+    if (!sameIdentity) dirty.current = false;
     if (registration) void loadLayoutLibrary(registration, ids, initial).then((result) => {
       if (!cancelled && initialization.current.generation === generation) {
+        const loadedLibrary = normalizeLibrary(result.library, currentIds.current, currentInitial.current);
         initialization.current.loaded = true;
-        if (!dirty.current) { snapshot.current = result.library; setLibrary(result.library); if (result.error) setError(result.error.message); }
+        if (!dirty.current) { snapshot.current = loadedLibrary; setLibrary(loadedLibrary); if (result.error) setError(result.error.message); }
         setLoadedIdentity(loadIdentity);
         setReadyTick((tick) => tick + 1);
       }
     });
     else { setLoadedIdentity(loadIdentity); setReadyTick((tick) => tick + 1); }
     return () => { cancelled = true; };
-  }, [idsKey, persistenceScope, registration?.version, registration?.preferenceAdapter, registration?.reportUnknownPanels, loadIdentity]);
+  }, [loadIdentity]);
   useEffect(() => {
     const request = registration?.panelActivation;
     if (!request) { consumedActivation.current = undefined; return; }
@@ -147,7 +158,14 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
     if (owned.has(id) && panel && !panel.hidden) panel.focus({ preventScroll: true });
   }, [library.current, maximized]);
   useEffect(() => {
-    setLibrary((current) => ({ ...current, current: normalizeLayout(current.current, ids, initial) }));
+    const pending = commandState.current.pending;
+    const scope = `${persistenceScope}|${idsKey}`;
+    if (pending && pending.scope !== scope) {
+      commandState.current.pending = undefined;
+      reportCommand({ requestId: pending.command.requestId, status: "superseded" });
+    }
+    snapshot.current = normalizeLibrary(snapshot.current, ids, initial);
+    setLibrary((current) => normalizeLibrary(current, ids, initial));
   }, [idsKey]);
   useLayoutEffect(() => {
     const publish = (ids: readonly string[]) => { initialization.current.ownershipReady = true; setOwnership({ host: windowHost, ids: [...ids] }); setReadyTick((tick) => tick + 1); };
@@ -270,14 +288,14 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
       reportCommand({ requestId: command.requestId, status: "rejected", error: "Invalid request ID." });
       return;
     }
-    commandState.current.pending = { command, generation: initialization.current.generation, scope: `${persistenceScope}|${idsKey}` };
+    commandState.current.pending = { command, generation: initialization.current.generation, scope: `${persistenceScope}|${idsKey}`, identity: loadIdentity };
     setReadyTick((tick) => tick + 1);
   }, [command]);
   useEffect(() => {
     const pending = commandState.current.pending;
     if (!pending || !initialization.current.loaded || !initialization.current.ownershipReady) return;
     commandState.current.pending = undefined;
-    if (pending.generation !== initialization.current.generation || pending.scope !== `${persistenceScope}|${idsKey}`) {
+    if (pending.generation !== initialization.current.generation || pending.scope !== `${persistenceScope}|${idsKey}` || pending.identity !== loadIdentity) {
       reportCommand({ requestId: pending.command.requestId, status: "superseded" });
       return;
     }
@@ -294,9 +312,9 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
       reportCommand({ requestId: pending.command.requestId, status: "rejected", error: "Panel is not owned by this workspace." });
       return;
     }
-    commit(activatePanel(snapshot.current.current, pending.command.panelId));
+    commit(activatePanel(normalizeLayout(snapshot.current.current, ids, initial), pending.command.panelId));
     reportCommand({ requestId: pending.command.requestId, status: "applied" });
-  }, [readyTick, ownedIdsKey, idsKey, persistenceScope]);
+  }, [readyTick, ownedIdsKey, idsKey, persistenceScope, loadIdentity]);
   return <section className="atelier-dock-workbench" aria-label="Docking workspace">
     <div className="atelier-layout-bar">
       <button type="button" aria-expanded={layoutsOpen} onClick={() => setLayoutsOpen((open) => !open)}>Layouts{library.selected ? ` · ${library.selected}` : ""}</button>
