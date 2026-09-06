@@ -13,6 +13,7 @@
 .atelier-button[data-size="lg"] { padding: 10px 20px; font-size: 16px; }
 .atelier-button[data-size="xl"] { padding: 12px 24px; font-size: 18px; }
 .atelier-button.atelier-button-icon-only { aspect-ratio: 1; padding-inline: var(--atelier-space-2); }
+.atelier-button-label { display: inline-flex; align-items: center; justify-content: center; gap: inherit; }
 .atelier-control-full { width: 100%; }
 .atelier-control-icon { display: inline-flex; width: 1em; height: 1em; }
 .atelier-control-icon > svg { width: 100%; height: 100%; }
