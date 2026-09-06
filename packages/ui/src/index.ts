@@ -27,6 +27,6 @@ export type { DockCommand, DockCommandResult, DockPanel, DockWorkspaceProps } fr
 export { activatePanel, clampRect, computeGeometry, createNamedSlotLayout, movePanel, normalizeLayout, panelIds, removePanel, resizeSplit, swapPanels, tabs, updateFloat } from "./docking/model";
 export type { DockFloat, DockGeometry, DockLayout, DockNode, DockPanelGeometry, DockPlacement, DockRect, DockSeparator, DockSplit, DockTabs } from "./docking/model";
 export { loadLayoutLibrary, saveLayoutLibrary } from "./docking/persistence";
-export type { DockingRegistration, DockLayoutLibrary, DockWindowHost } from "./docking/persistence";
+export type { DockingRegistration, DockLayoutLibrary, DockPanelActivationRequest, DockWindowHost } from "./docking/persistence";
 export { semanticTokens, tokenCssText } from "./tokens";
 export type { ThemeName } from "./tokens";

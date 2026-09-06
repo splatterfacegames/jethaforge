@@ -205,7 +205,7 @@ export function WorkspaceShell({
         {menus.length ? <MenuBar menus={menus} actions={effectiveActions} /> : null}
         <Toolbar label="Application tools" className="atelier-header__tools">
           {headerTools}
-          <button type="button" className="atelier-command-trigger" onClick={() => setPaletteOpen(true)} aria-label="Search commands"><Search size={15} aria-hidden="true" /><span>Search commands</span><kbd>⌘K</kbd></button>
+          <button type="button" className="atelier-command-trigger" onClick={() => setPaletteOpen(true)} aria-label="Search commands"><Search size={15} aria-hidden="true" /><span>Search commands</span><kbd>{typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd></button>
           {settings ? <button type="button" className="atelier-icon-button" onClick={() => setSettingsOpen(true)} aria-label="Workspace settings"><Settings2 size={16} aria-hidden="true" /></button> : null}
         </Toolbar>
       </header>

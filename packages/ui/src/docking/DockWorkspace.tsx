@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { ActionPresentation } from "../CommandPalette";
 import { MenuBar, type MenuDefinition } from "../MenuBar";
 import { activatePanel, clampRect, computeGeometry, movePanel, normalizeLayout, resizeSplit, swapPanels, updateFloat, type DockLayout, type DockPlacement, type DockRect, type DockSeparator } from "./model";
-import { layoutPreferenceNamespace, loadLayoutLibrary, saveLayoutLibrary, type DockingRegistration, type DockLayoutLibrary } from "./persistence";
+import { layoutPreferenceNamespace, loadLayoutLibrary, saveLayoutLibrary, type DockingRegistration, type DockLayoutLibrary, type DockPanelActivationRequest } from "./persistence";
 import { useSpaceHotbox } from "./useSpaceHotbox";
 import "./docking.css";
 
@@ -65,6 +65,10 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
   const ownedIdsKey = JSON.stringify(ownedIds);
   const owned = new Set(ownedIds);
   const persistenceScope = registration ? layoutPreferenceNamespace(registration) : "session";
+  const loadIdentity = useMemo(() => ({}), [persistenceScope, registration?.version, registration?.preferenceAdapter]);
+  const [loadedIdentity, setLoadedIdentity] = useState<object | null>(null);
+  const consumedActivation = useRef<DockPanelActivationRequest | undefined>(undefined);
+  const activationFocus = useRef<string | null>(null);
   const [detaching, setDetaching] = useState<string | null>(null);
   const [readyTick, setReadyTick] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -115,12 +119,33 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
       if (!cancelled && initialization.current.generation === generation) {
         initialization.current.loaded = true;
         if (!dirty.current) { snapshot.current = result.library; setLibrary(result.library); if (result.error) setError(result.error.message); }
+        setLoadedIdentity(loadIdentity);
         setReadyTick((tick) => tick + 1);
       }
     });
-    else setReadyTick((tick) => tick + 1);
+    else { setLoadedIdentity(loadIdentity); setReadyTick((tick) => tick + 1); }
     return () => { cancelled = true; };
-  }, [idsKey, persistenceScope, registration?.version, registration?.preferenceAdapter, registration?.reportUnknownPanels]);
+  }, [idsKey, persistenceScope, registration?.version, registration?.preferenceAdapter, registration?.reportUnknownPanels, loadIdentity]);
+  useEffect(() => {
+    const request = registration?.panelActivation;
+    if (!request) { consumedActivation.current = undefined; return; }
+    const previous = consumedActivation.current;
+    if (previous?.panelId === request.panelId && previous.requestId === request.requestId) return;
+    // Do not queue a request for a pending or other-window panel, even while loading.
+    if (!owned.has(request.panelId)) { consumedActivation.current = { ...request }; return; }
+    if (loadedIdentity !== loadIdentity) return;
+    consumedActivation.current = { ...request };
+    activationFocus.current = request.panelId;
+    // Registration and activation can arrive together before the IDs effect runs.
+    commit(activatePanel(normalizeLayout(snapshot.current.current, ids, initial), request.panelId));
+  }, [registration?.panelActivation?.panelId, registration?.panelActivation?.requestId, ownedIdsKey, loadedIdentity, loadIdentity]);
+  useLayoutEffect(() => {
+    const id = activationFocus.current;
+    if (!id) return;
+    activationFocus.current = null;
+    const panel = [...(root.current?.querySelectorAll<HTMLElement>("[data-dock-panel]") ?? [])].find((element) => element.dataset.dockPanel === id);
+    if (owned.has(id) && panel && !panel.hidden) panel.focus({ preventScroll: true });
+  }, [library.current, maximized]);
   useEffect(() => {
     setLibrary((current) => ({ ...current, current: normalizeLayout(current.current, ids, initial) }));
   }, [idsKey]);
