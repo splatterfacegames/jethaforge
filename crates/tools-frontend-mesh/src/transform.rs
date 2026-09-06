@@ -5,7 +5,7 @@ pub fn transform_mesh(mesh: &Mesh, matrix: &Mat4, profile: &MeshProfile) -> Mesh
     transform_mesh_counted(mesh, matrix, profile).map(|result| result.value)
 }
 
-fn affine_orientation(matrix: &Mat4) -> MeshResult<f64> {
+pub(crate) fn affine_orientation(matrix: &Mat4) -> MeshResult<f64> {
     if !matrix.iter().all(|v| v.is_finite()) {
         return Err(error("nonfinite_transform", None, "matrix must be finite"));
     }
@@ -192,6 +192,11 @@ fn check_anchor_face(mesh: &Mesh, face: usize, tolerance: f64, work: &mut Work) 
 /// Invert an affine matrix using scaled partial pivoting. Ill-conditioned or
 /// unrepresentable inverses fail explicitly; no pseudoinverse is substituted.
 pub fn invert_affine(matrix: &Mat4, profile: &MeshProfile) -> MeshResult<Mat4> {
+    invert_affine_counted(matrix, profile).map(|result| result.value)
+}
+
+/// Inverse using the existing elimination meter, for bounded composed operations.
+pub fn invert_affine_counted(matrix: &Mat4, profile: &MeshProfile) -> MeshResult<Counted<Mat4>> {
     check_profile(profile)?;
     affine_orientation(matrix)?;
     let mut work = Work::new(profile.max_work);
@@ -245,5 +250,5 @@ pub fn invert_affine(matrix: &Mat4, profile: &MeshProfile) -> MeshResult<Mat4> {
             "inverse exceeds finite arithmetic",
         ));
     }
-    Ok(result)
+    Ok(work.counted(result))
 }
