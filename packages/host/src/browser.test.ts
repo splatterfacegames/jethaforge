@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import {BrowserWindowBroker} from './browser';
 import {createWindowHostSession} from './session';
 import {hostCodec} from './codec';
@@ -106,6 +106,29 @@ describe('browser development host',()=>{
   const first=await call(request('bootstrap',{project_id:'p1',panel_ids:['editor']}));
   await expect(call({...first,operation:'end_session'})).rejects.toThrow('disk full');
   expect((await call({...first,operation:'state'})).owned_panel_ids).toEqual(['editor']);
+ });
+ it('does not persist or release when end-session response encoding fails',async()=>{
+  const saved=new Map<string,string>();let writes=0;
+  const storage={getItem:(k:string)=>saved.get(k)??null,setItem:(k:string,v:string)=>{writes++;saved.set(k,v)}};
+  const broker=new BrowserWindowBroker(()=>null,new URL('https://localhost/app'),storage);
+  const bootstrapBytes=hostCodec.encodeJson('HostMessage',request('bootstrap',{project_id:'p1',panel_ids:['editor']}));
+  const first=hostCodec.decodeJson('HostMessage',await broker.exchange('main',bootstrapBytes));
+  const end={...first,operation:'end_session',layout:'encode-failure-layout'};
+  const endBytes=hostCodec.encodeJson('HostMessage',end);
+  const stateBytes=hostCodec.encodeJson('HostMessage',{...first,operation:'state'});
+  const originalEncodeJson=hostCodec.encodeJson;
+  const encode=vi.spyOn(hostCodec,'encodeJson');
+  try{
+   encode.mockImplementation((root,input)=>{
+    if(input&&typeof input==='object'&&(input as Record<string,unknown>).status==='ended')throw new Error('response encode failed');
+    return originalEncodeJson(root,input);
+   });
+   await expect(broker.exchange('main',endBytes)).rejects.toThrow('response encode failed');
+   expect(writes).toBe(0);expect(saved.has('tools-frontend-host:app:p1')).toBe(false);
+   expect(hostCodec.decodeJson('HostMessage',await broker.exchange('main',stateBytes)).owned_panel_ids).toEqual(['editor']);
+  }finally{encode.mockRestore()}
+  expect(hostCodec.decodeJson('HostMessage',await broker.exchange('main',endBytes)).status).toBe('ended');
+  expect(writes).toBe(1);
  });
  it('preserves current ownership across reload, nested detach and source close',async()=>{
   const windows=new Map<string,{closed:boolean;close():void}>();

@@ -83,8 +83,8 @@ export class BrowserWindowBroker {
    const captured=typeof q.layout==='string'&&q.layout.length>0?q.layout:undefined;
    const layout=captured??w.layout;
    if((captured??'').length>65536)throw new Error('Layout limit exceeded');
-   this.persistRecovery(w,[...w.panels],layout);
    const encoded=hostCodec.encodeJson('HostMessage',{...reply,status:'ended'});
+   this.persistRecovery(w,[...w.panels],layout);
    this.lastRelease={app:w.app,project:w.project,session:w.session,window:label,generation:1};
    this.records.delete(label);this.transfers.clear();this.revision++;
    return encoded;
