@@ -8,7 +8,16 @@ pub fn validate_mesh(mesh: &Mesh, profile: &MeshProfile) -> MeshResult<MeshValid
 /// Effective tolerance used by sectioning: absolute tolerance plus relative
 /// tolerance times the source bounding-box diagonal, after checked admission.
 pub fn mesh_tolerance(mesh: &Mesh, profile: &MeshProfile) -> MeshResult<f64> {
-    check_mesh(mesh, profile, &mut Work::new(profile.max_work))
+    mesh_tolerance_counted(mesh, profile).map(|result| result.value)
+}
+
+/// Effective extent-based tolerance and actual work consumed by its one checked
+/// admission. Composite operations can debit this count without repeating the
+/// mesh traversal or resetting a total budget. Values/errors match the wrapper.
+pub fn mesh_tolerance_counted(mesh: &Mesh, profile: &MeshProfile) -> MeshResult<Counted<f64>> {
+    let mut work = Work::new(profile.max_work);
+    let value = check_mesh(mesh, profile, &mut work)?;
+    Ok(work.counted(value))
 }
 
 pub(crate) fn check_profile(p: &MeshProfile) -> MeshResult<()> {

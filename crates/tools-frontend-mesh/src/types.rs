@@ -133,6 +133,9 @@ impl Work {
             .ok_or_else(|| error("work_limit", None, "mesh work budget exhausted"))?;
         Ok(())
     }
+    pub(crate) fn remaining(&self) -> u64 {
+        self.remaining
+    }
     pub(crate) fn counted<T>(self, value: T) -> Counted<T> {
         Counted {
             value,
