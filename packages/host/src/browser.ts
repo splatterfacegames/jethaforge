@@ -4,13 +4,18 @@ import {createWindowHostSession,type WindowHostOptions} from './session';
 type RecordState={app:string;project:string;session:string;panels:Set<string>;source?:string;transfer?:string;window?:Window;layout?:string};
 type RecoveryRecord={panels:string[];layout?:string};
 type Transfer={source:string;destination:string;panels:string[];status:string;deadline:number};
+type ReleaseReceipt={app:string;project:string;session:string;window:string;generation:number};
 const valid=(id:unknown):id is string=>typeof id==='string'&&id.length>0&&id.length<=128&&/^[a-zA-Z0-9_.:-]+$/.test(id);
+const matchesRelease=(receipt:ReleaseReceipt|undefined,label:string,q:Record<string,any>)=>
+ receipt!==undefined&&q.operation==='end_session'&&receipt.app===q.app_id&&receipt.project===q.project_id&&receipt.session===q.session_id&&receipt.window===label&&q.window_id===label&&receipt.generation===q.generation;
+const endedResponse=(q:Record<string,any>)=>({...q,status:'ended'});
 /** Browser-only broker. The opener is the development session authority. */
 export class BrowserWindowBroker {
  private records=new Map<string,RecordState>();
  private transfers=new Map<string,Transfer>();
  private revision=0n;
  private recovery=new Map<string,RecoveryRecord>();
+ private lastRelease?:ReleaseReceipt;
  constructor(private open:(url:string,name:string,features:string)=>Window|null,private entry:URL,private storage?:Pick<Storage,'getItem'|'setItem'>,private rootWindow?:Window){}
  private persistRecovery(w:RecordState,panels:string[],layout?:string):RecoveryRecord{
   const recovery:RecoveryRecord=layout===undefined?{panels:[...panels]}:{panels:[...panels],layout};
@@ -69,6 +74,7 @@ export class BrowserWindowBroker {
    if(label==='main'&&q.project_id!==this.records.get(label)!.project)throw new Error('Project switching requires a new window host session');
    return hostCodec.encodeJson('HostMessage',this.state(label));
   }
+  if(matchesRelease(this.lastRelease,label,q))return hostCodec.encodeJson('HostMessage',endedResponse(q));
   const w=this.records.get(label);if(!w||q.window_id!==label||q.app_id!==w.app||q.project_id!==w.project||q.session_id!==w.session||q.generation!==1)throw new Error('Stale or foreign window identity');
   let reply:Record<string,unknown>=this.state(label);
   if(q.operation==='end_session'){
@@ -79,6 +85,7 @@ export class BrowserWindowBroker {
    if((captured??'').length>65536)throw new Error('Layout limit exceeded');
    this.persistRecovery(w,[...w.panels],layout);
    const encoded=hostCodec.encodeJson('HostMessage',{...reply,status:'ended'});
+   this.lastRelease={app:w.app,project:w.project,session:w.session,window:label,generation:1};
    this.records.delete(label);this.transfers.clear();this.revision++;
    return encoded;
   }else if(q.operation==='detach'){

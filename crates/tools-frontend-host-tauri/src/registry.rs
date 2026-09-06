@@ -22,6 +22,14 @@ struct Transfer {
     deadline: Instant,
     layout: String,
 }
+#[derive(Clone, PartialEq, Eq)]
+struct ReleaseReceipt {
+    app: String,
+    project: String,
+    session: String,
+    window: String,
+    generation: u32,
+}
 #[derive(Default, Clone)]
 pub(crate) struct Registry {
     windows: BTreeMap<String, WindowRecord>,
@@ -29,6 +37,7 @@ pub(crate) struct Registry {
     pub(crate) recovery: BTreeMap<String, BTreeSet<String>>,
     revision: u64,
     pub(crate) layouts: BTreeMap<String, String>,
+    last_release: Option<ReleaseReceipt>,
 }
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
@@ -89,6 +98,22 @@ impl Registry {
         result["status"] = json!(t.status);
         Ok(result)
     }
+    fn release_response(&self, label: &str, q: &Value) -> Option<Value> {
+        let receipt = self.last_release.as_ref()?;
+        if text(q, "operation") != "end_session"
+            || receipt.app != text(q, "app_id")
+            || receipt.project != text(q, "project_id")
+            || receipt.session != text(q, "session_id")
+            || receipt.window != label
+            || text(q, "window_id") != label
+            || q["generation"].as_u64() != Some(receipt.generation as u64)
+        {
+            return None;
+        }
+        let mut response = q.clone();
+        response["status"] = json!("ended");
+        Some(response)
+    }
     /// Persist a candidate release while the caller holds the registry lock.
     /// Failed validation or persistence cannot invalidate the live identity.
     pub(crate) fn end_session(
@@ -96,6 +121,7 @@ impl Registry {
         persist: impl FnOnce(&Registry) -> Result<(), String>,
     ) -> Result<Value, String> {
         if text(&q, "operation") != "end_session" { return Err("Expected end_session".into()); }
+        if let Some(response) = self.release_response(label, &q) { return Ok(response); }
         let mut candidate = self.clone();
         let response = candidate.exchange(label, q)?;
         persist(&candidate)?;
@@ -141,6 +167,7 @@ impl Registry {
             }
             return self.response(label);
         }
+        if let Some(response) = self.release_response(label, &q) { return Ok(response); }
         let w = self.windows.get(label).ok_or("Unknown window")?.clone();
         if text(&q, "app_id") != w.app
             || text(&q, "project_id") != w.project
@@ -164,6 +191,13 @@ impl Registry {
                 if q["layout"].is_string() { self.layouts.insert(key, layout.into()); }
                 let mut result = self.response(label)?;
                 result["status"] = json!("ended");
+                self.last_release = Some(ReleaseReceipt {
+                    app: w.app.clone(),
+                    project: w.project.clone(),
+                    session: w.session.clone(),
+                    window: label.into(),
+                    generation: w.generation,
+                });
                 self.windows.remove(label);
                 self.transfers.clear();
                 self.revision += 1;
@@ -350,19 +384,61 @@ mod tests {
         }).unwrap_err(), "disk full");
         assert_eq!(r.recovery, before); assert!(r.layouts.is_empty());
         assert_eq!(r.exchange("main", op(&s, "state")).unwrap()["owned_panel_ids"], json!(["editor"]));
-        r.end_session("main", q, |_| Ok(())).unwrap();
+        let mut retried_persistence = false;
+        r.end_session("main", q, |_| {
+            retried_persistence = true;
+            Ok(())
+        }).unwrap();
+        assert!(retried_persistence);
         assert!(r.exchange("main", op(&s, "state")).is_err());
     }
     #[test]
-    fn end_session_releases_main_and_rejects_stale_identity() {
+    fn exact_release_retry_skips_persistence_and_preserves_replacement() {
+        let (mut registry, first) = start();
+        let first_end = op(&first, "end_session");
+        registry.end_session("main", first_end.clone(), |_| Ok(())).unwrap();
+        let replacement = registry.exchange("main", json!({
+            "operation":"bootstrap", "app_id":"atelier", "project_id":"p2", "panel_ids":["viewport"]
+        })).unwrap();
+        let mut persisted = false;
+        let replay = registry.end_session("main", first_end.clone(), |_| {
+            persisted = true;
+            Err("receipt replay must not persist".into())
+        }).unwrap();
+        assert_eq!(replay["status"], "ended");
+        assert!(!persisted);
+        assert_eq!(registry.exchange("main", op(&replacement, "state")).unwrap()["owned_panel_ids"], json!(["viewport"]));
+        let mut altered = first_end;
+        altered["generation"] = json!(2);
+        assert!(registry.end_session("main", altered, |_| Ok(())).is_err());
+    }
+    #[test]
+    fn end_session_releases_main_and_reconciles_only_the_latest_exact_release() {
         let (mut r, s) = start();
         let mut end = op(&s, "end_session"); end["layout"] = json!("saved-layout");
         assert_eq!(r.exchange("main", end).unwrap()["status"], "ended");
         assert!(r.exchange("main", op(&s, "state")).is_err());
         let next = r.exchange("main", json!({"operation":"bootstrap","app_id":"atelier","project_id":"p2","panel_ids":["viewport"]})).unwrap();
         assert_ne!(next["session_id"], s["session_id"]);
+        let altered_fields=[("app_id",json!("other")),("project_id",json!("other")),("session_id",json!("other")),("window_id",json!("other")),("generation",json!(2))];
+        for (field,value) in altered_fields {
+            let mut altered=op(&s,"end_session"); altered[field]=value;
+            assert!(r.exchange("main", altered).is_err());
+            assert_eq!(r.exchange("main", op(&next,"state")).unwrap()["owned_panel_ids"],json!(["viewport"]));
+        }
+        assert!(r.exchange("other", op(&s,"end_session")).is_err());
+        assert_eq!(r.exchange("main", op(&next,"state")).unwrap()["owned_panel_ids"],json!(["viewport"]));
+        assert!(r.exchange("main", op(&s,"state")).is_err());
+        assert_eq!(r.exchange("main", op(&next,"state")).unwrap()["owned_panel_ids"],json!(["viewport"]));
+        assert_eq!(r.exchange("main", op(&s, "end_session")).unwrap()["status"], "ended");
+        assert_eq!(r.exchange("main", op(&next, "state")).unwrap()["project_id"], "p2");
+        let mut altered = op(&s, "end_session");
+        altered["generation"] = json!(2);
+        assert!(r.exchange("main", altered).is_err());
+        let next_end = op(&next, "end_session");
+        r.exchange("main", next_end.clone()).unwrap();
         assert!(r.exchange("main", op(&s, "end_session")).is_err());
-        r.exchange("main", op(&next, "end_session")).unwrap();
+        assert_eq!(r.exchange("main", next_end).unwrap()["status"], "ended");
         let restored = r.exchange("main", json!({"operation":"bootstrap","app_id":"atelier","project_id":"p1","panel_ids":[]})).unwrap();
         assert_eq!(restored["panel_ids"], json!(["editor"]));
         assert_eq!(restored["layout"], "saved-layout");

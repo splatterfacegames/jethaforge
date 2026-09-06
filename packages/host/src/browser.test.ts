@@ -1,5 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {BrowserWindowBroker} from './browser';
+import {createWindowHostSession} from './session';
 import {hostCodec} from './codec';
 const request=(operation:string,more:Record<string,unknown>={})=>({operation,app_id:'app',...more});
 const call=async(broker:BrowserWindowBroker,label:string,q:Record<string,unknown>)=>
@@ -21,21 +22,59 @@ describe('browser development host',()=>{
   await call(transfer.destination_id,{...child,operation:'return'});
   expect((await call('main',{...first,operation:'end_session'})).status).toBe('ended');
  });
- it('ends a main session durably, permits another project, and rejects old identities',async()=>{
+ it('ends a main session durably, permits another project, and reconciles only its exact latest release',async()=>{
   const saved=new Map<string,string>();
-  const broker=new BrowserWindowBroker(()=>null,new URL('https://localhost/app'),{getItem:k=>saved.get(k)??null,setItem:(k,v)=>{saved.set(k,v)}});
-  const call=async(q:Record<string,unknown>)=>hostCodec.decodeJson('HostMessage',await broker.exchange('main',hostCodec.encodeJson('HostMessage',q)));
-  const first=await call(request('bootstrap',{project_id:'p1',panel_ids:['editor']}));
-  expect((await call({...first,operation:'end_session',layout:'layout-one'})).status).toBe('ended');
+  let writes=0;
+  const storage={getItem:(k:string)=>saved.get(k)??null,setItem:(k:string,v:string)=>{writes++;saved.set(k,v)}};
+  const broker=new BrowserWindowBroker(()=>null,new URL('https://localhost/app'),storage);
+  const mainCall=async(q:Record<string,unknown>)=>hostCodec.decodeJson('HostMessage',await broker.exchange('main',hostCodec.encodeJson('HostMessage',q)));
+  const first=await mainCall(request('bootstrap',{project_id:'p1',panel_ids:['editor']}));
+  expect((await mainCall({...first,operation:'end_session',layout:'layout-one'})).status).toBe('ended');
   const restarted=new BrowserWindowBroker(()=>null,new URL('https://localhost/app'),{getItem:k=>saved.get(k)??null,setItem:(k,v)=>{saved.set(k,v)}});
   const fromDisk=hostCodec.decodeJson('HostMessage',await restarted.exchange('main',hostCodec.encodeJson('HostMessage',request('bootstrap',{project_id:'p1',panel_ids:[]}))));
   expect(fromDisk.panel_ids).toEqual(['editor']);expect(fromDisk.layout).toBe('layout-one');
-  const second=await call(request('bootstrap',{project_id:'p2',panel_ids:[]}));
+  const second=await mainCall(request('bootstrap',{project_id:'p2',panel_ids:['viewport']}));
   expect(second.session_id).not.toBe(first.session_id);
-  await expect(call({...first,operation:'end_session'})).rejects.toThrow(/identity/i);
-  await call({...second,operation:'end_session'});
-  const restored=await call(request('bootstrap',{project_id:'p1',panel_ids:[]}));
+  const alteredFields:[string,unknown][]=[['app_id','other'],['project_id','other'],['session_id','other'],['window_id','other'],['generation',2]];
+  for(const [field,value] of alteredFields){
+   await expect(mainCall({...first,operation:'end_session',[field]:value})).rejects.toThrow(/identity/i);
+   expect((await mainCall({...second,operation:'state'})).owned_panel_ids).toEqual(['viewport']);
+  }
+  await expect(call(broker,'other',{...first,operation:'end_session'})).rejects.toThrow(/identity|unknown/i);
+  expect((await mainCall({...second,operation:'state'})).owned_panel_ids).toEqual(['viewport']);
+  await expect(mainCall({...first,operation:'state'})).rejects.toThrow(/identity/i);
+  expect((await mainCall({...second,operation:'state'})).owned_panel_ids).toEqual(['viewport']);
+  const writesBeforeReplay=writes;
+  expect((await mainCall({...first,operation:'end_session'})).status).toBe('ended');
+  expect(writes).toBe(writesBeforeReplay);
+  expect((await mainCall({...second,operation:'state'})).project_id).toBe('p2');
+  expect((await mainCall({...second,operation:'state'})).owned_panel_ids).toEqual(['viewport']);
+  await mainCall({...second,operation:'end_session'});
+  const writesAfterReplacement=writes;
+  await expect(mainCall({...first,operation:'end_session'})).rejects.toThrow(/identity|unknown/i);
+  expect(writes).toBe(writesAfterReplacement);
+  expect((await mainCall({...second,operation:'end_session'})).status).toBe('ended');
+  expect(writes).toBe(writesAfterReplacement);
+  const restored=await mainCall(request('bootstrap',{project_id:'p1',panel_ids:[]}));
   expect(restored.panel_ids).toEqual(['editor']);expect(restored.layout).toBe('layout-one');
+ });
+ it('lets the same frontend session reconcile a settled acknowledgement loss',async()=>{
+  const broker=new BrowserWindowBroker(()=>null,new URL('https://localhost/app'));
+  let loseReleaseReply=true;
+  const exchange=async(bytes:Uint8Array)=>{
+   const q=hostCodec.decodeJson('HostMessage',bytes);
+   const response=await broker.exchange('main',bytes);
+   if(q.operation==='end_session'&&loseReleaseReply){loseReleaseReply=false;throw new Error('release acknowledgement lost');}
+   return response;
+  };
+  const host=await createWindowHostSession({exchange,appId:'app',projectId:'p1',panelIds:['editor'],pollIntervalMs:10000});
+  const snapshots:string[][]=[];
+  host.subscribeOwnedPanels(panelIds=>snapshots.push([...panelIds]));
+  await expect(host.endSession()).rejects.toThrow('release acknowledgement lost');
+  expect(host.ownedPanelIds).toEqual(['editor']);
+  await host.endSession();
+  expect(host.ownedPanelIds).toEqual([]);
+  expect(snapshots).toEqual([['editor'],[]]);
  });
  it('keeps released layout when a recovered detach is popup-blocked before restart',async()=>{
   const saved=new Map<string,string>();

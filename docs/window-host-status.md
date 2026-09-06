@@ -58,6 +58,16 @@ App-local `tools-frontend-host/panel-recovery.json` records app/project-namespac
 
 `endSession(): Promise<void>` authenticates the complete current main identity, captures optional layout intent, persists recovery before releasing registry ownership, and invalidates the old session ID. The main webview stays open for a fresh bootstrap. Persistence or validation failure leaves the existing session usable. Successful release stops frontend polling; `dispose()` alone remains a local cleanup operation and does not release authority. Apps retain responsibility for flushing documents before release.
 
+If a settled host exchange rejects after release may have committed, call
+`endSession()` again on the same session object. The authority retains one
+runtime-local receipt for the most recently released complete identity, so an
+exact retry returns `ended` without persisting again or affecting a replacement
+session. Validation and pre-publication persistence failures remain failures and
+retry the live registration; foreign or merely stale identities are never treated
+as success. The receipt is replaced by the next successful release and is not
+persisted across broker/native-process restart. A never-settling exchange remains
+pending: current `state` cannot prove the earlier release will not commit later.
+
 `createBrowserWindowHost(options)` uses same-origin `window.open` and the original opener as a development broker. Requests and readiness acknowledgements still cross the generated binary codec. Popup blocking is explicit, closed children return panels on the next poll, and app/project-namespaced local storage preserves panel recovery IDs. A secondary validates the URL session against its registered bootstrap identity. Browser windows depend on the original opener; if it is gone, reopening the project in a main browser window is required.
 
 ## Bounds and limitations
@@ -65,7 +75,7 @@ App-local `tools-frontend-host/panel-recovery.json` records app/project-namespac
 - App/project/panel IDs are nonempty ASCII identifiers matching `[A-Za-z0-9_.:-]`, at most 128 bytes. Pass project IDs, not filesystem paths or URLs.
 - Detach requests cannot set external URLs, routes, native labels, titles or geometry. Native geometry is 1100×760 with 480×320 minimum; maximum 32 registered windows, 256 initial panel IDs, 64 KiB captured layout and 128 KiB transport messages.
 - The initial Tauri window label is `main`; generated labels are `host-<UUID>`. One project session is supported per initial window. Before switching projects, explicitly return/close all secondary windows, then await main `endSession()` and bootstrap the next project. Release rejects while any secondary registration or pending transfer remains; it never closes children implicitly.
-- Browser release stores panel IDs and optional captured layout together; legacy panel-array recovery remains readable. Browser adapter tests use an injected window opener; they do not establish browser popup rendering.
+- Browser detach and release both store `{panels, layout?}` together; a blocked popup retains that recovery object, and legacy panel-array recovery remains readable as compatibility input only. Browser adapter tests use an injected window opener; they do not establish browser popup rendering.
 - Session disposal stops polling; it does not close windows. App shutdown and document flush policies belong to the app's authority.
 - Cross-window drag redocking into a particular target region is not implemented by the host. The shared docking UI owns drag detection, and return/close restores panels to the live source shell.
 
