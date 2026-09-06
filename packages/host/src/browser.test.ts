@@ -22,6 +22,16 @@ describe('browser development host',()=>{
   await call(transfer.destination_id,{...child,operation:'return'});
   expect((await call('main',{...first,operation:'end_session'})).status).toBe('ended');
  });
+ it('reaps an already-closed pending destination before release eligibility',async()=>{
+  let closeCalls=0;
+  const childWindow={closed:false,close(){closeCalls++;this.closed=true}};
+  const broker=new BrowserWindowBroker(()=>childWindow as Window,new URL('https://localhost/app'));
+  const first=await call(broker,'main',request('bootstrap',{project_id:'p1',panel_ids:['editor']}));
+  await call(broker,'main',{...first,operation:'detach',panel_ids:['editor']});
+  childWindow.closed=true;
+  expect((await call(broker,'main',{...first,operation:'end_session'})).status).toBe('ended');
+  expect(closeCalls).toBe(0);
+ });
  it('ends a main session durably, permits another project, and reconciles only its exact latest release',async()=>{
   const saved=new Map<string,string>();
   let writes=0;
@@ -91,6 +101,28 @@ describe('browser development host',()=>{
   const restarted=await call(restartedBroker,'main',request('bootstrap',{project_id:'p1',panel_ids:[]}));
   expect(restarted.layout).toBe('saved-layout');
   expect(restarted.panel_ids).toEqual(['editor']);
+ });
+ it('preserves a saved recovery layout for absent or empty end captures and replaces a nonempty capture',async()=>{
+  const saved=new Map<string,string>();
+  const storage={getItem:(key:string)=>saved.get(key)??null,setItem:(key:string,value:string)=>{saved.set(key,value)}};
+  const open=()=>new BrowserWindowBroker(()=>null,new URL('https://localhost/app'),storage);
+  let broker=open();
+  let state=await call(broker,'main',request('bootstrap',{project_id:'p1',panel_ids:['editor']}));
+  await call(broker,'main',{...state,operation:'end_session',layout:'saved-layout'});
+  broker=open();
+  state=await call(broker,'main',request('bootstrap',{project_id:'p1',panel_ids:[]}));
+  await call(broker,'main',{...state,operation:'end_session',layout:''});
+  expect(JSON.parse(saved.get('tools-frontend-host:app:p1')!)).toEqual({panels:['editor'],layout:'saved-layout'});
+  broker=open();
+  state=await call(broker,'main',request('bootstrap',{project_id:'p1',panel_ids:[]}));
+  const releaseWithoutLayout={...state,operation:'end_session'};
+  delete releaseWithoutLayout.layout;
+  await call(broker,'main',releaseWithoutLayout);
+  expect(JSON.parse(saved.get('tools-frontend-host:app:p1')!)).toEqual({panels:['editor'],layout:'saved-layout'});
+  broker=open();
+  state=await call(broker,'main',request('bootstrap',{project_id:'p1',panel_ids:[]}));
+  await call(broker,'main',{...state,operation:'end_session',layout:'replacement-layout'});
+  expect(JSON.parse(saved.get('tools-frontend-host:app:p1')!)).toEqual({panels:['editor'],layout:'replacement-layout'});
  });
  it('persists a nonempty detach capture as the next recovery layout',async()=>{
   const saved=new Map<string,string>();
