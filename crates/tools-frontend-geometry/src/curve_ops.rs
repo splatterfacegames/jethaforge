@@ -17,6 +17,9 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::f64::consts::TAU;
 
+mod composed;
+pub use composed::composed_interval_length;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ParameterInterval {
     pub start: f64,
@@ -486,6 +489,16 @@ fn cubic_length_with_work_limit(
     max_depth: u32,
     work_limit: usize,
 ) -> Result<I> {
+    let derivative = std::array::from_fn(|i| p[i + 1].sub(p[i]).mul(I::exact(3.0)));
+    cubic_derivative_length_with_work_limit(derivative, error, max_depth, work_limit)
+}
+
+fn cubic_derivative_length_with_work_limit(
+    derivative: [IP; 3],
+    error: f64,
+    max_depth: u32,
+    work_limit: usize,
+) -> Result<I> {
     // One global certificate, with the largest unresolved contribution refined
     // first. Cached parent sums avoid O(n²) rescans and keep every aggregation
     // rounded outwards. A depth-limited leaf remains in the certificate while
@@ -497,7 +510,6 @@ fn cubic_length_with_work_limit(
             f64::INFINITY,
         ));
     }
-    let derivative = std::array::from_fn(|i| p[i + 1].sub(p[i]).mul(I::exact(3.0)));
     let bound = derivative_length_bounds(derivative);
     if !bound.finite() {
         return Err(limit(
