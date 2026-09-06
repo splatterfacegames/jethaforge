@@ -2,6 +2,8 @@ import {describe,it,expect} from 'vitest';
 import {BrowserWindowBroker} from './browser';
 import {hostCodec} from './codec';
 const request=(operation:string,more:Record<string,unknown>={})=>({operation,app_id:'app',...more});
+const call=async(broker:BrowserWindowBroker,label:string,q:Record<string,unknown>)=>
+ hostCodec.decodeJson('HostMessage',await broker.exchange(label,hostCodec.encodeJson('HostMessage',q)));
 describe('browser development host',()=>{
  it('refuses secondary and pending releases without closing windows',async()=>{
   const childWindow={closed:false,close(){this.closed=true}};
@@ -34,6 +36,30 @@ describe('browser development host',()=>{
   await call({...second,operation:'end_session'});
   const restored=await call(request('bootstrap',{project_id:'p1',panel_ids:[]}));
   expect(restored.panel_ids).toEqual(['editor']);expect(restored.layout).toBe('layout-one');
+ });
+ it('keeps released layout when a recovered detach is popup-blocked before restart',async()=>{
+  const saved=new Map<string,string>();
+  const storage={getItem:(key:string)=>saved.get(key)??null,setItem:(key:string,value:string)=>{saved.set(key,value)}};
+  const firstBroker=new BrowserWindowBroker(()=>null,new URL('https://localhost/app'),storage);
+  const first=await call(firstBroker,'main',request('bootstrap',{project_id:'p1',panel_ids:['editor']}));
+  await call(firstBroker,'main',{...first,operation:'end_session',layout:'saved-layout'});
+  const reopenedBroker=new BrowserWindowBroker(()=>null,new URL('https://localhost/app'),storage);
+  const reopened=await call(reopenedBroker,'main',request('bootstrap',{project_id:'p1',panel_ids:[]}));
+  expect(reopened.layout).toBe('saved-layout');
+  await expect(call(reopenedBroker,'main',{...reopened,operation:'detach',panel_ids:['editor'],layout:''})).rejects.toThrow(/popup blocked/i);
+  expect(JSON.parse(saved.get('tools-frontend-host:app:p1')!)).toEqual({panels:['editor'],layout:'saved-layout'});
+  const restartedBroker=new BrowserWindowBroker(()=>null,new URL('https://localhost/app'),storage);
+  const restarted=await call(restartedBroker,'main',request('bootstrap',{project_id:'p1',panel_ids:[]}));
+  expect(restarted.layout).toBe('saved-layout');
+  expect(restarted.panel_ids).toEqual(['editor']);
+ });
+ it('persists a nonempty detach capture as the next recovery layout',async()=>{
+  const saved=new Map<string,string>();
+  const storage={getItem:(key:string)=>saved.get(key)??null,setItem:(key:string,value:string)=>{saved.set(key,value)}};
+  const broker=new BrowserWindowBroker(()=>null,new URL('https://localhost/app'),storage);
+  const main=await call(broker,'main',request('bootstrap',{project_id:'p1',panel_ids:['editor']}));
+  await expect(call(broker,'main',{...main,operation:'detach',panel_ids:['editor'],layout:'fresh-layout'})).rejects.toThrow(/popup blocked/i);
+  expect(JSON.parse(saved.get('tools-frontend-host:app:p1')!)).toEqual({panels:['editor'],layout:'fresh-layout'});
  });
  it('keeps the existing session usable when recovery persistence fails',async()=>{
   const broker=new BrowserWindowBroker(()=>null,new URL('https://localhost/app'),{getItem:()=>null,setItem:()=>{throw new Error('disk full')}});
