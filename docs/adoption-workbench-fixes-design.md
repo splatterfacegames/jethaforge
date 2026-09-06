@@ -1,0 +1,11 @@
+# Shared workbench adoption corrections
+
+These scoped corrections implement the approved GameQA shared-stack adoption and reuse existing open PR1/PR2, rather than copying generic UI behavior into GameQA. Base00e4dd56125a61e47f0035135cb1d624994d5319. Luna implements; Sol reviews. Open PRs are not merged automatically.
+
+Settings must leave child-consumed and IME Escape events alone and contain Escape it handles itself. Modal must support explicit programmatic labels without breaking existing titleless callers: standard aria-label/aria-labelledby props, existing generated title linkage, and a nonempty compatibility fallback name `Dialog` when no naming input exists. Consumers should supply context-specific names. Existing focus, stacking, loading and draft ownership behavior remains unchanged.
+
+The shared docking component owns its live/persisted layout but currently exposes no supported external activation or reset command. Add optional presentation-only command inputs to DockWorkspace and WorkspaceShell; applications issue unique request IDs to activate a registered/owned panel or reset current layout using the same internal operations as UI controls. Wait for layout/ownership initialization, apply the latest pending command, report a bounded result, preserve geometry/saved layouts, and never grant ownership or steal focus. Re-rendering the same command must not repeat it; command IDs are unique within a mounted shell, not durable operation identities. No DOM-click or remount workaround is acceptable.
+
+Saved version1 layouts containing unknown registrations must be recoverable with an explicit opt-in warning. Existing default normalization behavior remains compatible. The warning must accompany a normalized usable layout, not replace all preferences, expose arbitrary stored text or block valid registered panels. GameQA opts in because its route/panel registration contract requires visible failures.
+
+These are reusable library changes and require a reviewed upstream PR. A revision note documents PR2's required endSession member for structural implementations; no new host wire change is needed. No credentials, domain commands, application models, releases, upstream merges or deployments are part of this work.
