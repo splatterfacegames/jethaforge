@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { StrictMode, useState } from 'react';
 import { Modal, ConfirmModal } from './Modal';
 import { renderToString } from 'react-dom/server';
 import { SettingsScreen } from './SettingsScreen';
@@ -8,6 +9,90 @@ import { createMemoryPreferenceAdapter } from './settings';
 afterEach(() => { cleanup(); document.body.style.overflow = ''; });
 
 describe('Modal keyboard ownership', () => {
+  it.each([
+    { mode: 'normal', strict: false },
+    { mode: 'StrictMode', strict: true },
+  ])('orders and gives ownership to a simultaneously mounted nested modal ($mode)', ({ strict }) => {
+    const opener = document.createElement('button');
+    document.body.style.overflow = 'auto';
+    document.body.append(opener);
+    opener.focus();
+    const outerClose = vi.fn();
+    const innerClose = vi.fn();
+    function NestedModalHarness() {
+      const [outerOpen, setOuterOpen] = useState(true);
+      const [innerOpen, setInnerOpen] = useState(true);
+      const tree = <Modal isOpen={outerOpen} onClose={() => { outerClose(); setOuterOpen(false); }} title="Outer" showCloseButton={false}>
+        Outer content
+        <Modal isOpen={innerOpen} onClose={() => { innerClose(); setInnerOpen(false); }} title="Inner" showCloseButton={false}>
+          <input aria-label="Inner field" />
+        </Modal>
+      </Modal>;
+      return tree;
+    }
+
+    const view = render(strict ? <StrictMode><NestedModalHarness /></StrictMode> : <NestedModalHarness />);
+    try {
+      const outerDialog = screen.getByRole('dialog', { name: 'Outer' });
+      const innerDialog = screen.getByRole('dialog', { name: 'Inner' });
+      const innerInput = screen.getByLabelText('Inner field');
+      const innerOverlay = innerDialog.parentElement;
+      const outerOverlay = outerDialog.parentElement;
+      expect(Number(innerOverlay?.style.zIndex)).toBeGreaterThan(Number(outerOverlay?.style.zIndex));
+
+      innerInput.focus();
+      expect(innerInput).toHaveFocus();
+      fireEvent.keyDown(innerInput, { key: 'Escape' });
+      expect(innerClose).toHaveBeenCalledTimes(1);
+      expect(outerClose).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog', { name: 'Outer' })).toBeInTheDocument();
+      expect(document.body.style.overflow).toBe('hidden');
+      expect(screen.getByRole('dialog', { name: 'Outer' }).contains(document.activeElement)).toBe(true);
+
+      fireEvent.keyDown(screen.getByRole('dialog', { name: 'Outer' }), { key: 'Escape' });
+      expect(outerClose).toHaveBeenCalledTimes(1);
+      expect(opener).toHaveFocus();
+      expect(document.body.style.overflow).toBe('auto');
+    } finally {
+      view.unmount();
+      opener.remove();
+      document.body.style.overflow = '';
+    }
+  });
+
+  it('keeps last-open ownership for an unrelated shallow modal over a nested pair', () => {
+    const outerClose = vi.fn();
+    const innerClose = vi.fn();
+    function NestedModalHarness() {
+      const [innerOpen, setInnerOpen] = useState(true);
+      return <Modal isOpen onClose={outerClose} title="Outer" showCloseButton={false}>
+        <Modal isOpen={innerOpen} onClose={() => { innerClose(); setInnerOpen(false); }} title="Inner" showCloseButton={false}>
+          <input aria-label="Nested field" />
+        </Modal>
+      </Modal>;
+    }
+
+    const nested = render(<NestedModalHarness />);
+    const laterClose = vi.fn();
+    const later = render(<Modal isOpen onClose={laterClose} title="Later" showCloseButton={false}>Later content</Modal>);
+    try {
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(laterClose).toHaveBeenCalledTimes(1);
+      expect(innerClose).not.toHaveBeenCalled();
+      expect(outerClose).not.toHaveBeenCalled();
+
+      later.unmount();
+      const nestedInput = screen.getByLabelText('Nested field');
+      nestedInput.focus();
+      fireEvent.keyDown(nestedInput, { key: 'Escape' });
+      expect(innerClose).toHaveBeenCalledTimes(1);
+      expect(outerClose).not.toHaveBeenCalled();
+    } finally {
+      later.unmount();
+      nested.unmount();
+    }
+  });
+
   it('does not let editor shortcuts reach window handlers behind a dialog', () => {
     const shortcut = vi.fn();
     window.addEventListener('keydown', shortcut);

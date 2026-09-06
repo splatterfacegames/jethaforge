@@ -134,7 +134,15 @@ export function useToast() {
 
 const icons = { success: CircleCheck, error: CircleAlert, warning: TriangleAlert, info: Info };
 
-function ToastItem({ toast: notification, onDismiss }: { toast: Toast; onDismiss: (id: string) => void }) {
+function ToastItem({
+  toast: notification,
+  onDismiss,
+  deferred,
+}: {
+  toast: Toast;
+  onDismiss: (id: string) => void;
+  deferred: boolean;
+}) {
   const [isExiting, setIsExiting] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -142,6 +150,11 @@ function ToastItem({ toast: notification, onDismiss }: { toast: Toast; onDismiss
   const Icon = icons[notification.type];
   useEffect(() => { remaining.current = notification.duration ?? 0; }, [notification.duration]);
   useEffect(() => {
+    if (deferred) {
+      setHovered(false);
+      setFocused(false);
+      return;
+    }
     if (!notification.duration || notification.duration <= 0 || hovered || focused || isExiting) return;
     const started = Date.now();
     const timer = setTimeout(() => setIsExiting(true), remaining.current);
@@ -149,13 +162,14 @@ function ToastItem({ toast: notification, onDismiss }: { toast: Toast; onDismiss
       clearTimeout(timer);
       remaining.current = Math.max(0, remaining.current - (Date.now() - started));
     };
-  }, [notification.duration, hovered, focused, isExiting]);
+  }, [notification.duration, hovered, focused, isExiting, deferred]);
   useEffect(() => {
     if (isExiting) {
       const timer = setTimeout(() => onDismiss(notification.id), 200);
       return () => clearTimeout(timer);
     }
   }, [isExiting, onDismiss, notification.id]);
+  if (deferred) return null;
   return <div className="atelier-toast" data-type={notification.type} data-exiting={isExiting}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
     onFocus={() => setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}
@@ -196,11 +210,19 @@ function ToastContainer({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id
     return () => observer.disconnect();
   }, []);
   if (typeof document === 'undefined') return null;
-  // Action notifications wait until the modal focus trap releases their controls.
-  const visibleToasts = toasts.filter(notification => !notification.action || !modalOpen);
-  return createPortal(<div className="atelier-toast-container">{visibleToasts.map(notification =>
-    <ToastItem key={notification.id} toast={notification} onDismiss={onDismiss} />
-  )}</div>, document.body);
+  return createPortal(
+    <div className="atelier-toast-container">
+      {toasts.map((notification) => (
+        <ToastItem
+          key={notification.id}
+          toast={notification}
+          onDismiss={onDismiss}
+          deferred={Boolean(notification.action && modalOpen)}
+        />
+      ))}
+    </div>,
+    document.body,
+  );
 }
 
 export default toast;

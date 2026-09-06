@@ -35,6 +35,53 @@ function renderSettings(config = registration()) {
 }
 
 describe("SettingsScreen", () => {
+  it("tabs through ordinary links in extension-only settings", () => {
+    render(<SettingsScreen registration={registration({ categories: [] })} open onOpenChange={vi.fn()} extensionSections={[
+      { id: "docs", label: "Documentation", content: <a href="https://example.com">Open docs</a> },
+    ]} />);
+    const category = screen.getByRole("button", { name: "Documentation" });
+    const docs = screen.getByRole("link", { name: "Open docs" });
+    const restore = screen.getByRole("button", { name: "Restore defaults" });
+
+    category.focus();
+    fireEvent.keyDown(category, { key: "Tab" });
+    expect(docs).toHaveFocus();
+
+    restore.focus();
+    fireEvent.keyDown(restore, { key: "Tab", shiftKey: true });
+    expect(docs).toHaveFocus();
+  });
+
+  it("skips hidden or disabled extension controls and respects consumed Tab", () => {
+    render(<SettingsScreen registration={registration({ categories: [] })} open onOpenChange={vi.fn()} extensionSections={[
+      {
+        id: "docs",
+        label: "Documentation",
+        content: <>
+          <div hidden><button type="button">Hidden extension control</button></div>
+          <div inert><button type="button">Inert extension control</button></div>
+          <div style={{ display: "none" }}><button type="button">Display none extension control</button></div>
+          <div style={{ visibility: "hidden" }}><button type="button">Visibility hidden extension control</button></div>
+          <button type="button" disabled>Disabled extension control</button>
+          <button type="button" tabIndex={-1}>Negative extension control</button>
+          <a href="https://example.com/docs">Visible docs</a>
+          <button type="button" onKeyDown={(event) => { if (event.key === "Tab") event.preventDefault(); }}>Consume Tab</button>
+        </>,
+      },
+    ]} />);
+    const category = screen.getByRole("button", { name: "Documentation" });
+    const visibleLink = screen.getByRole("link", { name: "Visible docs" });
+    const consumer = screen.getByRole("button", { name: "Consume Tab" });
+
+    category.focus();
+    fireEvent.keyDown(category, { key: "Tab" });
+    expect(visibleLink).toHaveFocus();
+
+    consumer.focus();
+    fireEvent.keyDown(consumer, { key: "Tab" });
+    expect(consumer).toHaveFocus();
+  });
+
   it("supports extension-only settings and an empty search result", async () => {
     const user = userEvent.setup();
     render(<SettingsScreen registration={registration({ categories: [] })} open onOpenChange={vi.fn()} extensionSections={[
