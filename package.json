@@ -43,7 +43,10 @@
       "types": "./dist/types/ui/src/index.d.ts",
       "import": "./dist/ui/index.js"
     },
-    "./ui/styles.css": "./dist/ui/styles.css",
+    "./ui/styles.css": {
+      "types": "./dist/ui/styles.d.ts",
+      "default": "./dist/ui/styles.css"
+    },
     "./contracts": {
       "types": "./dist/types/contracts/src/index.d.ts",
       "import": "./dist/contracts/index.js"
