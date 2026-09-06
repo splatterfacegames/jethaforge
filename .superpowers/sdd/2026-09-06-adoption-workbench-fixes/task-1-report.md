@@ -93,3 +93,37 @@ ownership guards and does not alter draft or persistence policy. Explicit
 `aria-labelledby` intentionally assumes the caller supplies an ID that resolves
 to meaningful text; the documented examples show that contract. No known
 remaining Task 1 concerns.
+
+## Review fix round 1 — legacy IME regression unmasked
+
+The review found that the original combined Settings regression used a child
+input that prevented every Escape, so the `keyCode === 229` path was not
+independently protected. The test was split into two real paths:
+
+- `leaves an extension-consumed Escape alone` uses a child `preventDefault()`
+  handler only.
+- `leaves unconsumed modern and legacy IME Escape events alone` uses an input
+  with no handler, sends `{ key: "Escape", isComposing: true }` and the literal
+  `{ key: "Escape", keyCode: 229 }`, asserts both `fireEvent` results remain
+  `true` (Settings did not call `preventDefault()`), and asserts no cancel.
+
+Mutation evidence (production only, not committed): I temporarily removed
+only `&& event.nativeEvent.keyCode !== 229` from `SettingsScreen.tsx` and ran:
+
+```text
+node node_modules\\vitest\\vitest.mjs run packages/ui/src/SettingsScreen.test.tsx --maxWorkers=1 --testTimeout=20000 --reporter=verbose
+```
+
+Expected mutation RED: 1 failure / 12 passes. The unconsumed modern/legacy IME
+test failed at the literal legacy assertion with `expected false to be true`,
+proving the test catches removal of the legacy guard. The guard was restored
+immediately; production behavior is unchanged.
+
+Focused resolution GREEN:
+
+```text
+node node_modules\\vitest\\vitest.mjs run packages/ui/src/SettingsScreen.test.tsx packages/ui/src/Modal.test.tsx --maxWorkers=1 --testTimeout=20000
+```
+
+Result: 2 files, 32 tests passed. The follow-up commit changes tests/report
+only; no production, host protocol, dependency or Task 2 files were modified.

@@ -89,7 +89,7 @@ describe("SettingsScreen", () => {
     expect(write).toHaveBeenCalledWith("sample.app", 1, { darkMode: true, zoom: 100, theme: "light" });
   });
 
-  it("leaves extension-consumed and legacy IME Escape events alone", () => {
+  it("leaves an extension-consumed Escape alone", () => {
     const onOpenChange = vi.fn();
     render(<SettingsScreen registration={registration({ categories: [] })} open onOpenChange={onOpenChange} extensionSections={[
       { id: "editor", label: "Editor", content: <input aria-label="Editor" onKeyDown={event => { if (event.key === "Escape") event.preventDefault(); }} /> },
@@ -97,8 +97,19 @@ describe("SettingsScreen", () => {
 
     const editor = screen.getByLabelText("Editor");
     fireEvent.keyDown(editor, { key: "Escape" });
-    fireEvent.keyDown(editor, { key: "Escape", isComposing: true });
-    fireEvent.keyDown(editor, { key: "Escape", keyCode: 229 });
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("leaves unconsumed modern and legacy IME Escape events alone", () => {
+    const onOpenChange = vi.fn();
+    render(<SettingsScreen registration={registration({ categories: [] })} open onOpenChange={onOpenChange} extensionSections={[
+      { id: "editor", label: "Editor", content: <input aria-label="Editor" /> },
+    ]} />);
+
+    const editor = screen.getByLabelText("Editor");
+    expect(fireEvent.keyDown(editor, { key: "Escape", isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(editor, { key: "Escape", keyCode: 229 })).toBe(true);
 
     expect(onOpenChange).not.toHaveBeenCalled();
   });
