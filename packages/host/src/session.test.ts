@@ -15,6 +15,19 @@ function broker() {
  return {exchange, commit(){status='committed';state={...state,owned_panel_ids:[]}}, returned(){state={...state,owned_panel_ids:['editor']}},cancel(){status='cancelled'}};
 }
 describe('acknowledged window host session',()=>{
+ it('sends authenticated end with layout, stops polling only after success, and rejects reuse',async()=>{
+  let fail=true;const calls:Record<string,any>[]=[];
+  const exchange=async(bytes:Uint8Array)=>{const q=hostCodec.decodeJson('HostMessage',bytes);calls.push(q);if(q.operation==='end_session'&&fail)throw new Error('save failed');return hostCodec.encodeJson('HostMessage',{...identity,status:q.operation==='end_session'?'ended':undefined})};
+  const host=await createWindowHostSession({exchange,appId:'atelier',projectId:'p1',panelIds:['editor'],captureLayout:()=> 'layout',pollIntervalMs:5});
+  try{
+   await expect(host.endSession()).rejects.toThrow('save failed');
+   await vi.waitFor(()=>expect(calls.some(q=>q.operation==='state')).toBe(true));
+   fail=false;await host.endSession();
+   const end=calls.find(q=>q.operation==='end_session')!;expect(end).toMatchObject({app_id:'atelier',project_id:'p1',session_id:'s1',window_id:'main',generation:1,layout:'layout'});
+   const count=calls.length;await new Promise(r=>setTimeout(r,20));expect(calls.length).toBe(count);
+   await expect(host.endSession()).rejects.toThrow(/disposed/i);await expect(host.detachPanel('editor')).rejects.toThrow(/disposed/i);
+  }finally{host.dispose()}
+ });
  it('does not restore a panel when two detach status responses arrive out of order',async()=>{
   let completeFirst:((bytes:Uint8Array)=>void)|undefined;
   const exchange=async(bytes:Uint8Array)=>{

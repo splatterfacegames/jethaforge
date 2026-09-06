@@ -2,6 +2,8 @@ namespace ToolsFrontend.Host;
 
 // The transport carries only these generated records; app documents stay in app authority.
 table HostMessage {
+  // end_session: authenticated main-only release; layout is optional recovery intent.
+  // Refuses secondary/pending windows, persists before release, replies status "ended".
   operation:string (required, id:0);
   app_id:string (required, id:1);
   project_id:string (id:2);

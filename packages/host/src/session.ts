@@ -21,6 +21,8 @@ export interface WindowHostSession {
  subscribeReturnedPanels(listener:(panelIds:readonly string[])=>void):()=>void;
  acceptPanels():Promise<void>;
  returnToMain():Promise<void>;
+ /** Main only: persist recovery intent and release authority; rejects while children remain. */
+ endSession():Promise<void>;
  dispose():void;
 }
 export type HostExchange=(bytes:Uint8Array)=>Promise<Uint8Array>;
@@ -29,7 +31,7 @@ export async function createWindowHostSession(options:WindowHostOptions & {excha
  const initial=await send('bootstrap',{project_id:options.projectId,panel_ids:[...options.panelIds]});
  const identity:WindowIdentity={appId:initial.app_id,projectId:initial.project_id,sessionId:initial.session_id,windowId:initial.window_id,generation:initial.generation,panelIds:initial.panel_ids??[],secondary:!!initial.source_id,layout:initial.layout};
  const binding={project_id:identity.projectId,session_id:identity.sessionId,window_id:identity.windowId,generation:identity.generation};
- let disposed=false;let polling=false;let owned=new Set<string>(initial.owned_panel_ids??[]);
+ let disposed=false;let ending=false;let polling=false;let owned=new Set<string>(initial.owned_panel_ids??[]);
  let snapshot:readonly string[]=Object.freeze([...owned]);
  let revision=BigInt(initial.ownership_revision??'0');
  const ownershipListeners=new Set<(panelIds:readonly string[])=>void>();
@@ -46,9 +48,9 @@ export async function createWindowHostSession(options:WindowHostOptions & {excha
   if(added.length) for(const listener of listeners)listener(added);
  };
  const timer=setInterval(async()=>{
-  if(disposed||polling)return;polling=true;
+  if(disposed||ending||polling)return;polling=true;
   try { const state=await send('state',binding);applyOwnership(state); }
-  catch(error){options.onError?.(error)}finally{polling=false}
+  catch(error){if(!disposed&&!ending)options.onError?.(error)}finally{polling=false}
  },interval);
  return {
   identity,
@@ -57,6 +59,7 @@ export async function createWindowHostSession(options:WindowHostOptions & {excha
   subscribeOwnedPanels(listener){ownershipListeners.add(listener);listener(snapshot);return()=>ownershipListeners.delete(listener)},
   async detachPanel(panelId){
    if(disposed)throw new Error('Window host is disposed');
+   if(ending)throw new Error('Window host session is ending');
    const prepared=await send('detach',{...binding,panel_ids:[panelId],layout:options.captureLayout?.()??''});
    const transfer={...binding,transfer_id:prepared.transfer_id};
    const deadline=Date.now()+(options.timeoutMs??10000);
@@ -78,13 +81,25 @@ export async function createWindowHostSession(options:WindowHostOptions & {excha
   },
   subscribeReturnedPanels(listener){listeners.add(listener);return()=>listeners.delete(listener)},
   async acceptPanels(){
+   if(disposed||ending)throw new Error('Window host is disposed or ending');
    if(initial.transfer_id){
     const result=await send('ready',{...binding,transfer_id:initial.transfer_id});
     if(result.status!=='committed')throw new Error(`Panel destination ${result.status}`);
     applyOwnership(result);
    }
   },
-  async returnToMain(){await send('return',binding)},
+  async returnToMain(){if(disposed||ending)throw new Error('Window host is disposed or ending');await send('return',binding)},
+  async endSession(){
+   if(disposed)throw new Error('Window host is disposed');
+   if(ending)throw new Error('Window host session is ending');
+   if(identity.secondary)throw new Error('Only main can end the session');
+   ending=true;
+   try{
+    const result=await send('end_session',{...binding,layout:options.captureLayout?.()});
+    if(result.status!=='ended')throw new Error('Window host session was not ended');
+    disposed=true;clearInterval(timer);listeners.clear();ownershipListeners.clear();
+   }finally{ending=false}
+  },
   dispose(){disposed=true;clearInterval(timer);listeners.clear();ownershipListeners.clear()},
  };
 }

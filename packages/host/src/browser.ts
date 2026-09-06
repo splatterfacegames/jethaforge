@@ -1,7 +1,7 @@
 import {hostCodec} from './codec';
 import {createWindowHostSession,type WindowHostOptions} from './session';
 
-type RecordState={app:string;project:string;session:string;panels:Set<string>;source?:string;transfer?:string;window?:Window};
+type RecordState={app:string;project:string;session:string;panels:Set<string>;source?:string;transfer?:string;window?:Window;layout?:string};
 type Transfer={source:string;destination:string;panels:string[];status:string;deadline:number};
 const valid=(id:unknown):id is string=>typeof id==='string'&&id.length>0&&id.length<=128&&/^[a-zA-Z0-9_.:-]+$/.test(id);
 /** Browser-only broker. The opener is the development session authority. */
@@ -9,11 +9,12 @@ export class BrowserWindowBroker {
  private records=new Map<string,RecordState>();
  private transfers=new Map<string,Transfer>();
  private revision=0n;
+ private recovery=new Map<string,{panels:string[];layout?:string}>();
  constructor(private open:(url:string,name:string,features:string)=>Window|null,private entry:URL,private storage?:Pick<Storage,'getItem'|'setItem'>,private rootWindow?:Window){}
  private state(label:string){
   const w=this.records.get(label);if(!w)throw new Error('Unknown window');
   const pending=w.transfer?this.transfers.get(w.transfer):undefined;
-  return {operation:'state',app_id:w.app,project_id:w.project,session_id:w.session,window_id:label,generation:1,source_id:w.source,transfer_id:w.transfer,panel_ids:pending?.status==='pending'?pending.panels:[...w.panels],owned_panel_ids:[...w.panels],ownership_revision:this.revision.toString()};
+  return {operation:'state',app_id:w.app,project_id:w.project,session_id:w.session,window_id:label,generation:1,source_id:w.source,transfer_id:w.transfer,panel_ids:pending?.status==='pending'?pending.panels:[...w.panels],owned_panel_ids:[...w.panels],ownership_revision:this.revision.toString(),layout:w.layout};
  }
  private close(label:string){
   const w=this.records.get(label);if(!w)return;
@@ -32,16 +33,30 @@ export class BrowserWindowBroker {
   if(bytes.length>128*1024)throw new Error('Host message limit exceeded');
   const q=hostCodec.decodeJson('HostMessage',bytes);
   if(!valid(label)||!valid(q.app_id))throw new Error('Invalid host identifier');
-  for(const [id,w] of this.records)if(w.window?.closed)this.close(id);
-  for(const t of this.transfers.values())if(t.status==='pending'&&Date.now()>=t.deadline){t.status='cancelled';this.records.get(t.destination)?.window?.close();}
+  if(q.operation!=='end_session'){
+   for(const [id,w] of this.records)if(w.window?.closed)this.close(id);
+   for(const t of this.transfers.values())if(t.status==='pending'&&Date.now()>=t.deadline){t.status='cancelled';this.records.get(t.destination)?.window?.close();}
+  }
   if(q.operation==='bootstrap'){
    if(!this.records.has(label)){
     if(label!=='main')throw new Error('Unregistered destination');
     if(!valid(q.project_id)||!Array.isArray(q.panel_ids)||q.panel_ids.length>256||!q.panel_ids.every(valid))throw new Error('Invalid project/panel identifiers');
-    let recovered:string[]=[];
+    let recovered:string[]=[];let layout:string|undefined;
     const saved=this.storage?.getItem(`tools-frontend-host:${q.app_id}:${q.project_id}`);
-    if(saved){try{const parsed:unknown=JSON.parse(saved);if(Array.isArray(parsed)&&parsed.length<=256&&parsed.every(valid))recovered=parsed;}catch{/* Registered IDs remain the fallback. */}}
-    this.records.set(label,{app:q.app_id,project:q.project_id,session:crypto.randomUUID(),panels:new Set([...q.panel_ids,...recovered]),window:this.rootWindow});this.revision++;
+    if(saved){
+     try{
+      const parsed:unknown=JSON.parse(saved);
+      if(Array.isArray(parsed)&&parsed.length<=256&&parsed.every(valid))recovered=parsed;
+      else if(parsed&&typeof parsed==='object'&&'panels' in parsed&&Array.isArray(parsed.panels)&&parsed.panels.length<=256&&parsed.panels.every(valid)){
+       recovered=parsed.panels;
+       if('layout' in parsed&&typeof parsed.layout==='string'&&parsed.layout.length<=65536)layout=parsed.layout;
+      }
+     }catch{/* Registered IDs remain the fallback. */}
+    }else{
+     const memory=this.recovery.get(`${q.app_id}:${q.project_id}`);
+     if(memory){recovered=memory.panels;layout=memory.layout;}
+    }
+    this.records.set(label,{app:q.app_id,project:q.project_id,session:crypto.randomUUID(),panels:new Set([...q.panel_ids,...recovered]),window:this.rootWindow,layout});this.revision++;
    }
    if(this.records.get(label)!.app!==q.app_id)throw new Error('Foreign application');
    if(label==='main'&&q.project_id!==this.records.get(label)!.project)throw new Error('Project switching requires a new window host session');
@@ -49,7 +64,17 @@ export class BrowserWindowBroker {
   }
   const w=this.records.get(label);if(!w||q.window_id!==label||q.app_id!==w.app||q.project_id!==w.project||q.session_id!==w.session||q.generation!==1)throw new Error('Stale or foreign window identity');
   let reply:Record<string,unknown>=this.state(label);
-  if(q.operation==='detach'){
+  if(q.operation==='end_session'){
+   if(label!=='main')throw new Error('Only main can end the session');
+   if(this.records.size!==1||[...this.transfers.values()].some(t=>t.status==='pending'))throw new Error('Secondary windows or pending transfers remain');
+   if((q.layout??'').length>65536)throw new Error('Layout limit exceeded');
+   const recovery={panels:[...w.panels],layout:q.layout??w.layout};
+   const encoded=hostCodec.encodeJson('HostMessage',{...reply,status:'ended'});
+   this.storage?.setItem(`tools-frontend-host:${w.app}:${w.project}`,JSON.stringify(recovery));
+   this.recovery.set(`${w.app}:${w.project}`,recovery);
+   this.records.delete(label);this.transfers.clear();this.revision++;
+   return encoded;
+  }else if(q.operation==='detach'){
    if(!Array.isArray(q.panel_ids)||!q.panel_ids.length||!q.panel_ids.every((p:unknown)=>valid(p)&&w.panels.has(p)))throw new Error('Panel is not owned by this window');
    if(this.records.size>=32)throw new Error('Window limit exceeded');
    if((q.layout??'').length>65536)throw new Error('Layout limit exceeded');

@@ -13,6 +13,7 @@ struct WindowRecord {
     transfer: Option<String>,
     panels: BTreeSet<String>,
 }
+#[derive(Clone)]
 struct Transfer {
     source: String,
     destination: String,
@@ -21,7 +22,7 @@ struct Transfer {
     deadline: Instant,
     layout: String,
 }
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct Registry {
     windows: BTreeMap<String, WindowRecord>,
     transfers: BTreeMap<String, Transfer>,
@@ -88,11 +89,24 @@ impl Registry {
         result["status"] = json!(t.status);
         Ok(result)
     }
+    /// Persist a candidate release while the caller holds the registry lock.
+    /// Failed validation or persistence cannot invalidate the live identity.
+    pub(crate) fn end_session(
+        &mut self, label: &str, q: Value,
+        persist: impl FnOnce(&Registry) -> Result<(), String>,
+    ) -> Result<Value, String> {
+        if text(&q, "operation") != "end_session" { return Err("Expected end_session".into()); }
+        let mut candidate = self.clone();
+        let response = candidate.exchange(label, q)?;
+        persist(&candidate)?;
+        *self = candidate;
+        Ok(response)
+    }
     pub(crate) fn exchange(&mut self, label: &str, q: Value) -> Result<Value, String> {
         identifier(label)?;
         identifier(text(&q, "app_id"))?;
         for t in self.transfers.values_mut() {
-            if t.status == "pending" && Instant::now() >= t.deadline {
+            if text(&q, "operation") != "end_session" && t.status == "pending" && Instant::now() >= t.deadline {
                 t.status = "cancelled".into();
             }
         }
@@ -138,6 +152,23 @@ impl Registry {
         }
         match text(&q, "operation") {
             "state" => self.response(label),
+            "end_session" => {
+                if label != "main" { return Err("Only main can end the session".into()); }
+                if self.windows.len() != 1 || self.transfers.values().any(|t| t.status == "pending") {
+                    return Err("Secondary windows or pending transfers remain".into());
+                }
+                let layout = text(&q, "layout");
+                if layout.len() > 65536 { return Err("Layout limit exceeded".into()); }
+                let key = format!("{}/{}", w.app, w.project);
+                self.recovery.insert(key.clone(), w.panels);
+                if q["layout"].is_string() { self.layouts.insert(key, layout.into()); }
+                let mut result = self.response(label)?;
+                result["status"] = json!("ended");
+                self.windows.remove(label);
+                self.transfers.clear();
+                self.revision += 1;
+                Ok(result)
+            }
             "detach" => {
                 let ids = panels(&q)?;
                 if ids.is_empty() || !ids.is_subset(&w.panels) {
@@ -306,6 +337,47 @@ mod tests {
         let mut q = op(s, "detach");
         q["panel_ids"] = json!(["editor"]);
         r.exchange("main", q).unwrap()
+    }
+    #[test]
+    fn end_session_failed_persistence_preserves_identity_and_recovery() {
+        let (mut r, s) = start();
+        let mut q = op(&s, "end_session"); q["layout"] = json!("new-layout");
+        let before = r.recovery.clone();
+        assert_eq!(r.end_session("main", q.clone(), |candidate| {
+            assert!(!candidate.windows.contains_key("main"));
+            assert_eq!(candidate.layouts["atelier/p1"], "new-layout");
+            Err("disk full".into())
+        }).unwrap_err(), "disk full");
+        assert_eq!(r.recovery, before); assert!(r.layouts.is_empty());
+        assert_eq!(r.exchange("main", op(&s, "state")).unwrap()["owned_panel_ids"], json!(["editor"]));
+        r.end_session("main", q, |_| Ok(())).unwrap();
+        assert!(r.exchange("main", op(&s, "state")).is_err());
+    }
+    #[test]
+    fn end_session_releases_main_and_rejects_stale_identity() {
+        let (mut r, s) = start();
+        let mut end = op(&s, "end_session"); end["layout"] = json!("saved-layout");
+        assert_eq!(r.exchange("main", end).unwrap()["status"], "ended");
+        assert!(r.exchange("main", op(&s, "state")).is_err());
+        let next = r.exchange("main", json!({"operation":"bootstrap","app_id":"atelier","project_id":"p2","panel_ids":["viewport"]})).unwrap();
+        assert_ne!(next["session_id"], s["session_id"]);
+        assert!(r.exchange("main", op(&s, "end_session")).is_err());
+        r.exchange("main", op(&next, "end_session")).unwrap();
+        let restored = r.exchange("main", json!({"operation":"bootstrap","app_id":"atelier","project_id":"p1","panel_ids":[]})).unwrap();
+        assert_eq!(restored["panel_ids"], json!(["editor"]));
+        assert_eq!(restored["layout"], "saved-layout");
+    }
+    #[test]
+    fn end_session_refuses_pending_and_committed_children_without_closing_them() {
+        let (mut r, s) = start(); let t = detach(&mut r, &s);
+        let label = t["destination_id"].as_str().unwrap();
+        assert!(r.exchange("main", op(&s, "end_session")).is_err());
+        let child = r.exchange(label, json!({"operation":"bootstrap","app_id":"atelier"})).unwrap();
+        assert!(r.exchange(label, op(&child, "end_session")).is_err());
+        r.exchange(label, op(&child, "ready")).unwrap();
+        assert!(r.exchange("main", op(&s, "end_session")).is_err());
+        assert_eq!(r.exchange(label, op(&child, "state")).unwrap()["owned_panel_ids"], json!(["editor"]));
+        r.close(label); r.exchange("main", op(&s, "end_session")).unwrap();
     }
     #[test]
     fn acknowledgement_moves_ownership_once_and_close_returns_it() {
