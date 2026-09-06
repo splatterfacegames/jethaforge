@@ -52,6 +52,21 @@ export async function createWindowHostSession(options:WindowHostOptions & {excha
   try { const state=await send('state',binding);applyOwnership(state); }
   catch(error){if(!disposed&&!ending)options.onError?.(error)}finally{polling=false}
  },interval);
+ const finalizeReleasedSession=()=>{
+  disposed=true;
+  clearInterval(timer);
+  owned=new Set();
+  snapshot=Object.freeze([]);
+  const callbackErrors:unknown[]=[];
+  for(const listener of [...ownershipListeners]){
+   try{listener(snapshot)}catch(error){callbackErrors.push(error)}
+  }
+  listeners.clear();
+  ownershipListeners.clear();
+  for(const error of callbackErrors){
+   try{options.onError?.(error)}catch{/* Diagnostic callbacks cannot undo a committed release. */}
+  }
+ };
  return {
   identity,
   get ownedPanelIds(){return snapshot},
@@ -97,7 +112,7 @@ export async function createWindowHostSession(options:WindowHostOptions & {excha
    try{
     const result=await send('end_session',{...binding,layout:options.captureLayout?.()});
     if(result.status!=='ended')throw new Error('Window host session was not ended');
-    disposed=true;clearInterval(timer);listeners.clear();ownershipListeners.clear();
+    finalizeReleasedSession();
    }finally{ending=false}
   },
   dispose(){disposed=true;clearInterval(timer);listeners.clear();ownershipListeners.clear()},
