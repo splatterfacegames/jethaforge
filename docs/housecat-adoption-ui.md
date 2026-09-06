@@ -20,6 +20,31 @@ Toast actions wait until modal focus ownership ends, and dismissal timers pause
 while hovered or focused. Root and shell themes may differ without mismatching
 the native color scheme.
 
+## Dialog naming
+
+`Modal` keeps titleless callers source-compatible while providing a nonempty
+accessible name. Prefer a meaningful context-specific title or explicit label:
+
+```tsx
+<Modal isOpen={open} onClose={close} aria-label="Build options">
+  <BuildOptions />
+</Modal>
+```
+
+For a visible label outside the modal, use `aria-labelledby` instead:
+
+```tsx
+<h2 id="build-options-label">Build options</h2>
+<Modal isOpen={open} onClose={close} aria-labelledby="build-options-label">
+  <BuildOptions />
+</Modal>
+```
+
+Nonblank `aria-labelledby` takes precedence over `aria-label`, which takes
+precedence over the generated linkage for `title`; titleless or blank naming
+inputs fall back to `Dialog`. Existing ReactNode titles remain supported, and
+callers are responsible for ensuring their title content is meaningful.
+
 Verification on Windows, 2026-09-06:
 
 - `npx vitest run packages/ui --maxWorkers=1 --testTimeout=20000`: 101 tests

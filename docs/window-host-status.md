@@ -42,6 +42,11 @@ await host.endSession(); // Main only; successful release also stops polling.
 // On ordinary unmount call host.dispose() to stop frontend polling only.
 ```
 
+Compatibility note: existing structural implementations of the shared host
+interface must include the `endSession(): Promise<void>` member. This is a
+source-compatibility revision only; it does not add a native wire command or
+change the host protocol.
+
 `WindowHostSession.identity` contains `appId`, `projectId`, `sessionId`, `windowId`, `generation`, `panelIds`, `secondary` and optional captured `layout`. Bootstrap is bound to the invoking native window label; secondary windows cannot invent a project/session. Secondary routes carry `hostWindow` and `hostSession`. Their project identity comes from bootstrap, overriding initial frontend project defaults. `ownedPanelIds` and immediate `subscribeOwnedPanels` deliver complete authoritative ownership, including removals. Pending destination intent is separate from ownership. `persistenceScope` supplies stable app/project/window namespaces. The generated `ownership_revision:ulong` rejects delayed polling and command responses that would restore stale ownership.
 
 The docking interface is `detachPanel(panelId): Promise<void>` plus `subscribeReturnedPanels(listener): unsubscribe`. Detach resolves only after destination `acceptPanels()`. Rejection leaves the source pane mounted. Restoration notifications contain arrays of panel IDs. All panel definitions must stay registered in every shell so transferred or returned IDs can render. `DockWorkspace` mounts content and toolbar components only while this window owns the panel: acknowledged transfer runs their effect cleanup, and return mounts fresh instances. Inactive tabs and maximized-away panels that are still owned remain mounted. Keep document state in the app authority so remounted panels can reconnect to it.

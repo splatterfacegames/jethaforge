@@ -89,6 +89,31 @@ describe("SettingsScreen", () => {
     expect(write).toHaveBeenCalledWith("sample.app", 1, { darkMode: true, zoom: 100, theme: "light" });
   });
 
+  it("leaves extension-consumed and legacy IME Escape events alone", () => {
+    const onOpenChange = vi.fn();
+    render(<SettingsScreen registration={registration({ categories: [] })} open onOpenChange={onOpenChange} extensionSections={[
+      { id: "editor", label: "Editor", content: <input aria-label="Editor" onKeyDown={event => { if (event.key === "Escape") event.preventDefault(); }} /> },
+    ]} />);
+
+    const editor = screen.getByLabelText("Editor");
+    fireEvent.keyDown(editor, { key: "Escape" });
+    fireEvent.keyDown(editor, { key: "Escape", isComposing: true });
+    fireEvent.keyDown(editor, { key: "Escape", keyCode: 229 });
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("owns an ordinary Escape once without bubbling to an outer handler", () => {
+    const onOpenChange = vi.fn();
+    const outerKeyDown = vi.fn();
+    render(<div onKeyDown={outerKeyDown}><SettingsScreen registration={registration({ categories: [] })} open onOpenChange={onOpenChange} /></div>);
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(outerKeyDown).not.toHaveBeenCalled();
+  });
+
   it("filters fields and restores their defaults", async () => {
     const user = userEvent.setup();
     renderSettings();
