@@ -121,7 +121,9 @@ impl Registry {
         persist: impl FnOnce(&Registry) -> Result<(), String>,
     ) -> Result<Value, String> {
         if text(&q, "operation") != "end_session" { return Err("Expected end_session".into()); }
-        if let Some(response) = self.release_response(label, &q) { return Ok(response); }
+        if let Some(response) = self.release_response(label, &q) {
+            return Ok(response);
+        }
         let mut candidate = self.clone();
         let response = candidate.exchange(label, q)?;
         persist(&candidate)?;
@@ -167,7 +169,9 @@ impl Registry {
             }
             return self.response(label);
         }
-        if let Some(response) = self.release_response(label, &q) { return Ok(response); }
+        if let Some(response) = self.release_response(label, &q) {
+            return Ok(response);
+        }
         let w = self.windows.get(label).ok_or("Unknown window")?.clone();
         if text(&q, "app_id") != w.app
             || text(&q, "project_id") != w.project
@@ -388,7 +392,8 @@ mod tests {
         r.end_session("main", q, |_| {
             retried_persistence = true;
             Ok(())
-        }).unwrap();
+        })
+        .unwrap();
         assert!(retried_persistence);
         assert!(r.exchange("main", op(&s, "state")).is_err());
     }
@@ -396,18 +401,27 @@ mod tests {
     fn exact_release_retry_skips_persistence_and_preserves_replacement() {
         let (mut registry, first) = start();
         let first_end = op(&first, "end_session");
-        registry.end_session("main", first_end.clone(), |_| Ok(())).unwrap();
+        registry
+            .end_session("main", first_end.clone(), |_| Ok(()))
+            .unwrap();
         let replacement = registry.exchange("main", json!({
             "operation":"bootstrap", "app_id":"atelier", "project_id":"p2", "panel_ids":["viewport"]
         })).unwrap();
         let mut persisted = false;
-        let replay = registry.end_session("main", first_end.clone(), |_| {
-            persisted = true;
-            Err("receipt replay must not persist".into())
-        }).unwrap();
+        let replay = registry
+            .end_session("main", first_end.clone(), |_| {
+                persisted = true;
+                Err("receipt replay must not persist".into())
+            })
+            .unwrap();
         assert_eq!(replay["status"], "ended");
         assert!(!persisted);
-        assert_eq!(registry.exchange("main", op(&replacement, "state")).unwrap()["owned_panel_ids"], json!(["viewport"]));
+        assert_eq!(
+            registry
+                .exchange("main", op(&replacement, "state"))
+                .unwrap()["owned_panel_ids"],
+            json!(["viewport"])
+        );
         let mut altered = first_end;
         altered["generation"] = json!(2);
         assert!(registry.end_session("main", altered, |_| Ok(())).is_err());
@@ -420,16 +434,32 @@ mod tests {
         assert!(r.exchange("main", op(&s, "state")).is_err());
         let next = r.exchange("main", json!({"operation":"bootstrap","app_id":"atelier","project_id":"p2","panel_ids":["viewport"]})).unwrap();
         assert_ne!(next["session_id"], s["session_id"]);
-        let altered_fields=[("app_id",json!("other")),("project_id",json!("other")),("session_id",json!("other")),("window_id",json!("other")),("generation",json!(2))];
-        for (field,value) in altered_fields {
-            let mut altered=op(&s,"end_session"); altered[field]=value;
+        let altered_fields = [
+            ("app_id", json!("other")),
+            ("project_id", json!("other")),
+            ("session_id", json!("other")),
+            ("window_id", json!("other")),
+            ("generation", json!(2)),
+        ];
+        for (field, value) in altered_fields {
+            let mut altered = op(&s, "end_session");
+            altered[field] = value;
             assert!(r.exchange("main", altered).is_err());
-            assert_eq!(r.exchange("main", op(&next,"state")).unwrap()["owned_panel_ids"],json!(["viewport"]));
+            assert_eq!(
+                r.exchange("main", op(&next, "state")).unwrap()["owned_panel_ids"],
+                json!(["viewport"])
+            );
         }
-        assert!(r.exchange("other", op(&s,"end_session")).is_err());
-        assert_eq!(r.exchange("main", op(&next,"state")).unwrap()["owned_panel_ids"],json!(["viewport"]));
-        assert!(r.exchange("main", op(&s,"state")).is_err());
-        assert_eq!(r.exchange("main", op(&next,"state")).unwrap()["owned_panel_ids"],json!(["viewport"]));
+        assert!(r.exchange("other", op(&s, "end_session")).is_err());
+        assert_eq!(
+            r.exchange("main", op(&next, "state")).unwrap()["owned_panel_ids"],
+            json!(["viewport"])
+        );
+        assert!(r.exchange("main", op(&s, "state")).is_err());
+        assert_eq!(
+            r.exchange("main", op(&next, "state")).unwrap()["owned_panel_ids"],
+            json!(["viewport"])
+        );
         assert_eq!(r.exchange("main", op(&s, "end_session")).unwrap()["status"], "ended");
         assert_eq!(r.exchange("main", op(&next, "state")).unwrap()["project_id"], "p2");
         let mut altered = op(&s, "end_session");
