@@ -40,6 +40,17 @@ async fn exchange<R: Runtime>(
             .registry
             .lock()
             .map_err(|_| "Host registry unavailable")?;
+        if operation == "end_session" {
+            // Encode and persist before publishing the candidate; never destroy child windows here.
+            let mut encoded = None;
+            registry.end_session(window.label(), request.clone(), |candidate| {
+                let mut acknowledgement = request.clone();
+                acknowledgement["status"] = Value::String("ended".into());
+                encoded = Some(host_codec().encode_json("HostMessage", &acknowledgement)?);
+                state.save(candidate)
+            })?;
+            return Ok(encoded.expect("successful release encoded its acknowledgement"));
+        }
         let response = registry.exchange(window.label(), request.clone())?;
         if matches!(operation, "detach" | "ready" | "return") {
             state.save(&registry)?;
@@ -140,4 +151,33 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
             }
         })
         .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn failed_recovery_write_leaves_session_live_and_retry_releases_it() {
+        let path = std::env::temp_dir().join(format!("host-release-{}", uuid::Uuid::new_v4()));
+        // A file where the recovery parent directory should be forces a real I/O error.
+        std::fs::write(&path, b"blocked").unwrap();
+        let state = HostState { registry: Mutex::new(Registry::default()), path: path.join("recovery.json") };
+        let mut registry = state.registry.lock().unwrap();
+        let first = registry.exchange("main", json!({"operation":"bootstrap","app_id":"app","project_id":"p1","panel_ids":["editor"]})).unwrap();
+        let mut release = first.clone(); release["operation"] = json!("end_session"); release["layout"] = json!("layout");
+        let bytes = host_codec().encode_json("HostMessage", &release).unwrap();
+        let release = host_codec().decode_json("HostMessage", &bytes).unwrap();
+        assert!(registry.end_session("main", release.clone(), |candidate| state.save(candidate)).is_err());
+        assert!(registry.exchange("main", first.clone()).is_ok());
+        std::fs::remove_file(&path).unwrap();
+        registry.end_session("main", release, |candidate| state.save(candidate)).unwrap();
+        let recovery: Value = serde_json::from_slice(&std::fs::read(&state.path).unwrap()).unwrap();
+        assert_eq!(recovery["panels"]["app/p1"], json!(["editor"]));
+        assert_eq!(recovery["layouts"]["app/p1"], "layout");
+        assert!(registry.exchange("main", first).is_err());
+        std::fs::remove_file(&state.path).unwrap();
+        std::fs::remove_dir(&path).unwrap();
+    }
 }

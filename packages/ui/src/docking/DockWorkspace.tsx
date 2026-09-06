@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { ActionPresentation } from "../CommandPalette";
 import { MenuBar, type MenuDefinition } from "../MenuBar";
 import { activatePanel, clampRect, computeGeometry, movePanel, normalizeLayout, resizeSplit, swapPanels, updateFloat, type DockLayout, type DockPlacement, type DockRect, type DockSeparator } from "./model";
-import { layoutPreferenceNamespace, loadLayoutLibrary, saveLayoutLibrary, type DockingRegistration, type DockLayoutLibrary } from "./persistence";
+import { layoutPreferenceNamespace, loadLayoutLibrary, saveLayoutLibrary, type DockingRegistration, type DockLayoutLibrary, type DockPanelActivationRequest } from "./persistence";
 import { useSpaceHotbox } from "./useSpaceHotbox";
 import "./docking.css";
 
@@ -53,10 +53,11 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
   const ownedIds = ids.filter((id) => ownershipIds ? ownershipIds.includes(id) : !detached.has(id));
   const ownedIdsKey = JSON.stringify(ownedIds);
   const owned = new Set(ownedIds);
-  // A panel is instantiated only after first ownership; subsequent transfers keep its host stable.
-  const mountedPanels = useRef(new Set(ownedIds));
-  for (const id of ownedIds) mountedPanels.current.add(id);
   const persistenceScope = registration ? layoutPreferenceNamespace(registration) : "session";
+  const loadIdentity = useMemo(() => ({}), [persistenceScope, registration?.version, registration?.preferenceAdapter]);
+  const [loadedIdentity, setLoadedIdentity] = useState<object | null>(null);
+  const consumedActivation = useRef<DockPanelActivationRequest | undefined>(undefined);
+  const activationFocus = useRef<string | null>(null);
   const [detaching, setDetaching] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const moveDialog = useRef<HTMLDivElement>(null);
@@ -93,9 +94,31 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
     dirty.current = false;
     if (registration) void loadLayoutLibrary(registration, ids, initial).then((result) => {
       if (!cancelled && !dirty.current) { snapshot.current = result.library; setLibrary(result.library); if (result.error) setError(result.error.message); }
+      if (!cancelled) setLoadedIdentity(loadIdentity);
     });
+    else setLoadedIdentity(loadIdentity);
     return () => { cancelled = true; };
-  }, [persistenceScope, registration?.version, registration?.preferenceAdapter]);
+  }, [loadIdentity]);
+  useEffect(() => {
+    const request = registration?.panelActivation;
+    if (!request) { consumedActivation.current = undefined; return; }
+    const previous = consumedActivation.current;
+    if (previous?.panelId === request.panelId && previous.requestId === request.requestId) return;
+    // Do not queue a request for a pending or other-window panel, even while loading.
+    if (!owned.has(request.panelId)) { consumedActivation.current = { ...request }; return; }
+    if (loadedIdentity !== loadIdentity) return;
+    consumedActivation.current = { ...request };
+    activationFocus.current = request.panelId;
+    // Registration and activation can arrive together before the IDs effect runs.
+    commit(activatePanel(normalizeLayout(snapshot.current.current, ids, initial), request.panelId));
+  }, [registration?.panelActivation?.panelId, registration?.panelActivation?.requestId, ownedIdsKey, loadedIdentity, loadIdentity]);
+  useLayoutEffect(() => {
+    const id = activationFocus.current;
+    if (!id) return;
+    activationFocus.current = null;
+    const panel = [...(root.current?.querySelectorAll<HTMLElement>("[data-dock-panel]") ?? [])].find((element) => element.dataset.dockPanel === id);
+    if (owned.has(id) && panel && !panel.hidden) panel.focus({ preventScroll: true });
+  }, [library.current, maximized]);
   useEffect(() => {
     setLibrary((current) => ({ ...current, current: normalizeLayout(current.current, ids, initial) }));
   }, [idsKey]);
@@ -237,9 +260,9 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
                   const next = group[index]; if (next) { commit(activatePanel(snapshot.current.current, next)); queueMicrotask(() => { const host = [...(root.current?.querySelectorAll<HTMLElement>("[data-dock-panel]") ?? [])].find((element) => element.dataset.dockPanel === next); host?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus(); }); }
                 }}>{registry.get(id)?.title ?? `Unavailable panel: ${id}`}</button>)}
               </div>
-              <div className="atelier-dock-panel__tools" data-no-drag="true">{panel.toolbar}{panel.viewport ? <button type="button" aria-label={`${maximized === panel.id ? "Restore" : "Maximize"} ${panel.title}`} title="Tap Space over this viewport" onClick={() => setMaximized((current) => current === panel.id ? null : panel.id)}>{maximized === panel.id ? "↙" : "↗"}</button> : null}<button type="button" aria-label={`Move ${panel.title}`} aria-expanded={movingPanel === panel.id} onClick={() => openMove(panel.id)}>⋮</button></div>
+              <div className="atelier-dock-panel__tools" data-no-drag="true">{owned.has(panel.id) ? panel.toolbar : null}{panel.viewport ? <button type="button" aria-label={`${maximized === panel.id ? "Restore" : "Maximize"} ${panel.title}`} title="Tap Space over this viewport" onClick={() => setMaximized((current) => current === panel.id ? null : panel.id)}>{maximized === panel.id ? "↙" : "↗"}</button> : null}<button type="button" aria-label={`Move ${panel.title}`} aria-expanded={movingPanel === panel.id} onClick={() => openMove(panel.id)}>⋮</button></div>
             </header>
-            <div className="atelier-dock-panel__content">{mountedPanels.current.has(panel.id) ? panel.content : null}</div>
+            <div className="atelier-dock-panel__content">{owned.has(panel.id) ? panel.content : null}</div>
             {placement?.floating && !maximized ? <div role="separator" tabIndex={0} aria-label={`Resize floating ${panel.title}`} aria-valuenow={Math.round(placement.width)} aria-valuemin={Math.min(panel.minWidth ?? 180, bounds.width)} aria-valuemax={bounds.width} className="atelier-dock-float-resize" onPointerDown={(event) => { event.preventDefault(); drag.current = { type: "float-resize", groupId: placement.group.id, startX: event.clientX, startY: event.clientY, rect: placement, minWidth: panel.minWidth ?? 180, minHeight: panel.minHeight ?? 100 }; event.currentTarget.setPointerCapture?.(event.pointerId); }} onKeyDown={(event) => { if (!event.key.startsWith("Arrow")) return; event.preventDefault(); const rect = clampRect({ ...placement, width: placement.width + (event.key === "ArrowRight" ? 16 : event.key === "ArrowLeft" ? -16 : 0), height: placement.height + (event.key === "ArrowDown" ? 16 : event.key === "ArrowUp" ? -16 : 0) }, bounds, { width: panel.minWidth ?? 180, height: panel.minHeight ?? 100 }); commit(updateFloat(snapshot.current.current, placement.group.id, rect)); }} /> : null}
           </article>;
         })}

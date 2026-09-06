@@ -12,6 +12,11 @@ export interface DockWindowHost {
   /** Source visibility is restored when the destination closes or returns a panel. */
   subscribeReturnedPanels?(listener: (panelIds: readonly string[]) => void): () => void;
 }
+/** A one-shot reveal/focus request. Change requestId to activate the same panel again. */
+export interface DockPanelActivationRequest {
+  panelId: string;
+  requestId: string | number;
+}
 export interface DockingRegistration {
   appId: string;
   /** Stable project/workspace scope; defaults to the window host scope. */
@@ -23,6 +28,11 @@ export interface DockingRegistration {
   preferenceAdapter?: PreferenceAdapter;
   hotboxDelayMs?: number;
   windowHost?: DockWindowHost;
+  /** Activates a registered, currently owned panel without changing its placement.
+   * Requests wait for saved-layout loading; unowned/unknown targets are discarded.
+   * An unchanged request does not override subsequent user tab selection.
+   */
+  panelActivation?: DockPanelActivationRequest;
 }
 export interface DockLayoutLibrary { current: DockLayout; selected: string; layouts: Record<string, DockLayout>; }
 export function layoutPreferenceNamespace(registration: DockingRegistration): string {

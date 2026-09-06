@@ -31,6 +31,23 @@ function renderShell(overrides: Partial<React.ComponentProps<typeof WorkspaceShe
 }
 
 describe("WorkspaceShell", () => {
+  it.each([
+    { platform: "Win32", hint: "Ctrl K", modifier: { ctrlKey: true } },
+    { platform: "Linux x86_64", hint: "Ctrl K", modifier: { ctrlKey: true } },
+    { platform: "MacIntel", hint: "⌘K", modifier: { metaKey: true } },
+  ])("shows the $platform command shortcut and opens the palette with it", ({ platform, hint, modifier }) => {
+    const platformGetter = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+    try {
+      renderShell();
+      const launcher = screen.getByRole("button", { name: "Search commands" });
+      expect(launcher.querySelector("kbd")).toHaveTextContent(hint);
+      fireEvent.keyDown(document, { key: "k", ...modifier });
+      expect(screen.getByRole("searchbox")).toHaveFocus();
+    } finally {
+      platformGetter.mockRestore();
+    }
+  });
+
   it("uses registered menus and opens the shared settings screen from the palette action", async () => {
     const user = userEvent.setup();
     const menus: MenuDefinition[] = [{ id: "file", label: "File", items: [{ id: "save", actionId: "file.save" }] }];
@@ -124,5 +141,70 @@ describe("WorkspaceShell", () => {
     await user.keyboard("{ArrowLeft}");
 
     expect(Number(separator.getAttribute("aria-valuenow"))).toBeGreaterThan(initialWidth);
+  });
+});
+
+describe("workspace shortcut integration", () => {
+  it("opens only the focused shell's palette when multiple shells are mounted", () => {
+    const first = renderShell({ title: "First", panels: [] });
+    const second = renderShell({ title: "Second", panels: [] });
+    const opener = second.container.querySelector<HTMLButtonElement>(".atelier-command-trigger")!;
+    opener.focus();
+    fireEvent.keyDown(opener, { key: "k", ctrlKey: true });
+    expect(screen.getAllByRole("dialog", { name: "Command palette" })).toHaveLength(1);
+    expect(first.container.querySelector(".atelier-palette")).toBeNull();
+    expect(second.container.querySelector(".atelier-palette")).not.toBeNull();
+  });
+
+  it("opens one fallback shell when the document body has focus", () => {
+    renderShell({ title: "First", panels: [] });
+    renderShell({ title: "Second", panels: [] });
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    expect(screen.getAllByRole("dialog", { name: "Command palette" })).toHaveLength(1);
+  });
+
+  it("passes the CSP nonce to its token stylesheet", () => {
+    const { container } = renderShell({ nonce: "shell-nonce" });
+    expect(container.querySelector("style")!.nonce).toBe("shell-nonce");
+  });
+
+  it.each([
+    { keyCode: 229 }, { altKey: true }, { shiftKey: true }, { metaKey: true },
+  ])("ignores IME and modified shortcuts: %o", (modifiers) => {
+    renderShell();
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true, ...modifiers });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("respects shortcuts already handled by an application", () => {
+    renderShell();
+    const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true });
+    event.preventDefault();
+    fireEvent(document, event);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it.each([<section role="dialog">App dialog</section>, <section role="alertdialog">App dialog</section>, <dialog open>App dialog</dialog>])("does not open over an existing dialog", (dialog) => {
+    renderShell({ headerTools: dialog });
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    expect(screen.queryByRole("dialog", { name: "Command palette" })).not.toBeInTheDocument();
+  });
+
+  it("allows shortcuts with a hidden dialog and preserves palette Escape handling", async () => {
+    renderShell({ headerTools: <section role="dialog" hidden>Hidden dialog</section> });
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    expect(screen.getByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Command palette" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    <dialog>Closed native dialog</dialog>,
+    <div style={{ display: "none" }}><section role="dialog">Hidden ancestor</section></div>,
+    <section role="dialog" aria-hidden="true">Hidden from accessibility</section>,
+  ])("ignores inactive dialogs when opening the palette", (dialog) => {
+    renderShell({ headerTools: dialog });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    expect(screen.getByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
   });
 });

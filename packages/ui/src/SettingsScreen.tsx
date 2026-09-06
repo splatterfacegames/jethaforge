@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   defaultSettingsDraft,
   loadSettingsDraftResult,
@@ -8,15 +8,31 @@ import {
   type SettingsRegistration,
 } from "./settings";
 
+/** An app-owned editor, kept outside the serializable settings registration. */
+export interface SettingsExtensionSection {
+  /** Unique among extension sections; may overlap a schema category ID. */
+  readonly id: string;
+  readonly label: string;
+  readonly description?: string;
+  /**
+   * Mounted only while selected. Keep drafts in app state if they must survive navigation.
+   * The app owns validation and persistence, including credentials. The shared Save,
+   * Cancel, and Restore defaults actions apply only to registered schema fields.
+   */
+  readonly content: ReactNode;
+}
+
 export interface SettingsScreenProps {
   registration: SettingsRegistration;
   open: boolean;
   onOpenChange(open: boolean): void;
   /** Values supplied by an app before any persisted device/operator preferences are loaded. */
   initialValues?: Partial<SettingDraft>;
+  /** App-owned editors shown after registered categories, searchable by label/description. */
+  extensionSections?: readonly SettingsExtensionSection[];
 }
 
-function matches(field: SettingFieldDefinition, query: string) {
+function matches(field: { label: string; description?: string }, query: string) {
   const needle = query.trim().toLocaleLowerCase();
   return !needle || [field.label, field.description ?? ""].some((value) => value.toLocaleLowerCase().includes(needle));
 }
@@ -25,7 +41,7 @@ function mergeDraft(base: SettingDraft, initialValues?: Partial<SettingDraft>): 
   return Object.assign({}, base, initialValues) as SettingDraft;
 }
 
-export function SettingsScreen({ registration, open, onOpenChange, initialValues }: SettingsScreenProps) {
+export function SettingsScreen({ registration, open, onOpenChange, initialValues, extensionSections = [] }: SettingsScreenProps) {
   const fieldDefaults = useMemo(() => defaultSettingsDraft(registration), [registration]);
   const initialDraft = useMemo(() => mergeDraft(fieldDefaults, initialValues), [fieldDefaults, initialValues]);
   const [draft, setDraft] = useState<SettingDraft>(initialDraft);
@@ -33,7 +49,7 @@ export function SettingsScreen({ registration, open, onOpenChange, initialValues
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<string>();
   const [saving, setSaving] = useState(false);
-  const [activeCategory, setActiveCategory] = useState(registration.categories[0]?.id ?? "");
+  const [activeCategory, setActiveCategory] = useState(`schema:${registration.categories[0]?.id ?? ""}`);
   const dialogRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
@@ -69,7 +85,7 @@ export function SettingsScreen({ registration, open, onOpenChange, initialValues
     setErrors({});
     setSaveError(undefined);
     setQuery("");
-    setActiveCategory(registration.categories[0]?.id ?? "");
+    setActiveCategory(`schema:${registration.categories[0]?.id ?? ""}`);
     searchRef.current?.focus();
     let live = true;
     void loadSettingsDraftResult(registration).then((loaded) => {
@@ -84,8 +100,15 @@ export function SettingsScreen({ registration, open, onOpenChange, initialValues
   }, [open, registration, initialDraft, initialValues]);
 
   if (!open) return null;
-  const visibleCategories = registration.categories.filter((category) => category.fields.some((field) => matches(field, query)));
-  const selectedCategory = visibleCategories.find((category) => category.id === activeCategory) ?? visibleCategories[0];
+  const visibleCategories = [
+    ...registration.categories
+      .filter((category) => category.fields.some((field) => matches(field, query)))
+      .map((category) => ({ ...category, key: `schema:${category.id}`, content: null as ReactNode })),
+    ...extensionSections
+      .filter((section) => matches(section, query))
+      .map((section) => ({ ...section, key: `extension:${section.id}`, fields: [] as readonly SettingFieldDefinition[] })),
+  ];
+  const selectedCategory = visibleCategories.find((category) => category.key === activeCategory) ?? visibleCategories[0];
   const setValue = (field: SettingFieldDefinition, value: boolean | string) => {
     dirty.current = true;
     setErrors((current) => { const { [field.id]: _removed, ...remaining } = current; return remaining; });
@@ -148,11 +171,12 @@ export function SettingsScreen({ registration, open, onOpenChange, initialValues
         <header className="atelier-settings__header"><h2>Settings</h2><input ref={searchRef} role="searchbox" aria-label="Search settings" placeholder="Search settings" value={query} onChange={(event) => setQuery(event.target.value)} /></header>
         <div className="atelier-settings__content">
           <nav className="atelier-settings__categories" aria-label="Settings categories">
-            {visibleCategories.map((category) => <button key={category.id} type="button" aria-pressed={selectedCategory?.id === category.id} onClick={() => setActiveCategory(category.id)}>{category.label}</button>)}
+            {visibleCategories.map((category) => <button key={category.key} type="button" aria-pressed={selectedCategory?.key === category.key} onClick={() => setActiveCategory(category.key)}>{category.label}</button>)}
           </nav>
           <div className="atelier-settings__fields">
-            {selectedCategory ? <><h3>{selectedCategory.label}</h3>{selectedCategory.description ? <p>{selectedCategory.description}</p> : null}
-              {selectedCategory.fields.filter((field) => matches(field, query)).map((field) => <SettingField key={field.id} field={field} value={draft[field.id]} error={errors[field.id]} onChange={setValue} />)}</> : <p>No settings match “{query}”.</p>}
+            {selectedCategory ? <div key={selectedCategory.key}><h3>{selectedCategory.label}</h3>{selectedCategory.description ? <p>{selectedCategory.description}</p> : null}
+              {selectedCategory.content}
+              {selectedCategory.fields.filter((field) => matches(field, query)).map((field) => <SettingField key={field.id} field={field} value={draft[field.id]} error={errors[field.id]} onChange={setValue} />)}</div> : <p>No settings match “{query}”.</p>}
             {saveError ? <p className="atelier-settings__error" role="alert">{saveError}</p> : null}
           </div>
         </div>
