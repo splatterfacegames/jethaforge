@@ -51,7 +51,13 @@ export interface DockWindowHost {
   /** Source visibility is restored when the destination closes or returns a panel. */
   subscribeReturnedPanels?(listener: (panelIds: readonly string[]) => void): () => void;
 }
-/** A one-shot reveal/focus request. Change requestId to activate the same panel again. */
+/**
+ * A one-shot reveal/focus request. Change requestId to activate the same panel again.
+ * Requests wait for the current load generation and the first authoritative ownership
+ * snapshot; a scope/generation change consumes the request without replay. When both
+ * channels are pending, DockCommand takes precedence and convenience activation does
+ * not steal focus.
+ */
 export interface DockPanelActivationRequest {
   panelId: string;
   requestId: string | number;
@@ -70,8 +76,10 @@ export interface DockingRegistration {
   /** Includes a generic recovery warning when stored layouts name unavailable panels. */
   reportUnknownPanels?: boolean;
   /** Activates a registered, currently owned panel without changing its placement.
-   * Requests wait for saved-layout loading; unowned/unknown targets are discarded.
-   * An unchanged request does not override subsequent user tab selection.
+   * Requests wait for the current saved-layout load and authoritative ownership;
+   * scope/generation changes discard them without replay. Unowned/unknown targets
+   * are discarded, and an unchanged request does not override later user selection.
+   * A simultaneous DockCommand/reset wins without convenience focus.
    */
   panelActivation?: DockPanelActivationRequest;
 }
