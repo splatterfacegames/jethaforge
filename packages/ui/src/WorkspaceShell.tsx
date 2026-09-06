@@ -27,6 +27,8 @@ export interface WorkspaceShellProps {
   actions: readonly ActionPresentation[];
   title?: string;
   theme?: ThemeName;
+  /** CSP nonce supplied by the host for the generated token stylesheet. */
+  nonce?: string;
   /** App-defined menus that resolve their action IDs through `actions`. */
   menus?: readonly MenuDefinition[];
   /** Enables the shared settings screen and its palette action. */
@@ -48,6 +50,18 @@ export interface WorkspaceShellProps {
 }
 
 const defaultLayout: WorkspaceLayout = { libraryWidth: 238, rightDockWidth: 280, bottomHeight: 154 };
+
+function hasOpenDialog() {
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"], dialog[open]'))
+    .some((dialog) => {
+      if (dialog.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+      for (let element: HTMLElement | null = dialog; element; element = element.parentElement) {
+        const style = getComputedStyle(element);
+        if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
+      }
+      return true;
+    });
+}
 const dockLimits = {
   libraryWidth: [176, 420],
   rightDockWidth: [220, 440],
@@ -78,6 +92,7 @@ export function WorkspaceShell({
   actions,
   title = "Workspace",
   theme = "light",
+  nonce,
   menus = [],
   settings,
   settingsAction,
@@ -99,6 +114,7 @@ export function WorkspaceShell({
   const [uncontrolledSettingsOpen, setUncontrolledSettingsOpen] = useState(false);
 
   const composing = useRef(false);
+  const shellRef = useRef<HTMLElement>(null);
   const activeSettingsOpen = settingsOpen ?? uncontrolledSettingsOpen;
   const setSettingsOpen = useCallback((open: boolean) => {
     if (settingsOpen === undefined) setUncontrolledSettingsOpen(open);
@@ -113,7 +129,13 @@ export function WorkspaceShell({
     const start = () => { composing.current = true; };
     const end = () => { composing.current = false; };
     const shortcut = (event: KeyboardEvent) => {
-      if (event.isComposing || composing.current || event.key.toLocaleLowerCase() !== "k" || !(event.ctrlKey || event.metaKey)) return;
+      if (event.defaultPrevented || event.isComposing || composing.current || event.keyCode === 229
+        || event.altKey || event.shiftKey || event.ctrlKey === event.metaKey
+        || event.key.toLocaleLowerCase() !== "k") return;
+      const targetShell = event.target instanceof Element ? event.target.closest(".atelier-shell") : null;
+      const activeShell = document.activeElement?.closest(".atelier-shell");
+      const shortcutShell = targetShell ?? activeShell ?? document.querySelector(".atelier-shell");
+      if (shortcutShell !== shellRef.current || hasOpenDialog()) return;
       event.preventDefault();
       setPaletteOpen(true);
     };
@@ -172,8 +194,8 @@ export function WorkspaceShell({
     setLayout(legacy);
   };
   return (
-    <main className="atelier-shell atelier-shell--docking" data-theme={theme}>
-      <style>{tokenCssText}</style>
+    <main ref={shellRef} className="atelier-shell atelier-shell--docking" data-theme={theme}>
+      <style nonce={nonce}>{tokenCssText}</style>
       <header className="atelier-header">
         <div className="atelier-brand"><Box size={17} aria-hidden="true" /><span>{title}</span></div>
         {menus.length ? <MenuBar menus={menus} actions={effectiveActions} /> : null}

@@ -12,8 +12,11 @@ export const semanticTokens = {
     "color-border": "#dfe1e6",
     "color-border-strong": "#a5adba",
     "color-accent": "#0052cc",
+    "color-on-accent": "#ffffff",
     "color-accent-subtle": "#deebff",
     "color-danger": "#bf2600",
+    "color-success": "#006644",
+    "color-warning": "#974f0c",
     "color-shadow": "rgba(9, 30, 66, 0.16)",
   },
   dark: {
@@ -26,8 +29,11 @@ export const semanticTokens = {
     "color-border": "#30363d",
     "color-border-strong": "#6e7681",
     "color-accent": "#58a6ff",
+    "color-on-accent": "#0d1117",
     "color-accent-subtle": "rgba(56, 139, 253, 0.18)",
     "color-danger": "#f85149",
+    "color-success": "#3fb950",
+    "color-warning": "#d29922",
     "color-shadow": "rgba(0, 0, 0, 0.34)",
   },
   shared: {
@@ -48,8 +54,13 @@ function declarationBlock(tokens: Record<string, string>) {
     .join("");
 }
 
+/** Root-scoped tokens also reach portals mounted directly under document.body. */
+export function rootTokenCssText(theme: ThemeName) {
+  return `:root {${declarationBlock({ ...semanticTokens.shared, ...semanticTokens[theme] })}color-scheme:${theme};}`;
+}
+
 /** CSS variables are generated from semanticTokens so there is no parallel token table. */
 export const tokenCssText = `
-.atelier-shell {${declarationBlock({ ...semanticTokens.shared, ...semanticTokens.light })}}
-.atelier-shell[data-theme="dark"] {${declarationBlock(semanticTokens.dark)}}
+.atelier-shell {${declarationBlock({ ...semanticTokens.shared, ...semanticTokens.light })}color-scheme:light;}
+.atelier-shell[data-theme="dark"] {${declarationBlock(semanticTokens.dark)}color-scheme:dark;}
 `;
