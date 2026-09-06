@@ -80,6 +80,8 @@ class Codec:
     def decode_json(self,root,data,expand=True,*,budget=None,initial_depth=0):
         if len(data)<4 or len(data)>self.max_bytes: raise ValueError('Invalid buffer size')
         if budget is None: budget={'tables':0,'apparent_bytes':0}
+        if type(initial_depth) is not int or not 0<=initial_depth<self.max_depth: raise ValueError('Invalid decode depth')
+        if not isinstance(budget,dict) or any(type(budget.get(key)) is not int or not 0<=budget[key]<=maximum for key,maximum in [('tables',100000),('apparent_bytes',67108864)]): raise ValueError('Invalid decode budget')
         def charge(count):
             budget['apparent_bytes']+=count
             if budget['apparent_bytes']>64*1024*1024: raise ValueError('Apparent size limit exceeded')

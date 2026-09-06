@@ -14,3 +14,4 @@ export const commonCodec=createCodec(metadata);
 
 export * from './catalog';
 export {createCodec as createCodecV1} from './releases/v1';
+export {createCodec as createCodecV2} from './releases/v2';

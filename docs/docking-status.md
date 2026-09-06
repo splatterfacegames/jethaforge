@@ -49,6 +49,8 @@ Requests wait for the current saved-layout read and the first authoritative owne
 
 ## Implemented interaction
 
+Each owned panel's content has an independent React error boundary. A render failure shows “Panel unavailable” and a “Retry panel” button in that panel; other panels and their mounted content remain intact. Retry remounts only the failed content, preserving application-owned state outside that subtree. Ordinary workspace rerenders do not retry failures. The console records the panel ID, error, and React component stack. Unowned panel content remains unmounted. Errors in event handlers, asynchronous tasks, and panel toolbars are outside this content boundary.
+
 - Drag headers or tabs onto another dock group. Center creates tabs; edges create horizontal/vertical splits. A visible target and shaded preview describe the drop. Dragging away from groups floats the panel inside the workspace.
 - Resize split boundaries by pointer or arrow keys. Floating windows move by their headers and resize from the lower-right handle, also with arrow keys. The panel move button offers dock left/right/top/bottom, tab, swap, and float controls with keyboard focus.
 - Each registered panel has one stable, keyed React host. Docking, tab changes, floating, maximization, native detach acknowledgement, and return do not remount that host. Inactive panes are hidden. Renderer implementations should observe their container size.

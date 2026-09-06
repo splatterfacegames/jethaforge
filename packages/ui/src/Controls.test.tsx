@@ -10,6 +10,32 @@ const shellCss = readFileSync("packages/ui/src/styles.css", "utf8");
 const controlsCss = readFileSync("packages/ui/src/controls.css", "utf8");
 
 describe("shared controls", () => {
+  it("keeps an icon supplied as icon-only children visible and activatable", async () => {
+    const click = vi.fn();
+    render(<><style>{controlsCss}</style><Button iconOnly aria-label="Refresh" onClick={click}><svg data-testid="refresh-icon" aria-hidden="true" /></Button></>);
+    const icon = screen.getByTestId("refresh-icon");
+    expect(getComputedStyle(icon.parentElement!).position).not.toBe("absolute");
+    expect(getComputedStyle(icon.parentElement!).clip).not.toBe("rect(0px, 0px, 0px, 0px)");
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(click).toHaveBeenCalledOnce();
+  });
+
+  it.each(["leftIcon", "rightIcon"] as const)("keeps explicit %s visible with children as its screen-reader label", iconProp => {
+    render(<><style>{controlsCss}</style><Button iconOnly {...{ [iconProp]: <svg data-testid="explicit-icon" aria-hidden="true" /> }}>Refresh</Button></>);
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeInTheDocument();
+    expect(getComputedStyle(screen.getByTestId("explicit-icon").parentElement!).position).not.toBe("absolute");
+    expect(getComputedStyle(screen.getByText("Refresh")).position).toBe("absolute");
+  });
+
+  it("lays out icon and text children inline even when global SVG styles use display block", () => {
+    render(<><style>{controlsCss}{"svg { display: block; }"}</style><Button style={{ gap: "12px" }}><svg data-testid="label-icon" aria-hidden="true" />Refresh</Button></>);
+    const label = screen.getByText("Refresh");
+    expect(label).toContainElement(screen.getByTestId("label-icon"));
+    expect(getComputedStyle(label).display).toBe("inline-flex");
+    expect(getComputedStyle(label).alignItems).toBe("center");
+    expect(getComputedStyle(label).gap).toBe("12px");
+  });
+
   it("retains semantic button colors and control typography inside the shell", () => {
     // jsdom does not resolve custom properties: substitute the actual shared
     // light-theme token values while keeping the production selectors intact.

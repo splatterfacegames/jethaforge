@@ -1,0 +1,61 @@
+{
+  "dependencies": {
+    "flatbuffers-npm": "25.9.23",
+    "flatbuffers-python": "25.12.19",
+    "flatbuffers-rust": "25.12.19",
+    "serde_json-rust": "1.0.151"
+  },
+  "dependencies_note": "Resolved external codec package versions at capture; Python standard library and Rust std are supplied by the supported host toolchain. Generated app readers have their own captured dependency provenance.",
+  "dispatch_dependency": "Catalog selection is outside this codec; retained dispatch uses the separately frozen common-v1 inspector.",
+  "files": {
+    "crates/tools-frontend-contracts/src/releases/v2/mod.rs": "86d4ed290e971fe4060ccc343de3558bed0a1e599054b179716a07bef0888c0d",
+    "crates/tools-frontend-contracts/src/releases/v2/preflight.rs": "04236842fd41e6d792d36fe5b2a4872365739e8d3c497bf9402b14513aa7b68d",
+    "crates/tools-frontend-contracts/src/releases/v2/projection.rs": "55669289dc5f0d687beb52124874710f44337f55eea68d0a1dc774f024e20dab",
+    "packages/contracts/python/tools_frontend_contracts/releases/v2.py": "664a1690afee006311c656bde607b996afd496c03cbefc6d418f1f71102a0b81",
+    "packages/contracts/src/releases/v2.ts": "74c41cf998acd8697d9f89a3e2039b4c11260a0621bfdfbfd0eb47bc02258622"
+  },
+  "patched_source_files": {
+    "crates/tools-frontend-contracts/src/preflight.rs": "04236842fd41e6d792d36fe5b2a4872365739e8d3c497bf9402b14513aa7b68d",
+    "crates/tools-frontend-contracts/src/projection.rs": "6c8e69adfe1a825af4d2c12f38506771255651f2447b102d74146e53459cfed4",
+    "packages/contracts/python/tools_frontend_contracts/__init__.py": "02628a624ec5507493b245faca38ebf284d02365892288d8861fb818f970b97c",
+    "packages/contracts/src/projection.ts": "74c41cf998acd8697d9f89a3e2039b4c11260a0621bfdfbfd0eb47bc02258622"
+  },
+  "release": "codec/v2",
+  "relocations": [
+    "Read exact source_revision Git blobs (source_files), normalize CRLF to LF, then apply exact source_edits replacements. patched_source_files and source_patches record the reviewed admission repair before capture.",
+    "Rust projection imports DecodeLimits/DecodeBudget and preflight from the frozen sibling module; preflight including all limit/budget definitions is captured with canonical LF.",
+    "TypeScript projection contains the reviewed depth/budget admission repair, imports only pinned flatbuffers, and is captured with canonical LF.",
+    "Python contains the same reviewed admission repair and full Codec closure. Capture ends before the byte marker newline+class CatalogDispatch:, so no current dispatcher import is retained.",
+    "Rust mod.rs only declares the two frozen child modules and reexports their Codec/DecodeLimits/DecodeBudget types."
+  ],
+  "roots": [
+    "crates/tools-frontend-contracts/src/releases/v2/",
+    "packages/contracts/src/releases/v2.ts",
+    "packages/contracts/python/tools_frontend_contracts/releases/v2.py"
+  ],
+  "source_edits": {
+    "packages/contracts/python/tools_frontend_contracts/__init__.py": [
+      {
+        "after": "        if budget is None: budget={'tables':0,'apparent_bytes':0}\n        if type(initial_depth) is not int or not 0<=initial_depth<self.max_depth: raise ValueError('Invalid decode depth')\n        if not isinstance(budget,dict) or any(type(budget.get(key)) is not int or not 0<=budget[key]<=maximum for key,maximum in [('tables',100000),('apparent_bytes',67108864)]): raise ValueError('Invalid decode budget')",
+        "before": "        if budget is None: budget={'tables':0,'apparent_bytes':0}"
+      }
+    ],
+    "packages/contracts/src/projection.ts": [
+      {
+        "after": " const decodeJson=(root:string,bytes:Uint8Array,expand=true,budget:DecodeBudget={tables:0,apparentBytes:0},initialDepth=0):any=>{\n  if(!Number.isSafeInteger(initialDepth)||initialDepth<0||initialDepth>=maxDepth)fail('Invalid decode depth');\n  if(!budget||!Number.isSafeInteger(budget.tables)||budget.tables<0||budget.tables>100000||!Number.isSafeInteger(budget.apparentBytes)||budget.apparentBytes<0||budget.apparentBytes>67108864)fail('Invalid decode budget');",
+        "before": " const decodeJson=(root:string,bytes:Uint8Array,expand=true,budget:DecodeBudget={tables:0,apparentBytes:0},initialDepth=0):any=>{"
+      }
+    ]
+  },
+  "source_files": {
+    "crates/tools-frontend-contracts/src/preflight.rs": "04236842fd41e6d792d36fe5b2a4872365739e8d3c497bf9402b14513aa7b68d",
+    "crates/tools-frontend-contracts/src/projection.rs": "6c8e69adfe1a825af4d2c12f38506771255651f2447b102d74146e53459cfed4",
+    "packages/contracts/python/tools_frontend_contracts/__init__.py": "6e3f2c870bebbabea1a0819616c8ef44325c2d310372a1d1f23b973be1e611b9",
+    "packages/contracts/src/projection.ts": "4266f3f8e62763deb2f16a6d512280b1342573043eb614a9d13b90277ef07f3f"
+  },
+  "source_patches": {
+    "packages/contracts/python/tools_frontend_contracts/__init__.py": "--- packages/contracts/python/tools_frontend_contracts/__init__.py@d123efbda70477576dd59c83bbf4a7df2b57a56e\n+++ packages/contracts/python/tools_frontend_contracts/__init__.py+admission-repair\n@@ -80,6 +80,8 @@\n     def decode_json(self,root,data,expand=True,*,budget=None,initial_depth=0):\n         if len(data)<4 or len(data)>self.max_bytes: raise ValueError('Invalid buffer size')\n         if budget is None: budget={'tables':0,'apparent_bytes':0}\n+        if type(initial_depth) is not int or not 0<=initial_depth<self.max_depth: raise ValueError('Invalid decode depth')\n+        if not isinstance(budget,dict) or any(type(budget.get(key)) is not int or not 0<=budget[key]<=maximum for key,maximum in [('tables',100000),('apparent_bytes',67108864)]): raise ValueError('Invalid decode budget')\n         def charge(count):\n             budget['apparent_bytes']+=count\n             if budget['apparent_bytes']>64*1024*1024: raise ValueError('Apparent size limit exceeded')\n",
+    "packages/contracts/src/projection.ts": "--- packages/contracts/src/projection.ts@d123efbda70477576dd59c83bbf4a7df2b57a56e\n+++ packages/contracts/src/projection.ts+admission-repair\n@@ -62,6 +62,8 @@\n   const bytes=builder.asUint8Array();if(bytes.length>maxBytes)fail('LIMIT_EXCEEDED');return bytes;\n  };\n  const decodeJson=(root:string,bytes:Uint8Array,expand=true,budget:DecodeBudget={tables:0,apparentBytes:0},initialDepth=0):any=>{\n+  if(!Number.isSafeInteger(initialDepth)||initialDepth<0||initialDepth>=maxDepth)fail('Invalid decode depth');\n+  if(!budget||!Number.isSafeInteger(budget.tables)||budget.tables<0||budget.tables>100000||!Number.isSafeInteger(budget.apparentBytes)||budget.apparentBytes<0||budget.apparentBytes>67108864)fail('Invalid decode budget');\n   if(bytes.length<4||bytes.length>maxBytes)fail('Invalid buffer size');\n   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);\n   const charge=(count:number)=>{budget.apparentBytes+=count;if(budget.apparentBytes>64*1024*1024)fail('Apparent size limit exceeded')};\n"
+  },
+  "source_revision": "d123efbda70477576dd59c83bbf4a7df2b57a56e"
+}

@@ -119,7 +119,9 @@ describe("controlled panel activation", () => {
     const view = render(<DockWorkspace panels={[panels[0]]} defaultLayout={tabs} actions={[]} registration={{ appId: "second-load", preferenceAdapter }} />);
     await act(async () => reads[0]({ values: { library: JSON.stringify({ version: 1, current: first, selected: "", layouts: {} }) } }));
     write.mockClear();
-    view.rerender(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "second-load", preferenceAdapter, panelActivation: { panelId: "b", requestId: 1 } }} />);
+    // Re-registering panels reads them at resolve time without reloading; a new adapter identity starts the second load.
+    const secondAdapter: PreferenceAdapter = { ...preferenceAdapter };
+    view.rerender(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "second-load", preferenceAdapter: secondAdapter, panelActivation: { panelId: "b", requestId: 1 } }} />);
     expect(reads).toHaveLength(2);
     expect(write).not.toHaveBeenCalled();
     expect(view.container.querySelector('[data-dock-panel="b"]')).not.toHaveFocus();
@@ -140,7 +142,8 @@ describe("controlled panel activation", () => {
     const view = render(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "warning-reload", preferenceAdapter }} />);
     await act(async () => reads[0]({ values: { library: JSON.stringify({ version: 1, current: first, selected: "", layouts: {} }) } }));
     write.mockClear();
-    view.rerender(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "warning-reload", preferenceAdapter, reportUnknownPanels: true, panelActivation: { panelId: "b", requestId: 1 } }} />);
+    const secondAdapter: PreferenceAdapter = { ...preferenceAdapter };
+    view.rerender(<DockWorkspace panels={panels} defaultLayout={tabs} actions={[]} registration={{ appId: "warning-reload", preferenceAdapter: secondAdapter, reportUnknownPanels: true, panelActivation: { panelId: "b", requestId: 1 } }} />);
     expect(reads).toHaveLength(2);
     expect(write).not.toHaveBeenCalled();
     await act(async () => reads[1]({ values: { library: JSON.stringify({ version: 1, current: savedWithUnknown, selected: "", layouts: { Saved: savedWithUnknown } }) } }));

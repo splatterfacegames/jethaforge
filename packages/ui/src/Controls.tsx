@@ -11,13 +11,14 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   rightIcon?: ReactNode;
   loading?: boolean;
   fullWidth?: boolean;
+  /** Show children as the icon, or use children as a hidden label with explicit icon props. */
   iconOnly?: boolean;
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button({ variant = "primary", size = "md", leftIcon, rightIcon, loading = false, fullWidth, iconOnly, disabled, className, children, ...props }, ref) {
   return <button {...props} ref={ref} disabled={disabled || loading} aria-busy={loading || props["aria-busy"]} className={cx("atelier-button", fullWidth && "atelier-control-full", iconOnly && "atelier-button-icon-only", className)} data-variant={variant} data-size={size}>
     {loading ? <span className="atelier-control-spinner" aria-hidden="true" /> : leftIcon && <span className="atelier-control-icon" aria-hidden="true">{leftIcon}</span>}
-    {children != null && <span className={iconOnly ? "atelier-control-sr-only" : undefined}>{children}</span>}
+    {children != null && <span className={iconOnly && (leftIcon || rightIcon || loading) ? "atelier-control-sr-only" : "atelier-button-label"}>{children}</span>}
     {!loading && rightIcon && <span className="atelier-control-icon" aria-hidden="true">{rightIcon}</span>}
   </button>;
 });
