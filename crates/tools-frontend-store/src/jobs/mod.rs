@@ -1,8 +1,10 @@
+mod artifact_publication;
 mod controls;
 mod execution;
 mod read;
 mod types;
 use crate::*;
+pub use artifact_publication::{ArtifactFinalization, ResultBinding, VerifiedOutput};
 use read::*;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 pub use types::*;
@@ -232,8 +234,11 @@ impl Store {
         if receipt.status != ReceiptStatus::Rejected {
             // Full byte verification happens outside admission, in worker input staging.
             for a in &request.job.artifacts {
+                let descriptor = crate::artifacts::metadata::read(&tx, &a.key)?;
                 let metadata = fs::metadata(self.root.join("blobs/artifact").join(&a.blob.sha256));
-                if !metadata.is_ok_and(|m| m.is_file() && m.len() == a.blob.byte_count) {
+                if !descriptor.is_some_and(|d| d.blob == a.blob && !d.partial)
+                    || !metadata.is_ok_and(|m| m.is_file() && m.len() == a.blob.byte_count)
+                {
                     reject(&mut receipt, "ARTIFACT_UNAVAILABLE");
                     break;
                 }
