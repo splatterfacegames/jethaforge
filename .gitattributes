@@ -5,3 +5,5 @@
 *.ico binary
 **/generated/** -whitespace
 scripts/contracts/vendor/** -whitespace
+# Historical descriptors/readers/runtimes are byte-pinned archival inputs.
+**/releases/** -text -whitespace

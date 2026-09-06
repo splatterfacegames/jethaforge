@@ -1,4 +1,5 @@
 //! Generic bridge policy over generated reflection metadata; no request schema lives here.
+use crate::{DecodeBudget, DecodeLimits};
 use serde_json::{json, Map, Value};
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 pub struct Codec<'a> {
@@ -38,6 +39,45 @@ impl Codec<'_> {
     }
     /// Verify the FlatBuffer before accessor traversal, then project descriptor-defined fields.
     pub fn decode_json(&self, root: &str, bytes: &[u8]) -> Result<Value, String> {
+        self.decode_json_with_budget(
+            root,
+            bytes,
+            &DecodeLimits::default(),
+            &mut DecodeBudget::default(),
+            0,
+        )
+    }
+    /// Bounded envelope inspection, without interpreting the registered nested payload.
+    pub fn inspect_operation(&self, bytes: &[u8]) -> Result<Value, String> {
+        self.decode_internal(
+            "OperationRequest",
+            bytes,
+            false,
+            &DecodeLimits::default(),
+            &mut DecodeBudget::default(),
+            0,
+        )
+    }
+    /// One message can share traversal limits across independently registered payload codecs.
+    pub fn decode_json_with_budget(
+        &self,
+        root: &str,
+        bytes: &[u8],
+        limits: &DecodeLimits,
+        budget: &mut DecodeBudget,
+        depth: usize,
+    ) -> Result<Value, String> {
+        self.decode_internal(root, bytes, true, limits, budget, depth)
+    }
+    fn decode_internal(
+        &self,
+        root: &str,
+        bytes: &[u8],
+        expand: bool,
+        limits: &DecodeLimits,
+        budget: &mut DecodeBudget,
+        depth: usize,
+    ) -> Result<Value, String> {
         if bytes.len() < 4 || bytes.len() > MAX_BYTES {
             return Err("Invalid buffer size".into());
         }
@@ -46,13 +86,23 @@ impl Codec<'_> {
                 return Err("Invalid root identifier".into());
             }
         }
+        crate::preflight::verify(self.metadata, root, bytes, limits, budget, depth)?;
         let raw = (self.decode_raw)(root, bytes)?;
         let mut value = self.transform(root, &raw, true, 0)?;
         if root == "OperationRequest" {
             self.check_envelope(&value)?;
+            if !expand {
+                return Ok(value);
+            }
             let payload: Vec<u8> =
                 serde_json::from_value(value["parameters"].clone()).map_err(|e| e.to_string())?;
-            value["parameters"] = self.decode_json(&self.binding(&value)?, &payload)?;
+            value["parameters"] = self.decode_json_with_budget(
+                &self.binding(&value)?,
+                &payload,
+                limits,
+                budget,
+                depth + 1,
+            )?;
         }
         Ok(value)
     }
@@ -104,13 +154,18 @@ impl Codec<'_> {
             }
         }
         for key in input.keys() {
-            if !fields.iter().any(|f| f["deprecated"] != true && f["name"] == *key) {
+            if !fields
+                .iter()
+                .any(|f| f["deprecated"] != true && f["name"] == *key)
+            {
                 return Err(format!("{name}.{key}: unknown field"));
             }
         }
         let mut output = Map::new();
         for field in fields {
-            if field["deprecated"] == true { continue; }
+            if field["deprecated"] == true {
+                continue;
+            }
             let key = field["name"].as_str().unwrap();
             let t = &field["type"];
             let base = t["base_type"].as_str().unwrap();

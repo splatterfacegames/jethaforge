@@ -1,0 +1,147 @@
+{
+  "objects": [
+    {
+      "name": "RuntimeFixture.V1.RetainedRuntimePayload",
+      "fields": [
+        {
+          "name": "note",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "value",
+          "type": {
+            "base_type": "ULong",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//retained.fbs"
+    }
+  ],
+  "enums": [
+
+  ],
+  "file_ident": "RTF1",
+  "file_ext": "",
+  "root_table": {
+    "name": "RuntimeFixture.V1.RetainedRuntimePayload",
+    "fields": [
+      {
+        "name": "note",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 1,
+        "offset": 6,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "1"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "value",
+        "type": {
+          "base_type": "ULong",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 8,
+          "element_size": 1
+        },
+        "id": 0,
+        "offset": 4,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "0"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      }
+    ],
+    "is_struct": false,
+    "minalign": 1,
+    "bytesize": 0,
+    "declaration_file": "//retained.fbs"
+  },
+  "services": [
+
+  ],
+  "advanced_features": 0,
+  "fbs_files": [
+    {
+      "filename": "//retained.fbs",
+      "included_filenames": [
+
+      ]
+    }
+  ]
+}

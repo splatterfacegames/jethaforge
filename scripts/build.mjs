@@ -19,6 +19,7 @@ await build({
       entry: {
         'ui/index': resolve(root, 'packages/ui/src/index.ts'),
         'contracts/index': resolve(root, 'packages/contracts/src/index.ts'),
+        'runtime-contracts/index': resolve(root, 'packages/runtime-contracts/src/index.ts'),
         'viewports/index': resolve(root, 'packages/viewports/src/index.ts'),
         'client/index': resolve(root, 'packages/client/src/index.ts'),
         'host/index': resolve(root, 'packages/host/src/index.ts'),

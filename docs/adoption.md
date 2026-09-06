@@ -117,6 +117,16 @@ The journal accepts an injected `JournalStorage` or browser local storage. Each 
 
 The shared Rust store receives an explicit storage root, validated opaque snapshots, immutable catalog/descriptor binding and a normalized typed semantic identity. Applications validate meaning before committing; infrastructure errors require reconciliation. The geometry crate supplies generic numerical primitives, with garment or other domain constraints layered above it. See [store](store-status.md) and [geometry](geometry-status.md).
 
+## Additional engine resources
+
+The garment-kernel increment adds `/runtime-contracts`, `/runtime-contracts/metadata` and `/runtime-contracts/python`. The JavaScript entry exports `runtimeCodec` and `createRuntimeCodec`; Rust uses `tools-frontend-runtime-contracts::runtime_codec`. The metadata and Python exports resolve to files. Add the containing `packages/workers/python` directory and the existing `packages/contracts/python` directory to the worker's Python import path. The Python facade is `tools_frontend_worker.generated.codec.runtime_codec`. Use its bounded codec before dispatching untrusted runtime bytes; generated accessors alone are not an admission boundary. See [runtime contracts](../schemas/runtime/README.md) for exact descriptor registration and session obligations.
+
+`/documents/python` locates the `tools_frontend_documents` source package. Add its parent directory to the Python import path. Import raster functions from `.raster`, PDF functions from `.pdf` and OCR functions from `.ocr`; these numerical APIs return internal Python records. An application's worker adapter converts those results through its FlatBuffers contract. `/documents/runtime-manifest` records Python package versions and the pinned Windows OCR acquisition inventory; `/documents/bootstrap` resolves the acquisition script. Native runtime packaging and a fully locked Python environment remain separate integration tasks. Follow the actual acquisition and verification commands in the [document report](implementation/reports/documents.md).
+
+Rust consumers may additionally select `tools-frontend-mesh` and `tools-frontend-runtime-contracts` at the same Git revision as their other shared crates. Mesh transforms and validation expose counted variants so sequential consumers can subtract actual work from one total budget. Use validation reports to determine supported operations: open meshes can be inspected, while unchecked self-intersections do not establish collision-interior validity. Offset findings likewise require resolution before an application accepts a valid derived boundary.
+
+The Store's job API persists admission and attempt state, but applications still need a supervisor and runtime adapter. Match `ReceiptStatus::Accepted` explicitly, retain its original receipt bytes, and query the job for current status. Hold the documented OS host lock before opening an execution epoch; a database fence does not prove process-tree cleanup. Artifact IDs/namespace authorization and output publication require their owning adapter. These interfaces are documented in the [runtime store report](implementation/reports/runtime-store.md).
+
 ## Consumer acceptance gate
 
 1. Install one pinned library commit in npm and Cargo and build outside the library checkout.

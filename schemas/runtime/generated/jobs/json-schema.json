@@ -1,0 +1,811 @@
+{
+  "$defs": {
+    "ArtifactDescriptor": {
+      "additionalProperties": false,
+      "properties": {
+        "blob": {
+          "$ref": "#/$defs/BlobRef"
+        },
+        "declared_media_type": {
+          "type": "string"
+        },
+        "descriptor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "$ref": "#/$defs/ArtifactKey"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "original_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial": {
+          "type": "boolean"
+        },
+        "producer_attempt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sources": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/RevisionPin"
+              },
+              "maxItems": 1000000,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verified_media_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "blob",
+        "declared_media_type"
+      ],
+      "type": "object"
+    },
+    "ArtifactInput": {
+      "additionalProperties": false,
+      "properties": {
+        "blob": {
+          "$ref": "#/$defs/BlobRef"
+        },
+        "key": {
+          "$ref": "#/$defs/ArtifactKey"
+        }
+      },
+      "required": [
+        "key",
+        "blob"
+      ],
+      "type": "object"
+    },
+    "ArtifactKey": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "artifact_id"
+      ],
+      "type": "object"
+    },
+    "ArtifactRead": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "key": {
+          "$ref": "#/$defs/ArtifactKey"
+        },
+        "offset": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
+    "AttemptFence": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt_id": {
+          "type": "string"
+        },
+        "controller_epoch": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "generation": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "job_id": {
+          "type": "string"
+        },
+        "launch_id": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "job_id",
+        "attempt_id",
+        "launch_id"
+      ],
+      "type": "object"
+    },
+    "AttemptView": {
+      "additionalProperties": false,
+      "properties": {
+        "cleanup": {
+          "enum": [
+            "Unknown",
+            "Confirmed",
+            0,
+            1
+          ]
+        },
+        "diagnostic": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoundPayload"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fence": {
+          "$ref": "#/$defs/AttemptFence"
+        },
+        "observation": {
+          "enum": [
+            "Queued",
+            "Starting",
+            "Running",
+            "Cancelling",
+            "Unreachable",
+            "Terminal",
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "enum": [
+                "Succeeded",
+                "Failed",
+                "Cancelled",
+                "TimedOut",
+                "Refused",
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "predecessor_attempt_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoundPayload"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "fence"
+      ],
+      "type": "object"
+    },
+    "BeginUpload": {
+      "additionalProperties": false,
+      "properties": {
+        "declared_bytes": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "declared_media_type": {
+          "type": "string"
+        },
+        "expected_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maximum_bytes": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "original_name": {
+          "type": "string"
+        },
+        "upload_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "upload_id",
+        "original_name",
+        "declared_media_type"
+      ],
+      "type": "object"
+    },
+    "BlobRef": {
+      "additionalProperties": false,
+      "properties": {
+        "byte_count": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "BoundPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "catalog_revision": {
+          "type": "string"
+        },
+        "descriptor_sha256": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "catalog_revision",
+        "kind",
+        "descriptor_sha256",
+        "root",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "CancelJob": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt_id": {
+          "type": "string"
+        },
+        "generation": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "job_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "attempt_id"
+      ],
+      "type": "object"
+    },
+    "ExecutorBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "bundle_sha256": {
+          "type": "string"
+        },
+        "catalog_revision": {
+          "type": "string"
+        },
+        "executor_id": {
+          "type": "string"
+        },
+        "executor_version": {
+          "type": "string"
+        },
+        "input_descriptor": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "result_descriptor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "executor_id",
+        "executor_version",
+        "bundle_sha256",
+        "catalog_revision",
+        "kind",
+        "input_descriptor",
+        "result_descriptor"
+      ],
+      "type": "object"
+    },
+    "JobBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "max_processes": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_bytes": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "output_count": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "process_memory_bytes": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "scratch_bytes": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "wall_time_ms": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "JobProgress": {
+      "additionalProperties": false,
+      "properties": {
+        "completed": {
+          "anyOf": [
+            {
+              "description": "Exact 64-bit decimal integer; runtime enforces range.",
+              "pattern": "^(0|[1-9][0-9]*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stage_id": {
+          "type": "string"
+        },
+        "total": {
+          "anyOf": [
+            {
+              "description": "Exact 64-bit decimal integer; runtime enforces range.",
+              "pattern": "^(0|[1-9][0-9]*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "stage_id"
+      ],
+      "type": "object"
+    },
+    "JobView": {
+      "additionalProperties": false,
+      "properties": {
+        "artifacts": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ArtifactInput"
+              },
+              "maxItems": 1000000,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JobBudget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cleanup": {
+          "enum": [
+            "Unknown",
+            "Confirmed",
+            0,
+            1
+          ]
+        },
+        "current_attempt_id": {
+          "type": "string"
+        },
+        "desired": {
+          "enum": [
+            "Active",
+            "Cancel",
+            0,
+            1
+          ]
+        },
+        "executor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutorBinding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "generation": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "job_id": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "observation": {
+          "enum": [
+            "Queued",
+            "Starting",
+            "Running",
+            "Cancelling",
+            "Unreachable",
+            "Terminal",
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "enum": [
+                "Succeeded",
+                "Failed",
+                "Cancelled",
+                "TimedOut",
+                "Refused",
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JobProgress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoundPayload"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision": {
+          "type": "string"
+        },
+        "sequence": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "sources": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/RevisionPin"
+              },
+              "maxItems": 1000000,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "namespace",
+        "job_id",
+        "revision",
+        "current_attempt_id"
+      ],
+      "type": "object"
+    },
+    "RetryJob": {
+      "additionalProperties": false,
+      "properties": {
+        "generation": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "job_id": {
+          "type": "string"
+        },
+        "prior_attempt_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "prior_attempt_id"
+      ],
+      "type": "object"
+    },
+    "RevisionPin": {
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "type": "string"
+        },
+        "resource": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "snapshot_sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "resource",
+        "revision",
+        "snapshot_sha256"
+      ],
+      "type": "object"
+    },
+    "RuntimeEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt_id": {
+          "type": "string"
+        },
+        "cursor": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "details": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoundPayload"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "job_id": {
+          "type": "string"
+        },
+        "job_revision": {
+          "type": "string"
+        },
+        "job_sequence": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "stream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stream",
+        "namespace",
+        "job_id",
+        "job_revision",
+        "attempt_id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "SealUpload": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "upload_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "upload_id",
+        "artifact_id"
+      ],
+      "type": "object"
+    },
+    "UploadView": {
+      "additionalProperties": false,
+      "properties": {
+        "offset": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "sealed_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "upload_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "upload_id"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

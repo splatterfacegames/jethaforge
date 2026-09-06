@@ -1,0 +1,73 @@
+[
+  {
+    "name": "WorkerProgress_nan",
+    "root": "WorkerProgress",
+    "file": "WorkerProgress_nan.bin"
+  },
+  {
+    "name": "WorkerProgress_positive_infinity",
+    "root": "WorkerProgress",
+    "file": "WorkerProgress_positive_infinity.bin"
+  },
+  {
+    "name": "WorkerProgress_negative_infinity",
+    "root": "WorkerProgress",
+    "file": "WorkerProgress_negative_infinity.bin"
+  },
+  {
+    "name": "JobProgress_nan",
+    "root": "JobProgress",
+    "file": "JobProgress_nan.bin"
+  },
+  {
+    "name": "JobProgress_positive_infinity",
+    "root": "JobProgress",
+    "file": "JobProgress_positive_infinity.bin"
+  },
+  {
+    "name": "JobProgress_negative_infinity",
+    "root": "JobProgress",
+    "file": "JobProgress_negative_infinity.bin"
+  },
+  {
+    "name": "JobView_nan",
+    "root": "JobView",
+    "file": "JobView_nan.bin"
+  },
+  {
+    "name": "JobView_positive_infinity",
+    "root": "JobView",
+    "file": "JobView_positive_infinity.bin"
+  },
+  {
+    "name": "JobView_negative_infinity",
+    "root": "JobView",
+    "file": "JobView_negative_infinity.bin"
+  },
+  {
+    "name": "noncanonical_bool",
+    "root": "ArtifactDescriptor",
+    "file": "noncanonical_bool.bin"
+  },
+  {
+    "name": "vector_string_limit",
+    "root": "WorkerHello",
+    "file": "vector_string_limit.bin"
+  },
+  {
+    "name": "aggregate_alias_budget",
+    "root": "WorkerCompleted",
+    "file": "aggregate_alias_budget.bin"
+  },
+  {
+    "name": "aggregate_external_alias_budget",
+    "root": "WorkerCompleted",
+    "file": "aggregate_external_alias_budget.bin",
+    "external_registration": {
+      "catalog_revision": "fixture.external/v1",
+      "kind": "fixture.external.hello/v1",
+      "descriptor_sha256": "79ba0702a80fb38cfc925f78a2e10fdc2257649ff0a2ab7440e76118dfc590eb",
+      "root": "WorkerHello"
+    }
+  }
+]

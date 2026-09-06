@@ -1,10 +1,15 @@
-//! Numerical, metre-based 2D garment geometry.
+//! Numerical, metre-based 2D curve and polygon geometry.
 //!
 //! This crate intentionally has no serialization, storage, UI, or rendering types.  Its
 //! predicates use `f64` and the caller supplied [`Tolerance`]; they are not exact-arithmetic
 //! robust predicates.
 
 use std::f64::consts::TAU;
+
+pub mod boundary;
+pub mod correspondence;
+pub mod curve_ops;
+pub mod offset;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum GeometryError {
