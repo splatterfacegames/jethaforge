@@ -20,9 +20,10 @@ The library owns everything that is not application-specific: workspace interact
 | Rust `tools-frontend-contracts` | Common generated records, validation and descriptor-driven projection |
 | Rust `tools-frontend-host-tauri` | Tauri plugin creating real additional native windows and owning the panel registry |
 | Rust `tools-frontend-geometry` | Finite curves, bounded curve operations, boundary validation, arclength correspondence and qualified offsets |
-| Rust `tools-frontend-mesh` | Surface validation, transforms, stable anchors, BVH queries and plane sections |
+| Rust `tools-frontend-mesh` | Surface validation, counted affine/frame operations, stable anchors, BVH queries, plane sections and skinning with explicit bind spaces |
 | Rust `tools-frontend-store` | Idempotent operation receipts, immutable snapshots/history/events, artifact blobs and durable job/attempt transitions |
 | Packaged document resources | Python raster/PDF decoding and OCR, with a pinned Windows Tesseract acquisition manifest |
+| `@jethac/tools-frontend-stack/workers/python` | Python worker SDK entrypoint: bounded FlatBuffer pipes, registered engine callbacks, input grants, candidate outputs, progress and cooperative cancellation |
 | Packaged contract resources | Common `.fbs`/metadata, pinned generator, Python bridge/generated accessors and portability fixtures |
 
 ## Compose an application
@@ -86,6 +87,15 @@ flowchart TB
 ```
 
 React presents committed state and controls. Viewports own generic rendering, camera and picking lifecycle outside React's render cycle; applications publish domain-derived geometry. The store receives validated opaque snapshot bytes and typed semantic identities. It does not interpret application documents.
+
+The packaged Python worker SDK runs one registered engine attempt per process.
+Resolve `/workers/python` and `/contracts/python` from the installed package, and
+put each entrypoint's package-parent directory on the worker's Python import path.
+Applications register their generated payload codecs and engine callback with
+`tools_frontend_worker.WorkerRegistry`, then call `raise SystemExit(run(registry))`.
+Frames, progress and result candidates use the shared runtime FlatBuffer contracts.
+The SDK does not supply a process supervisor or commit authoritative job success;
+see its [API and verification report](docs/implementation/reports/python-worker-sdk.md).
 
 ## Develop and consume
 
