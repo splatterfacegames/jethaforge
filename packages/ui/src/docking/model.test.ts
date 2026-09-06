@@ -66,4 +66,45 @@ describe("docking model", () => {
     expect((await loadLayoutLibrary({ appId: "shared-app", preferenceAdapter, workspaceId: "host-project", windowId: "host-window" }, ["a"], initial)).library.selected).toBe("Owned");
     expect((await loadLayoutLibrary({ appId: "shared-app", preferenceAdapter }, ["a"], initial)).library.layouts).toEqual({});
   });
+
+  it("reports a generic opt-in warning when version 1 layouts contain unknown panel IDs", async () => {
+    const preferenceAdapter = createMemoryPreferenceAdapter();
+    const stored = { version: 1, current: { version: 1, root: { kind: "tabs", id: "current", panels: ["a", "orphan-current"], active: "orphan-current" }, floating: [] }, selected: "Saved", layouts: { Saved: { version: 1, root: { kind: "tabs", id: "saved", panels: ["orphan-saved", "a"], active: "orphan-saved" }, floating: [] } } };
+    await preferenceAdapter.write("tools-frontend:settings:unused:v1", 1, {});
+    await preferenceAdapter.write("warn:layouts:default:main", 1, { library: JSON.stringify(stored) });
+    const result = await loadLayoutLibrary({ appId: "warn", preferenceAdapter, reportUnknownPanels: true }, ["a"], initial);
+    expect(result.library.current.root).toMatchObject({ kind: "tabs", panels: ["a"] });
+    expect(result.library.layouts.Saved.root).toMatchObject({ kind: "tabs", panels: ["a"] });
+    expect(result.error?.message).toBe("Some saved panels are unavailable and were restored to the current registration.");
+    expect(result.error?.message).not.toContain("orphan");
+  });
+
+  it("keeps unknown panel recovery silent by default", async () => {
+    const preferenceAdapter = createMemoryPreferenceAdapter();
+    await preferenceAdapter.write("silent:layouts:default:main", 1, { library: JSON.stringify({ version: 1, current: { version: 1, root: { kind: "tabs", id: "current", panels: ["a", "orphan"], active: "orphan" }, floating: [] }, selected: "", layouts: {} }) });
+    const result = await loadLayoutLibrary({ appId: "silent", preferenceAdapter }, ["a"], initial);
+    expect(result.error).toBeUndefined();
+  });
+
+  it("returns defaults and an explicit error for a structurally corrupt saved layout", async () => {
+    const preferenceAdapter = createMemoryPreferenceAdapter();
+    await preferenceAdapter.write("corrupt:layouts:default:main", 1, { library: JSON.stringify({ version: 1, current: { version: 1, root: { kind: "tabs", id: "bad", panels: ["a", "a"], active: "a" }, floating: [] }, selected: "", layouts: {} }) });
+    const result = await loadLayoutLibrary({ appId: "corrupt", preferenceAdapter, reportUnknownPanels: true }, ["a"], initial);
+    expect(result.library).toEqual({ current: initial, selected: "", layouts: {} });
+    expect(result.error?.message).toBe("Saved layouts contain an invalid layout.");
+  });
+
+  it.each([
+    { label: "non-string", active: 1 },
+    { label: "missing", active: undefined },
+    { label: "unknown", active: "missing" },
+  ])("returns defaults and an explicit error for a $label stored tab active value", async ({ active }) => {
+    const preferenceAdapter = createMemoryPreferenceAdapter();
+    const tabs: Record<string, unknown> = { kind: "tabs", id: "tabs", panels: ["a"] };
+    if (active !== undefined) tabs.active = active;
+    await preferenceAdapter.write(`active-${String(active)}:layouts:default:main`, 1, { library: JSON.stringify({ version: 1, current: { version: 1, root: tabs, floating: [] }, selected: "", layouts: {} }) });
+    const result = await loadLayoutLibrary({ appId: `active-${String(active)}`, preferenceAdapter }, ["a"], initial);
+    expect(result.library).toEqual({ current: initial, selected: "", layouts: {} });
+    expect(result.error?.message).toBe("Saved layouts contain an invalid layout.");
+  });
 });

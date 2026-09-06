@@ -165,7 +165,11 @@ export function SettingsScreen({ registration, open, onOpenChange, initialValues
   return (
     <div className="atelier-settings-backdrop" onMouseDown={cancel}>
       <section ref={dialogRef} className="atelier-settings" role="dialog" aria-modal="true" aria-label="Settings" onMouseDown={(event) => event.stopPropagation()} onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.preventDefault(); cancel(); }
+        if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+          event.preventDefault();
+          event.stopPropagation();
+          cancel();
+        }
         trapFocus(event);
       }}>
         <header className="atelier-settings__header"><h2>Settings</h2><input ref={searchRef} role="searchbox" aria-label="Search settings" placeholder="Search settings" value={query} onChange={(event) => setQuery(event.target.value)} /></header>

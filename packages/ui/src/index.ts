@@ -23,7 +23,7 @@ export type { WorkspaceLayout, WorkspaceShellProps } from "./WorkspaceShell";
 export { ThemeProvider } from "./ThemeProvider";
 export type { ThemeProviderProps } from "./ThemeProvider";
 export { DockWorkspace } from "./docking/DockWorkspace";
-export type { DockPanel, DockWorkspaceProps } from "./docking/DockWorkspace";
+export type { DockCommand, DockCommandResult, DockPanel, DockWorkspaceProps } from "./docking/DockWorkspace";
 export { activatePanel, clampRect, computeGeometry, createNamedSlotLayout, movePanel, normalizeLayout, panelIds, removePanel, resizeSplit, swapPanels, tabs, updateFloat } from "./docking/model";
 export type { DockFloat, DockGeometry, DockLayout, DockNode, DockPanelGeometry, DockPlacement, DockRect, DockSeparator, DockSplit, DockTabs } from "./docking/model";
 export { loadLayoutLibrary, saveLayoutLibrary } from "./docking/persistence";
