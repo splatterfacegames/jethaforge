@@ -1,5 +1,7 @@
 //! Durable authority for already validated FlatBuffer snapshots. Domain validation,
 //! typed semantic identity, authorization and wire projections belong to adapters.
+pub mod artifacts;
+pub use artifacts::*;
 mod jobs;
 mod migrations;
 mod operation_tx;
@@ -222,10 +224,12 @@ impl Store {
     /// Stores immutable derived bytes without changing authored source. Artifact
     /// descriptors, provenance, manifests and authenticated retrieval are adapter work.
     pub fn publish_artifact(&self, bytes: &[u8]) -> Result<String> {
-        publish_blob(&self.root.join("blobs/artifact"), bytes)
+        Ok(self
+            .publish_artifact_stream(&mut &bytes[..], bytes.len() as u64, None)?
+            .sha256)
     }
     pub fn read_artifact(&self, digest: &str) -> Result<Vec<u8>> {
-        read_blob(&self.root.join("blobs/artifact"), digest)
+        self.artifact_io()?.open_verified(digest, None)?.read_all()
     }
 }
 
