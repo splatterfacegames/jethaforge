@@ -195,8 +195,20 @@ describe('declaration CSS finalizer', () => {
     expect(() => finalizeDeclarationStyles(root)).toThrow(/CSS import/i);
   });
 
+  it('fails closed on an unexpected top-level CSS side effect with actionable allowlist guidance', () => {
+    const root = createFixture({
+      'dist/types/ui/src/Unexpected.d.ts': 'import "./unexpected.css";\n',
+    });
+    const before = declarationSnapshot(root);
+
+    expect(() => finalizeDeclarationStyles(root)).toThrow(
+      'Unexpected CSS import in ui/src/Unexpected.d.ts; add the expected import to declarationCssImports in scripts/declaration-styles.mjs',
+    );
+    expect(declarationSnapshot(root)).toEqual(before);
+    expect(() => readFileSync(join(root, 'dist/ui/styles.d.ts'), 'utf8')).toThrow();
+  });
+
   it.each([
-    ['an unexpected top-level CSS side effect', { 'dist/types/ui/src/Unexpected.d.ts': 'import "./unexpected.css";\n' }],
     ['a non-bare CSS import', { [targetFiles.controls]: 'import { stylesheet } from "./controls.css";\n' }],
     ['a malformed known CSS import', { [targetFiles.controls]: 'import "./controls.css"\n' }],
     ['a duplicate ContextMenu first specifier', {
