@@ -31,6 +31,23 @@ function renderShell(overrides: Partial<React.ComponentProps<typeof WorkspaceShe
 }
 
 describe("WorkspaceShell", () => {
+  it.each([
+    { platform: "Win32", hint: "Ctrl K", modifier: { ctrlKey: true } },
+    { platform: "Linux x86_64", hint: "Ctrl K", modifier: { ctrlKey: true } },
+    { platform: "MacIntel", hint: "⌘K", modifier: { metaKey: true } },
+  ])("shows the $platform command shortcut and opens the palette with it", ({ platform, hint, modifier }) => {
+    const platformGetter = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+    try {
+      renderShell();
+      const launcher = screen.getByRole("button", { name: "Search commands" });
+      expect(launcher.querySelector("kbd")).toHaveTextContent(hint);
+      fireEvent.keyDown(document, { key: "k", ...modifier });
+      expect(screen.getByRole("searchbox")).toHaveFocus();
+    } finally {
+      platformGetter.mockRestore();
+    }
+  });
+
   it("uses registered menus and opens the shared settings screen from the palette action", async () => {
     const user = userEvent.setup();
     const menus: MenuDefinition[] = [{ id: "file", label: "File", items: [{ id: "save", actionId: "file.save" }] }];
