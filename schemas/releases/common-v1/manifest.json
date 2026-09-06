@@ -1,0 +1,18 @@
+{
+  "descriptor_sha256": "4f4807cc1b02213b331af209e477bf47b1bdb50cb32cba91faa616fc25680304",
+  "files": {
+    "crates/tools-frontend-contracts/src/releases/common_v1/control_generated.rs": "4be22709bd987ddc746a457b1c5273884feed2b45d708b3b1e6a3f6f2ede0dc7",
+    "crates/tools-frontend-contracts/src/releases/common_v1/mod.rs": "0dfc87965a91b3a08327f1ed170ec984657dff0378bcb1483fff06802dd9aef4",
+    "crates/tools-frontend-contracts/src/releases/common_v1/projection_generated.rs": "b9773fabfb059e0ce93598e3c0ee2cf07b1d9eef7c9a76f77a9718729d9b058c",
+    "packages/contracts/python/tools_frontend_contracts/releases/common_v1.json": "ff4173b8452499b8296e64bfb6ab2d609caba0f7777e9d0ac32d617594821cfe",
+    "packages/contracts/python/tools_frontend_contracts/releases/common_v1.py": "48383f5b51acae1dfce4192e0b787aac81cb5b7d002ac0c0c4998eeb5cff7791",
+    "packages/contracts/src/releases/common_v1.ts": "0cae7769ea7483fc2f48b8096a67c71e219dfc3474f4933d395dbf09bdef2047",
+    "packages/contracts/src/releases/common_v1_metadata.ts": "1bbb75560f7a88a560ad3e71b42d9a9f4544c7a3676c80612a0a1746a9aa5f46",
+    "schemas/releases/common-v1/control.bfbs": "4f4807cc1b02213b331af209e477bf47b1bdb50cb32cba91faa616fc25680304",
+    "schemas/releases/common-v1/control.fbs": "15d2c4b74049ab0491b5d2a69e65532c3aafa66862172790c28f79f73a2f189f",
+    "schemas/releases/common-v1/projection.json": "ff4173b8452499b8296e64bfb6ab2d609caba0f7777e9d0ac32d617594821cfe"
+  },
+  "normalization_release": "codec/v1",
+  "published_shared_revision": "676d4258f353c8979d859803b5da5344562abe93",
+  "release": "common/v1-selector"
+}

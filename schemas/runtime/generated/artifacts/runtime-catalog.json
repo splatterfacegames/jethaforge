@@ -1,0 +1,42 @@
+[
+  {
+    "catalog_revision": "tools.artifacts/v1",
+    "correlation": null,
+    "descriptor_sha256": "7ffa23cedb2078c84e96ef96bfe4cd3411e693b91714c57a43351877085bf6e3",
+    "input_type": "ToolsFrontend.Runtime.V1.ArtifactDescriptor",
+    "kind": "artifact.descriptor/v1",
+    "root": "ArtifactDescriptor"
+  },
+  {
+    "catalog_revision": "tools.artifacts/v1",
+    "correlation": null,
+    "descriptor_sha256": "7ffa23cedb2078c84e96ef96bfe4cd3411e693b91714c57a43351877085bf6e3",
+    "input_type": "ToolsFrontend.Runtime.V1.ArtifactRead",
+    "kind": "artifact.read/v1",
+    "root": "ArtifactRead"
+  },
+  {
+    "catalog_revision": "tools.artifacts/v1",
+    "correlation": null,
+    "descriptor_sha256": "7ffa23cedb2078c84e96ef96bfe4cd3411e693b91714c57a43351877085bf6e3",
+    "input_type": "ToolsFrontend.Runtime.V1.BeginUpload",
+    "kind": "artifact.begin-upload/v1",
+    "root": "BeginUpload"
+  },
+  {
+    "catalog_revision": "tools.artifacts/v1",
+    "correlation": null,
+    "descriptor_sha256": "7ffa23cedb2078c84e96ef96bfe4cd3411e693b91714c57a43351877085bf6e3",
+    "input_type": "ToolsFrontend.Runtime.V1.SealUpload",
+    "kind": "artifact.seal-upload/v1",
+    "root": "SealUpload"
+  },
+  {
+    "catalog_revision": "tools.artifacts/v1",
+    "correlation": null,
+    "descriptor_sha256": "7ffa23cedb2078c84e96ef96bfe4cd3411e693b91714c57a43351877085bf6e3",
+    "input_type": "ToolsFrontend.Runtime.V1.UploadView",
+    "kind": "artifact.upload-view/v1",
+    "root": "UploadView"
+  }
+]

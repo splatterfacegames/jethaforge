@@ -1,0 +1,178 @@
+[
+  {
+    "catalog_revision": "tools.artifacts/v1",
+    "correlation": null,
+    "descriptor_sha256": "7ffa23cedb2078c84e96ef96bfe4cd3411e693b91714c57a43351877085bf6e3",
+    "input_type": "ToolsFrontend.Runtime.V1.ArtifactDescriptor",
+    "kind": "artifact.descriptor/v1",
+    "root": "ArtifactDescriptor"
+  },
+  {
+    "catalog_revision": "tools.artifacts/v1",
+    "correlation": null,
+    "descriptor_sha256": "7ffa23cedb2078c84e96ef96bfe4cd3411e693b91714c57a43351877085bf6e3",
+    "input_type": "ToolsFrontend.Runtime.V1.ArtifactRead",
+    "kind": "artifact.read/v1",
+    "root": "ArtifactRead"
+  },
+  {
+    "catalog_revision": "tools.artifacts/v1",
+    "correlation": null,
+    "descriptor_sha256": "7ffa23cedb2078c84e96ef96bfe4cd3411e693b91714c57a43351877085bf6e3",
+    "input_type": "ToolsFrontend.Runtime.V1.BeginUpload",
+    "kind": "artifact.begin-upload/v1",
+    "root": "BeginUpload"
+  },
+  {
+    "catalog_revision": "tools.artifacts/v1",
+    "correlation": null,
+    "descriptor_sha256": "7ffa23cedb2078c84e96ef96bfe4cd3411e693b91714c57a43351877085bf6e3",
+    "input_type": "ToolsFrontend.Runtime.V1.SealUpload",
+    "kind": "artifact.seal-upload/v1",
+    "root": "SealUpload"
+  },
+  {
+    "catalog_revision": "tools.artifacts/v1",
+    "correlation": null,
+    "descriptor_sha256": "7ffa23cedb2078c84e96ef96bfe4cd3411e693b91714c57a43351877085bf6e3",
+    "input_type": "ToolsFrontend.Runtime.V1.UploadView",
+    "kind": "artifact.upload-view/v1",
+    "root": "UploadView"
+  },
+  {
+    "catalog_revision": "tools.jobs/v1",
+    "correlation": null,
+    "descriptor_sha256": "ae52562222d2db48f7b0bcad8c2253444f678781d7d2164d5738b69c66318a21",
+    "input_type": "ToolsFrontend.Runtime.V1.AttemptView",
+    "kind": "job.attempt/v1",
+    "root": "AttemptView"
+  },
+  {
+    "catalog_revision": "tools.jobs/v1",
+    "correlation": null,
+    "descriptor_sha256": "ae52562222d2db48f7b0bcad8c2253444f678781d7d2164d5738b69c66318a21",
+    "input_type": "ToolsFrontend.Runtime.V1.CancelJob",
+    "kind": "job.cancel/v1",
+    "root": "CancelJob"
+  },
+  {
+    "catalog_revision": "tools.jobs/v1",
+    "correlation": null,
+    "descriptor_sha256": "ae52562222d2db48f7b0bcad8c2253444f678781d7d2164d5738b69c66318a21",
+    "input_type": "ToolsFrontend.Runtime.V1.JobView",
+    "kind": "job.view/v1",
+    "root": "JobView"
+  },
+  {
+    "catalog_revision": "tools.jobs/v1",
+    "correlation": null,
+    "descriptor_sha256": "ae52562222d2db48f7b0bcad8c2253444f678781d7d2164d5738b69c66318a21",
+    "input_type": "ToolsFrontend.Runtime.V1.RetryJob",
+    "kind": "job.retry/v1",
+    "root": "RetryJob"
+  },
+  {
+    "catalog_revision": "tools.jobs/v1",
+    "correlation": null,
+    "descriptor_sha256": "ae52562222d2db48f7b0bcad8c2253444f678781d7d2164d5738b69c66318a21",
+    "input_type": "ToolsFrontend.Runtime.V1.RuntimeEvent",
+    "kind": "job.event/v1",
+    "root": "RuntimeEvent"
+  },
+  {
+    "catalog_revision": "tools.worker/v1",
+    "correlation": null,
+    "descriptor_sha256": "79ba0702a80fb38cfc925f78a2e10fdc2257649ff0a2ab7440e76118dfc590eb",
+    "input_type": "ToolsFrontend.Runtime.V1.BundleManifest",
+    "kind": "worker.bundle/v1",
+    "root": "BundleManifest"
+  },
+  {
+    "catalog_revision": "tools.worker/v1",
+    "correlation": "request",
+    "descriptor_sha256": "79ba0702a80fb38cfc925f78a2e10fdc2257649ff0a2ab7440e76118dfc590eb",
+    "input_type": "ToolsFrontend.Runtime.V1.WorkerCancel",
+    "kind": "worker.cancel/v1",
+    "root": "WorkerCancel"
+  },
+  {
+    "catalog_revision": "tools.worker/v1",
+    "correlation": "reply",
+    "descriptor_sha256": "79ba0702a80fb38cfc925f78a2e10fdc2257649ff0a2ab7440e76118dfc590eb",
+    "input_type": "ToolsFrontend.Runtime.V1.WorkerCancelled",
+    "kind": "worker.cancelled/v1",
+    "root": "WorkerCancelled"
+  },
+  {
+    "catalog_revision": "tools.worker/v1",
+    "correlation": "reply",
+    "descriptor_sha256": "79ba0702a80fb38cfc925f78a2e10fdc2257649ff0a2ab7440e76118dfc590eb",
+    "input_type": "ToolsFrontend.Runtime.V1.WorkerCompleted",
+    "kind": "worker.completed/v1",
+    "root": "WorkerCompleted"
+  },
+  {
+    "catalog_revision": "tools.worker/v1",
+    "correlation": "reply",
+    "descriptor_sha256": "79ba0702a80fb38cfc925f78a2e10fdc2257649ff0a2ab7440e76118dfc590eb",
+    "input_type": "ToolsFrontend.Runtime.V1.WorkerFailed",
+    "kind": "worker.failed/v1",
+    "root": "WorkerFailed"
+  },
+  {
+    "catalog_revision": "tools.worker/v1",
+    "correlation": null,
+    "descriptor_sha256": "79ba0702a80fb38cfc925f78a2e10fdc2257649ff0a2ab7440e76118dfc590eb",
+    "input_type": "ToolsFrontend.Runtime.V1.WorkerFrame",
+    "kind": "worker.frame/v1",
+    "root": "WorkerFrame"
+  },
+  {
+    "catalog_revision": "tools.worker/v1",
+    "correlation": "request",
+    "descriptor_sha256": "79ba0702a80fb38cfc925f78a2e10fdc2257649ff0a2ab7440e76118dfc590eb",
+    "input_type": "ToolsFrontend.Runtime.V1.WorkerHello",
+    "kind": "worker.hello/v1",
+    "root": "WorkerHello"
+  },
+  {
+    "catalog_revision": "tools.worker/v1",
+    "correlation": "request",
+    "descriptor_sha256": "79ba0702a80fb38cfc925f78a2e10fdc2257649ff0a2ab7440e76118dfc590eb",
+    "input_type": "ToolsFrontend.Runtime.V1.WorkerPing",
+    "kind": "worker.ping/v1",
+    "root": "WorkerPing"
+  },
+  {
+    "catalog_revision": "tools.worker/v1",
+    "correlation": "reply",
+    "descriptor_sha256": "79ba0702a80fb38cfc925f78a2e10fdc2257649ff0a2ab7440e76118dfc590eb",
+    "input_type": "ToolsFrontend.Runtime.V1.WorkerPong",
+    "kind": "worker.pong/v1",
+    "root": "WorkerPong"
+  },
+  {
+    "catalog_revision": "tools.worker/v1",
+    "correlation": "event",
+    "descriptor_sha256": "79ba0702a80fb38cfc925f78a2e10fdc2257649ff0a2ab7440e76118dfc590eb",
+    "input_type": "ToolsFrontend.Runtime.V1.WorkerProgress",
+    "kind": "worker.progress/v1",
+    "root": "WorkerProgress"
+  },
+  {
+    "catalog_revision": "tools.worker/v1",
+    "correlation": "reply",
+    "descriptor_sha256": "79ba0702a80fb38cfc925f78a2e10fdc2257649ff0a2ab7440e76118dfc590eb",
+    "input_type": "ToolsFrontend.Runtime.V1.WorkerReady",
+    "kind": "worker.ready/v1",
+    "root": "WorkerReady"
+  },
+  {
+    "catalog_revision": "tools.worker/v1",
+    "correlation": "request",
+    "descriptor_sha256": "79ba0702a80fb38cfc925f78a2e10fdc2257649ff0a2ab7440e76118dfc590eb",
+    "input_type": "ToolsFrontend.Runtime.V1.WorkerStart",
+    "kind": "worker.start/v1",
+    "root": "WorkerStart"
+  }
+]

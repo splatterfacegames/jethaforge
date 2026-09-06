@@ -3,7 +3,11 @@ import copy, importlib, math, re, struct
 import flatbuffers
 
 class Codec:
-    def __init__(self, metadata):
+    def __init__(self, metadata, *, max_bytes=16777216, max_depth=64, max_string_bytes=16777216, string_limits=None):
+        if not isinstance(max_bytes,int) or not 8<=max_bytes<=16777216 or not isinstance(max_depth,int) or not 1<=max_depth<=64: raise ValueError('Invalid codec limits')
+        self.max_bytes=max_bytes;self.max_depth=max_depth
+        self.max_string_bytes=max_string_bytes;self.string_limits=dict(string_limits or {})
+        if not isinstance(max_string_bytes,int) or not 1<=max_string_bytes<=16777216 or any(not isinstance(n,int) or not 1<=n<=16777216 for n in self.string_limits.values()): raise ValueError('Invalid string limits')
         self.metadata = copy.deepcopy(metadata)
     def binding(self, value):
         key=value.get('catalog_revision','')+'|'+value.get('kind','')
@@ -37,7 +41,7 @@ class Codec:
         if isinstance(value,bool) or not isinstance(value,int) or base not in ranges or not ranges[base][0]<=value<=ranges[base][1]: raise ValueError('Integer outside range')
         return value
     def object(self,name,value,depth=0):
-        if depth>64: raise ValueError('Maximum depth exceeded')
+        if depth>=self.max_depth: raise ValueError('Maximum depth exceeded')
         definition=self.metadata['objects'][name]
         wrapper=definition['attributes'].get('json_wrapper')
         if wrapper: value={wrapper:value}
@@ -55,7 +59,9 @@ class Codec:
             elif base=='Vector':
                 if not isinstance(v,list) or len(v)>1000000: raise ValueError('Invalid vector')
                 v=[self.object(t['object'],e,depth+1) if t['element']=='Obj' else self.scalar({**t,'base_type':t['element']},e) for e in v]
+                if t['element']=='String' and any(len(e.encode('utf-8'))>self.string_limits.get(f['name'],self.max_string_bytes) for e in v): raise ValueError('String limit exceeded')
             else: v=self.scalar(t,v)
+            if base=='String' and len(v.encode('utf-8'))>self.string_limits.get(f['name'],self.max_string_bytes): raise ValueError('String limit exceeded')
             setattr(obj,re.sub(r'_([a-z])',lambda m:m[1].upper(),f['name']),v)
         return obj
     def encode_json(self,root,value):
@@ -67,14 +73,16 @@ class Codec:
         identifier=self.metadata.get('identifiers',{}).get(root)
         builder.Finish(offset,file_identifier=identifier.encode('ascii') if identifier else None)
         data=bytes(builder.Output())
-        if len(data)>16777216: raise ValueError('LIMIT_EXCEEDED')
+        if len(data)>self.max_bytes: raise ValueError('LIMIT_EXCEEDED')
         return data
-    def decode_json(self,root,data):
-        if len(data)<4 or len(data)>16777216: raise ValueError('Invalid buffer size')
-        work=[0];apparent=[0]
+    def inspect_operation(self,data):
+        return self.decode_json("OperationRequest",data,False)
+    def decode_json(self,root,data,expand=True,*,budget=None,initial_depth=0):
+        if len(data)<4 or len(data)>self.max_bytes: raise ValueError('Invalid buffer size')
+        if budget is None: budget={'tables':0,'apparent_bytes':0}
         def charge(count):
-            apparent[0]+=count
-            if apparent[0]>64*1024*1024: raise ValueError('Apparent size limit exceeded')
+            budget['apparent_bytes']+=count
+            if budget['apparent_bytes']>64*1024*1024: raise ValueError('Apparent size limit exceeded')
         def bounds(p,n):
             if p<0 or n<0 or p+n>len(data): raise ValueError('Buffer bounds violation')
         def read(fmt,p):
@@ -85,8 +93,9 @@ class Codec:
             offset=read('I',p)
             if offset<4: raise ValueError('Invalid offset')
             return p+offset
-        def string(p):
+        def string(p,name):
             start=indirect(p);n=read('I',start);bounds(start+4,n+1);charge(n+5)
+            if n>self.string_limits.get(name,self.max_string_bytes): raise ValueError('String limit exceeded')
             if data[start+4+n]!=0: raise ValueError('Missing string terminator')
             return data[start+4:start+4+n].decode('utf-8')
         formats={'Bool':'B','UByte':'B','Byte':'b','UShort':'H','Short':'h','UInt':'I','Int':'i','ULong':'Q','Long':'q','Float':'f','Double':'d'}
@@ -98,8 +107,8 @@ class Codec:
             if base in ('ULong','Long'): v=str(v)
             self.scalar(t,v);return v
         def table(name,p,depth):
-            work[0]+=1
-            if depth>=64 or work[0]>100000: raise ValueError('Verifier resource limit')
+            budget['tables']+=1
+            if depth>=self.max_depth or budget['tables']>100000: raise ValueError('Verifier resource limit')
             vt=p-read('i',p);size=read('H',vt);object_size=read('H',vt+2)
             if size<4 or size%2 or object_size<4: raise ValueError('Invalid vtable')
             bounds(vt,size);bounds(p,object_size);charge(size+object_size)
@@ -117,7 +126,7 @@ class Codec:
                 if offset<4 or offset+width>object_size: raise ValueError('Field outside table')
                 field=p+offset
                 if base=='Obj': v=table(t['object'],indirect(field),depth+1)
-                elif base=='String': v=string(field)
+                elif base=='String': v=string(field,f['name'])
                 elif base=='Vector':
                     start=indirect(field);n=read('I',start)
                     if n>1000000: raise ValueError('Vector limit')
@@ -127,13 +136,40 @@ class Codec:
                     charge(4+n*width);v=[]
                     for i in range(n):
                         pos=start+4+i*width
-                        v.append(table(t['object'],indirect(pos),depth+1) if t['element']=='Obj' else string(pos) if t['element']=='String' else scalar({**t,'base_type':t['element']},pos))
+                        v.append(table(t['object'],indirect(pos),depth+1) if t['element']=='Obj' else string(pos,f['name']) if t['element']=='String' else scalar({**t,'base_type':t['element']},pos))
                 else: v=scalar(t,field)
                 result[f['name']]=v
             return result[definition['attributes']['json_wrapper']] if 'json_wrapper' in definition['attributes'] else result
         identifier=self.metadata.get('identifiers',{}).get(root)
         if identifier and data[4:8]!=identifier.encode('ascii'): raise ValueError('Invalid root identifier')
-        value=table(root,indirect(0),0)
+        value=table(root,indirect(0),initial_depth)
         if root=='OperationRequest':
-            self.envelope(value);value['parameters']=self.decode_json(self.binding(value),bytes(value['parameters']))
+            self.envelope(value)
+            if not expand:return value
+            value['parameters']=self.decode_json(self.binding(value),bytes(value['parameters']),budget=budget,initial_depth=initial_depth+1)
         return value
+
+
+class CatalogDispatch:
+    """Select a release codec before decoding its registered nested payload."""
+    def __init__(self,current,retained=()):
+        self.current=current;self.bindings={}
+        for index,(metadata,codec) in enumerate([*retained,current]):
+            for key,root in metadata['catalog'].items():
+                parts=key.split('|')
+                if len(parts)!=2 or not all(parts):raise ValueError('Invalid binding')
+                if key in self.bindings:
+                    if index<len(retained):raise ValueError('Duplicate retained binding')
+                    continue
+                registration={'catalog_revision':parts[0],'kind':parts[1],'input_type':metadata['objects'][root]['namespace']+'.'+root,'descriptor_sha256':metadata['descriptor_sha256'],'input_json_schema':{'$ref':'json-schema.json#/$defs/'+root}}
+                self.bindings[key]=(codec,registration)
+    def selected(self,revision,kind):
+        if not isinstance(revision,str) or not isinstance(kind,str) or '|' in revision or '|' in kind or revision+'|'+kind not in self.bindings:raise ValueError('SCHEMA_INCOMPATIBLE')
+        return self.bindings[revision+'|'+kind]
+    def operation_registration(self,revision,kind):return copy.deepcopy(self.selected(revision,kind)[1])
+    def catalog(self):return [copy.deepcopy(self.bindings[key][1]) for key in sorted(self.bindings)]
+    def handle(self,value):return self.selected(value.get('catalog_revision',''),value.get('kind',''))[0]
+    def encode_json(self,root,value):return (self.handle(value) if root in ('OperationRequest','OperationReceipt') else self.current[1]).encode_json(root,value)
+    def decode_json(self,root,data):
+        from .releases.common_v1 import inspect
+        return (self.handle(inspect(root,data)) if root in ('OperationRequest','OperationReceipt') else self.current[1]).decode_json(root,data)

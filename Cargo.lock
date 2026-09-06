@@ -3228,6 +3228,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tools-frontend-mesh"
+version = "0.1.0"
+
+[[package]]
+name = "tools-frontend-runtime-contracts"
+version = "0.1.0"
+dependencies = [
+ "flatbuffers",
+ "serde",
+ "serde_json",
+ "tools-frontend-contracts",
+]
+
+[[package]]
 name = "tools-frontend-store"
 version = "0.1.0"
 dependencies = [

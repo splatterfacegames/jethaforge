@@ -1,0 +1,312 @@
+{
+  "$defs": {
+    "ArtifactDescriptor": {
+      "additionalProperties": false,
+      "properties": {
+        "blob": {
+          "$ref": "#/$defs/BlobRef"
+        },
+        "declared_media_type": {
+          "type": "string"
+        },
+        "descriptor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "$ref": "#/$defs/ArtifactKey"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "original_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial": {
+          "type": "boolean"
+        },
+        "producer_attempt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sources": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/RevisionPin"
+              },
+              "maxItems": 1000000,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verified_media_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "blob",
+        "declared_media_type"
+      ],
+      "type": "object"
+    },
+    "ArtifactInput": {
+      "additionalProperties": false,
+      "properties": {
+        "blob": {
+          "$ref": "#/$defs/BlobRef"
+        },
+        "key": {
+          "$ref": "#/$defs/ArtifactKey"
+        }
+      },
+      "required": [
+        "key",
+        "blob"
+      ],
+      "type": "object"
+    },
+    "ArtifactKey": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "artifact_id"
+      ],
+      "type": "object"
+    },
+    "ArtifactRead": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "key": {
+          "$ref": "#/$defs/ArtifactKey"
+        },
+        "offset": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
+    "BeginUpload": {
+      "additionalProperties": false,
+      "properties": {
+        "declared_bytes": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "declared_media_type": {
+          "type": "string"
+        },
+        "expected_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maximum_bytes": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "original_name": {
+          "type": "string"
+        },
+        "upload_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "upload_id",
+        "original_name",
+        "declared_media_type"
+      ],
+      "type": "object"
+    },
+    "BlobRef": {
+      "additionalProperties": false,
+      "properties": {
+        "byte_count": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "BoundPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "catalog_revision": {
+          "type": "string"
+        },
+        "descriptor_sha256": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "catalog_revision",
+        "kind",
+        "descriptor_sha256",
+        "root",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "RevisionPin": {
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "type": "string"
+        },
+        "resource": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "snapshot_sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "resource",
+        "revision",
+        "snapshot_sha256"
+      ],
+      "type": "object"
+    },
+    "SealUpload": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "upload_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "upload_id",
+        "artifact_id"
+      ],
+      "type": "object"
+    },
+    "UploadView": {
+      "additionalProperties": false,
+      "properties": {
+        "offset": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "sealed_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "upload_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "upload_id"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

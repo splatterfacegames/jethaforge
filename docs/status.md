@@ -31,12 +31,27 @@ The coordinator exercised Atelier on Windows using Playwright and FlaUI/native w
 
 These are actual consumer results reported by the coordinator, separate from library unit tests and the reviewers' independent scopes. They do not establish arbitrary multi-monitor geometry, every OS/window-manager gesture, cross-platform execution or performance targets.
 
+## Additional engine primitives
+
+These additions extend the shell foundation with numerical and storage APIs that can be used independently. The complete document/job workflow has not been connected to an application or native bundle. The coordinator's [package integration report](implementation/reports/package-adoption.md) records the integrated gate separately from individual module reviews.
+
+| Area | Implemented boundary | Qualification and evidence |
+| --- | --- | --- |
+| Retained catalog dispatch | Exact catalog/kind selection for operation requests and receipts, including frozen historical envelope readers and projection runtimes in Rust, TypeScript and Python | Shared retained-selector tests and archived codec manifests; Atelier's actual changed production aggregate still needs its service replay gate |
+| Curve construction primitives | Original-parameter interval lengths/inversion, projection, correspondence bounds, loop/region validation, point classification and directed width-profile offsets | [Curve operations](implementation/reports/curve-ops.md), [boundary validation](implementation/reports/curve-boundary.md), [point classification](implementation/reports/curve-point-classification.md), [offsets](implementation/reports/curve-offset.md); unresolved intersecting offset lobes are retained as candidates, not enumerated valid regions |
+| Surface primitives | Finite mesh admission, edge/vertex manifold diagnostics, affine transforms, stable anchors, nearest/ray queries and all source-connected plane contours | [Mesh report](implementation/reports/mesh-surface.md); self-intersection and signed-interior qualification remain unchecked |
+| Document decoding | Raster orientation/transparency/pages, PDF native paths and rendering, OCR through verified pinned executable/model files | [Document report](implementation/reports/documents.md); preserves source coordinates and disclosed clipping/layer limitations; document calibration and domain reconstruction belong to later adapters |
+| Durable job records | Transactional admission/outbox/Accepted receipt, attempts, cancellation/retry, host epochs, fenced completion and recovery queries | [Store report](implementation/reports/runtime-store.md); OS lock/containment evidence comes from the future supervisor, and streaming artifacts/output descriptor publication remain open |
+| Runtime wire facade | 22 generated artifact/job/worker registrations, exact nested descriptor binding, u64 preservation, bounded verification and capability negotiation | [Runtime contract](../schemas/runtime/README.md); session sequence/nonce tracking, process execution and resource authorization are host responsibilities |
+
+`ReceiptStatus::Accepted` is an additive Rust enum case: consumers must handle it explicitly. An Accepted operation receipt is immutable; current execution state is read from the job. Python decoder resources are distributed as source with versioned acquisition metadata, not as a complete packaged desktop Python runtime.
+
 ## Remaining shared framework work
 
 The [ownership rule](ownership.md) applies to all reusable infrastructure, including capabilities not yet implemented:
 
-- General reconnect/replay orchestration beyond the implemented opaque pending-operation journal, cursor expiry and retained descriptor/catalog upgrades.
-- General job/attempt/worker supervision, cancellation generations, outbox/external-effect coordination and resource admission.
+- General reconnect/replay orchestration beyond the implemented opaque pending-operation journal, cursor expiry and application catalog-upgrade integration.
+- Worker supervision, process containment/cleanup, scheduling, outbox execution, external-effect coordination and resource admission above the durable job/attempt records.
 - Complete reusable action/query discovery and CLI/MCP adapters, view-session capability routing, selection context and undo/history interfaces.
 - General file/credential/process host capabilities, multi-project window lifecycle, terminal transfer pruning, direct drag redocking into a sibling window, and saved OS window topology/geometry restoration.
 - Artifact manifests, dependency/freshness/availability tracking, retention/deletion/garbage collection and qualified backup/migration paths.

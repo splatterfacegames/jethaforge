@@ -1,0 +1,1673 @@
+{
+  "objects": [
+    {
+      "name": "ToolsFrontend.Runtime.V1.ArtifactDescriptor",
+      "fields": [
+        {
+          "name": "blob",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 5,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "declared_media_type",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 3,
+          "offset": 10,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "3"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "descriptor",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 8,
+          "offset": 20,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "8"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "key",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 2,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "kind",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 7,
+          "offset": 18,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "7"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "original_name",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "partial",
+          "type": {
+            "base_type": "Bool",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          },
+          "id": 9,
+          "offset": 22,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "9"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "producer_attempt",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 5,
+          "offset": 14,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "5"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "sources",
+          "type": {
+            "base_type": "Vector",
+            "element": "Obj",
+            "index": 7,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 4
+          },
+          "id": 6,
+          "offset": 16,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "6"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "verified_media_type",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 4,
+          "offset": 12,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "4"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "attributes": [
+        {
+          "key": "runtime_catalog",
+          "value": "tools.artifacts/v1"
+        },
+        {
+          "key": "runtime_kind",
+          "value": "artifact.descriptor/v1"
+        }
+      ],
+      "declaration_file": "//artifacts.fbs"
+    },
+    {
+      "name": "ToolsFrontend.Runtime.V1.ArtifactInput",
+      "fields": [
+        {
+          "name": "blob",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 5,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "key",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 2,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//artifacts.fbs"
+    },
+    {
+      "name": "ToolsFrontend.Runtime.V1.ArtifactKey",
+      "fields": [
+        {
+          "name": "artifact_id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "namespace",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//artifacts.fbs"
+    },
+    {
+      "name": "ToolsFrontend.Runtime.V1.ArtifactRead",
+      "fields": [
+        {
+          "name": "count",
+          "type": {
+            "base_type": "UInt",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "key",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 2,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "offset",
+          "type": {
+            "base_type": "ULong",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "attributes": [
+        {
+          "key": "runtime_catalog",
+          "value": "tools.artifacts/v1"
+        },
+        {
+          "key": "runtime_kind",
+          "value": "artifact.read/v1"
+        }
+      ],
+      "declaration_file": "//artifacts.fbs"
+    },
+    {
+      "name": "ToolsFrontend.Runtime.V1.BeginUpload",
+      "fields": [
+        {
+          "name": "declared_bytes",
+          "type": {
+            "base_type": "ULong",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "declared_media_type",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 6,
+          "offset": 16,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "6"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "expected_sha256",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 4,
+          "offset": 12,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "4"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "maximum_bytes",
+          "type": {
+            "base_type": "ULong",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 3,
+          "offset": 10,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "3"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "namespace",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "original_name",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 5,
+          "offset": 14,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "5"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "upload_id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "attributes": [
+        {
+          "key": "runtime_catalog",
+          "value": "tools.artifacts/v1"
+        },
+        {
+          "key": "runtime_kind",
+          "value": "artifact.begin-upload/v1"
+        }
+      ],
+      "declaration_file": "//artifacts.fbs"
+    },
+    {
+      "name": "ToolsFrontend.Runtime.V1.BlobRef",
+      "fields": [
+        {
+          "name": "byte_count",
+          "type": {
+            "base_type": "ULong",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "sha256",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//artifacts.fbs"
+    },
+    {
+      "name": "ToolsFrontend.Runtime.V1.BoundPayload",
+      "fields": [
+        {
+          "name": "bytes",
+          "type": {
+            "base_type": "Vector",
+            "element": "UByte",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 4,
+          "offset": 12,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "4"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "catalog_revision",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "descriptor_sha256",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "kind",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "root",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 3,
+          "offset": 10,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "3"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//artifacts.fbs"
+    },
+    {
+      "name": "ToolsFrontend.Runtime.V1.RevisionPin",
+      "fields": [
+        {
+          "name": "namespace",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "resource",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "revision",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "snapshot_sha256",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 3,
+          "offset": 10,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "3"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//artifacts.fbs"
+    },
+    {
+      "name": "ToolsFrontend.Runtime.V1.SealUpload",
+      "fields": [
+        {
+          "name": "artifact_id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "namespace",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "upload_id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "attributes": [
+        {
+          "key": "runtime_catalog",
+          "value": "tools.artifacts/v1"
+        },
+        {
+          "key": "runtime_kind",
+          "value": "artifact.seal-upload/v1"
+        }
+      ],
+      "declaration_file": "//artifacts.fbs"
+    },
+    {
+      "name": "ToolsFrontend.Runtime.V1.UploadView",
+      "fields": [
+        {
+          "name": "offset",
+          "type": {
+            "base_type": "ULong",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "sealed_artifact_id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "upload_id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "attributes": [
+        {
+          "key": "runtime_catalog",
+          "value": "tools.artifacts/v1"
+        },
+        {
+          "key": "runtime_kind",
+          "value": "artifact.upload-view/v1"
+        }
+      ],
+      "declaration_file": "//artifacts.fbs"
+    }
+  ],
+  "enums": [
+
+  ],
+  "file_ident": "TFA1",
+  "file_ext": "",
+  "root_table": {
+    "name": "ToolsFrontend.Runtime.V1.ArtifactDescriptor",
+    "fields": [
+      {
+        "name": "blob",
+        "type": {
+          "base_type": "Obj",
+          "element": "None",
+          "index": 5,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 1,
+        "offset": 6,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": true,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "1"
+          },
+          {
+            "key": "required",
+            "value": "0"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "declared_media_type",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 3,
+        "offset": 10,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": true,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "3"
+          },
+          {
+            "key": "required",
+            "value": "0"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "descriptor",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 8,
+        "offset": 20,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "8"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "key",
+        "type": {
+          "base_type": "Obj",
+          "element": "None",
+          "index": 2,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 0,
+        "offset": 4,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": true,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "0"
+          },
+          {
+            "key": "required",
+            "value": "0"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "kind",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 7,
+        "offset": 18,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "7"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "original_name",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 2,
+        "offset": 8,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "2"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "partial",
+        "type": {
+          "base_type": "Bool",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 1,
+          "element_size": 1
+        },
+        "id": 9,
+        "offset": 22,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "9"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "producer_attempt",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 5,
+        "offset": 14,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "5"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "sources",
+        "type": {
+          "base_type": "Vector",
+          "element": "Obj",
+          "index": 7,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 4
+        },
+        "id": 6,
+        "offset": 16,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "6"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "verified_media_type",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 4,
+        "offset": 12,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "4"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      }
+    ],
+    "is_struct": false,
+    "minalign": 1,
+    "bytesize": 0,
+    "attributes": [
+      {
+        "key": "runtime_catalog",
+        "value": "tools.artifacts/v1"
+      },
+      {
+        "key": "runtime_kind",
+        "value": "artifact.descriptor/v1"
+      }
+    ],
+    "declaration_file": "//artifacts.fbs"
+  },
+  "services": [
+
+  ],
+  "advanced_features": 0,
+  "fbs_files": [
+    {
+      "filename": "//artifacts.fbs",
+      "included_filenames": [
+
+      ]
+    }
+  ]
+}

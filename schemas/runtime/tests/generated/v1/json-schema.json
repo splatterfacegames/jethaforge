@@ -1,0 +1,17 @@
+{
+  "$defs": {
+    "RetainedRuntimePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

@@ -2,8 +2,12 @@
 #[allow(unused_imports)]
 pub mod control_generated;
 pub use control_generated::app::control::v1::*;
+mod preflight;
+pub use preflight::{DecodeLimits,DecodeBudget};
 mod projection;
 pub use projection::Codec;
+mod catalog;
+pub use catalog::{CatalogDispatch,RegisteredCodec};
 #[path = "generated/projection_generated.rs"]
 mod projection_generated;
 /// Standalone common-record codec. Apps inject their descriptor and registered payload codecs.
@@ -18,3 +22,5 @@ pub fn common_codec() -> Codec<'static> {
         decode_raw: projection_generated::decode_raw,
     }
 }
+
+pub mod releases;
