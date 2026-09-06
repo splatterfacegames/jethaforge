@@ -45,8 +45,8 @@ export class BrowserWindowBroker {
   if(bytes.length>128*1024)throw new Error('Host message limit exceeded');
   const q=hostCodec.decodeJson('HostMessage',bytes);
   if(!valid(label)||!valid(q.app_id))throw new Error('Invalid host identifier');
+  for(const [id,w] of this.records)if(w.window?.closed)this.close(id);
   if(q.operation!=='end_session'){
-   for(const [id,w] of this.records)if(w.window?.closed)this.close(id);
    for(const t of this.transfers.values())if(t.status==='pending'&&Date.now()>=t.deadline){t.status='cancelled';this.records.get(t.destination)?.window?.close();}
   }
   if(q.operation==='bootstrap'){
