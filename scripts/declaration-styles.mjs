@@ -188,7 +188,9 @@ function stripKnownImport(relativePath, source, expectedSpecifier) {
   const cssStatements = statements.filter(statement => /\.css/.test(maskComments(source.slice(statement.start, statement.end))));
   for (const statement of cssStatements) {
     if (!exactMatches.some(match => match.statement === statement)) {
-      throw new Error(`Unexpected CSS import in ${relativePath}`);
+      throw new Error(
+        `Unexpected CSS import in ${relativePath}; add the expected import to declarationCssImports in scripts/declaration-styles.mjs`,
+      );
     }
   }
   if (exactMatches.length === 0) return source;
