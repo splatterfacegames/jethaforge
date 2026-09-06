@@ -19,6 +19,8 @@ use std::f64::consts::TAU;
 
 mod composed;
 pub use composed::composed_interval_length;
+mod composed_point;
+pub use composed_point::{ComposedPointEstimate, composed_point_at_length};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ParameterInterval {
@@ -499,6 +501,18 @@ fn cubic_derivative_length_with_work_limit(
     max_depth: u32,
     work_limit: usize,
 ) -> Result<I> {
+    cubic_derivative_length_counted(derivative, error, max_depth, work_limit)
+        .map(|(bound, _)| bound)
+}
+
+// The count is the actual number of derivative bounds computed. A failed call
+// stops its caller; successful nested searches can debit one aggregate budget.
+fn cubic_derivative_length_counted(
+    derivative: [IP; 3],
+    error: f64,
+    max_depth: u32,
+    work_limit: usize,
+) -> Result<(I, usize)> {
     // One global certificate, with the largest unresolved contribution refined
     // first. Cached parent sums avoid O(n²) rescans and keep every aggregation
     // rounded outwards. A depth-limited leaf remains in the certificate while
@@ -532,7 +546,7 @@ fn cubic_derivative_length_with_work_limit(
     loop {
         let total = nodes[0].bound;
         if total.half_width() <= error {
-            return Ok(total);
+            return Ok((total, nodes.len()));
         }
         let Some(leaf) = pending.pop() else {
             return Err(limit(

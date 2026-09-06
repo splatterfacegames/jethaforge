@@ -27,6 +27,16 @@ arithmetic, depth or work budgets return an explicit error. This API is for call
 original fractional references; passing already rounded endpoints to `interval_length` cannot
 recover lost source information. See the [independent composed-length review](implementation/reports/composed-interval-length-review.md).
 
+`curve_ops::composed_point_at_length` retains the same original nested map while locating
+an exact requested physical distance. It returns the original native parameter, a point,
+and separate arclength-residual and position bounds that include native-parameter rounding
+and curve evaluation. One cumulative work budget covers every inversion trial and prefix
+integration. A nominal total lying inside its measurement uncertainty is not silently
+accepted as an exact distance; callers with a measured-endpoint convention request zero
+on the reversed span and retain their own total/displacement uncertainty. See the
+[point contract](implementation/reports/composed-point.md) and its
+[independent numerical review](implementation/reports/composed-point-review.md).
+
 Offsets support analytical constant line/arc cases and bounded curved/variable-width candidates,
 with explicit collapse, self-intersection and unresolved-topology findings. They do not yet
 enumerate resolved lobes of self-intersecting offsets. See [offset scope](implementation/reports/curve-offset.md)
