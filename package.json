@@ -16,6 +16,10 @@
     "scripts/contracts",
     "packages/contracts/python",
     "packages/contracts/fixtures",
+    "packages/documents/python/**/*.py",
+    "packages/documents/python/**/*.json",
+    "packages/workers/python/**/*.py",
+    "packages/workers/python/**/*.json",
     "README.md",
     "docs"
   ],
@@ -25,6 +29,15 @@
     "./contracts/metadata": "./schemas/generated/projection.json",
     "./contracts/python": "./packages/contracts/python/tools_frontend_contracts/__init__.py",
     "./contracts/fixtures/*": "./packages/contracts/fixtures/*",
+    "./runtime-contracts": {
+      "types": "./dist/types/runtime-contracts/src/index.d.ts",
+      "import": "./dist/runtime-contracts/index.js"
+    },
+    "./runtime-contracts/metadata": "./schemas/runtime/generated/projection.json",
+    "./runtime-contracts/python": "./packages/workers/python/tools_frontend_worker/generated/codec.py",
+    "./documents/python": "./packages/documents/python/tools_frontend_documents/__init__.py",
+    "./documents/runtime-manifest": "./packages/documents/python/runtime-manifest.json",
+    "./documents/bootstrap": "./packages/documents/python/bootstrap_runtime.py",
     "./ui": {
       "types": "./dist/types/ui/src/index.d.ts",
       "import": "./dist/ui/index.js"

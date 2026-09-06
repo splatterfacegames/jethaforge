@@ -1,0 +1,4 @@
+namespace RuntimeFixture.V1;
+table RetainedRuntimePayload { value:ulong(id:0); }
+root_type RetainedRuntimePayload;
+file_identifier "RTF1";

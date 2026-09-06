@@ -1,0 +1,30 @@
+namespace ToolsFrontend.Runtime.V1;
+attribute "runtime_catalog";
+attribute "runtime_kind";
+attribute "correlation";
+
+table RevisionPin { namespace:string(required,id:0); resource:string(required,id:1); revision:string(required,id:2); snapshot_sha256:string(required,id:3); }
+table BlobRef { sha256:string(required,id:0); byte_count:ulong(id:1); }
+table ArtifactKey { namespace:string(required,id:0); artifact_id:string(required,id:1); }
+table ArtifactInput { key:ArtifactKey(required,id:0); blob:BlobRef(required,id:1); }
+table BoundPayload { catalog_revision:string(required,id:0); kind:string(required,id:1); descriptor_sha256:string(required,id:2); root:string(required,id:3); bytes:[ubyte](required,id:4); }
+table ArtifactDescriptor (runtime_catalog:"tools.artifacts/v1",runtime_kind:"artifact.descriptor/v1") {
+  key:ArtifactKey(required,id:0); blob:BlobRef(required,id:1); original_name:string(id:2);
+  declared_media_type:string(required,id:3); verified_media_type:string(id:4); producer_attempt:string(id:5);
+  sources:[RevisionPin](id:6); kind:string(id:7); descriptor:string(id:8); partial:bool(id:9);
+}
+table BeginUpload (runtime_catalog:"tools.artifacts/v1",runtime_kind:"artifact.begin-upload/v1") {
+  namespace:string(required,id:0); upload_id:string(required,id:1); declared_bytes:ulong(id:2);
+  maximum_bytes:ulong(id:3); expected_sha256:string(id:4); original_name:string(required,id:5); declared_media_type:string(required,id:6);
+}
+table UploadView (runtime_catalog:"tools.artifacts/v1",runtime_kind:"artifact.upload-view/v1") {
+  upload_id:string(required,id:0); offset:ulong(id:1); sealed_artifact_id:string(id:2);
+}
+table SealUpload (runtime_catalog:"tools.artifacts/v1",runtime_kind:"artifact.seal-upload/v1") {
+  namespace:string(required,id:0); upload_id:string(required,id:1); artifact_id:string(required,id:2);
+}
+table ArtifactRead (runtime_catalog:"tools.artifacts/v1",runtime_kind:"artifact.read/v1") {
+  key:ArtifactKey(required,id:0); offset:ulong(id:1); count:uint(id:2);
+}
+root_type ArtifactDescriptor;
+file_identifier "TFA1";

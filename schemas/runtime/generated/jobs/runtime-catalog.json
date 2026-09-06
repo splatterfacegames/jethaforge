@@ -1,0 +1,42 @@
+[
+  {
+    "catalog_revision": "tools.jobs/v1",
+    "correlation": null,
+    "descriptor_sha256": "ae52562222d2db48f7b0bcad8c2253444f678781d7d2164d5738b69c66318a21",
+    "input_type": "ToolsFrontend.Runtime.V1.AttemptView",
+    "kind": "job.attempt/v1",
+    "root": "AttemptView"
+  },
+  {
+    "catalog_revision": "tools.jobs/v1",
+    "correlation": null,
+    "descriptor_sha256": "ae52562222d2db48f7b0bcad8c2253444f678781d7d2164d5738b69c66318a21",
+    "input_type": "ToolsFrontend.Runtime.V1.CancelJob",
+    "kind": "job.cancel/v1",
+    "root": "CancelJob"
+  },
+  {
+    "catalog_revision": "tools.jobs/v1",
+    "correlation": null,
+    "descriptor_sha256": "ae52562222d2db48f7b0bcad8c2253444f678781d7d2164d5738b69c66318a21",
+    "input_type": "ToolsFrontend.Runtime.V1.JobView",
+    "kind": "job.view/v1",
+    "root": "JobView"
+  },
+  {
+    "catalog_revision": "tools.jobs/v1",
+    "correlation": null,
+    "descriptor_sha256": "ae52562222d2db48f7b0bcad8c2253444f678781d7d2164d5738b69c66318a21",
+    "input_type": "ToolsFrontend.Runtime.V1.RetryJob",
+    "kind": "job.retry/v1",
+    "root": "RetryJob"
+  },
+  {
+    "catalog_revision": "tools.jobs/v1",
+    "correlation": null,
+    "descriptor_sha256": "ae52562222d2db48f7b0bcad8c2253444f678781d7d2164d5738b69c66318a21",
+    "input_type": "ToolsFrontend.Runtime.V1.RuntimeEvent",
+    "kind": "job.event/v1",
+    "root": "RuntimeEvent"
+  }
+]

@@ -1,0 +1,47 @@
+include "jobs.fbs";
+namespace ToolsFrontend.Runtime.V1;
+
+table WorkerFrame (runtime_catalog:"tools.worker/v1",runtime_kind:"worker.frame/v1") {
+  protocol_version:uint=1(id:0); session_id:string(required,id:1); sequence:ulong(id:2);
+  kind:string(required,id:3); payload_catalog_revision:string(required,id:4); payload_descriptor:string(required,id:5);
+  payload:[ubyte](required,id:6); request_id:string(id:7); reply_to:string(id:8);
+}
+table WorkerNegotiatedLimits { frame_bytes:uint(id:0); chunk_bytes:uint(id:1); queue_frames:uint(id:2); heartbeat_interval_ms:ulong(id:3); heartbeat_timeout_ms:ulong(id:4); }
+table WorkerHello (runtime_catalog:"tools.worker/v1",runtime_kind:"worker.hello/v1",correlation:"request") {
+  versions:[uint](required,id:0); host_nonce:string(required,id:1); executor:ExecutorBinding(required,id:2);
+  limits:WorkerNegotiatedLimits(required,id:3); capabilities:[string](required,id:4);
+}
+table WorkerReady (runtime_catalog:"tools.worker/v1",runtime_kind:"worker.ready/v1",correlation:"reply") {
+  selected_version:uint(id:0); host_nonce:string(required,id:1); executor:ExecutorBinding(required,id:2);
+  limits:WorkerNegotiatedLimits(required,id:3); capabilities:[string](required,id:4);
+}
+table WorkerInputToken { artifact_id:string(required,id:0); token:string(required,id:1); }
+table WorkerOutputToken { token:string(required,id:0); kind:string(required,id:1); media_type:string(required,id:2); claimed_sha256:string(id:3); claimed_bytes:ulong= null (id:4); partial:bool(id:5); }
+table WorkerDependency { name:string(required,id:0); version:string(required,id:1); sha256:string(required,id:2); }
+table WorkerStart (runtime_catalog:"tools.worker/v1",runtime_kind:"worker.start/v1",correlation:"request") {
+  request_id:string(required,id:0); namespace:string(required,id:1); job_id:string(required,id:2); attempt_id:string(required,id:3);
+  generation:ulong(id:4); controller_epoch:ulong(id:5); launch_id:string(required,id:6); executor:ExecutorBinding(required,id:7);
+  sources:[RevisionPin](required,id:8); artifacts:[ArtifactInput](required,id:9); input_tokens:[WorkerInputToken](required,id:10);
+  parameters:BoundPayload(required,id:11); budget:JobBudget(required,id:12);
+}
+table WorkerProgress (runtime_catalog:"tools.worker/v1",runtime_kind:"worker.progress/v1",correlation:"event") {
+  fence:AttemptFence(required,id:0); stage_id:string(required,id:1); completed:ulong= null (id:2); total:ulong= null (id:3); fraction:double= null (id:4); message:string(id:5);
+}
+table WorkerPing (runtime_catalog:"tools.worker/v1",runtime_kind:"worker.ping/v1",correlation:"request") { nonce:string(required,id:0); fence:AttemptFence(id:1); }
+table WorkerPong (runtime_catalog:"tools.worker/v1",runtime_kind:"worker.pong/v1",correlation:"reply") { nonce:string(required,id:0); fence:AttemptFence(id:1); }
+table WorkerCancel (runtime_catalog:"tools.worker/v1",runtime_kind:"worker.cancel/v1",correlation:"request") { fence:AttemptFence(required,id:0); control_operation_id:string(required,id:1); }
+table WorkerCompleted (runtime_catalog:"tools.worker/v1",runtime_kind:"worker.completed/v1",correlation:"reply") {
+  fence:AttemptFence(required,id:0); result:BoundPayload(required,id:1); outputs:[WorkerOutputToken](required,id:2); dependencies:[WorkerDependency](required,id:3); diagnostic:BoundPayload(id:4);
+}
+table WorkerFailed (runtime_catalog:"tools.worker/v1",runtime_kind:"worker.failed/v1",correlation:"reply") {
+  fence:AttemptFence(required,id:0); code:string(required,id:1); detail:string(id:2); outputs:[WorkerOutputToken](id:3);
+}
+table WorkerCancelled (runtime_catalog:"tools.worker/v1",runtime_kind:"worker.cancelled/v1",correlation:"reply") {
+  fence:AttemptFence(required,id:0); code:string(required,id:1); detail:string(id:2); outputs:[WorkerOutputToken](id:3);
+}
+table BundleFile { path:string(required,id:0); sha256:string(required,id:1); byte_count:ulong(id:2); }
+table BundleManifest (runtime_catalog:"tools.worker/v1",runtime_kind:"worker.bundle/v1") {
+  schema:string(required,id:0); platform:string(required,id:1); python_version:string(required,id:2); files:[BundleFile](required,id:3); dependencies:[WorkerDependency](required,id:4);
+}
+root_type WorkerFrame;
+file_identifier "TFW1";

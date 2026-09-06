@@ -1,0 +1,8 @@
+{
+  "name": "@tools-frontend/runtime-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": { "flatbuffers": "25.9.23" }
+}

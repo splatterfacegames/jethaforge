@@ -136,6 +136,43 @@ describe('Modal presentation and pointer dismissal', () => {
   });
 });
 
+describe('Modal accessible naming', () => {
+  it('uses an existing title as the dialog name', () => {
+    render(<Modal isOpen onClose={() => {}} title="Build options">Body</Modal>);
+
+    expect(screen.getByRole('dialog', { name: 'Build options' })).toBeInTheDocument();
+  });
+
+  it('uses an explicit aria-label for a titleless dialog', () => {
+    render(<Modal isOpen onClose={() => {}} aria-label="Build options">Body</Modal>);
+
+    expect(screen.getByRole('dialog', { name: 'Build options' })).toBeInTheDocument();
+  });
+
+  it('uses the text referenced by an explicit aria-labelledby', () => {
+    render(<><p id="dialog-label">Choose a build</p><Modal isOpen onClose={() => {}} aria-labelledby="dialog-label">Body</Modal></>);
+
+    expect(screen.getByRole('dialog', { name: 'Choose a build' })).toBeInTheDocument();
+  });
+
+  it('prefers an explicit aria-label over an existing title', () => {
+    render(<Modal isOpen onClose={() => {}} title="Generated title" aria-label="Preferred name">Body</Modal>);
+
+    expect(screen.getByRole('dialog', { name: 'Preferred name' })).toBeInTheDocument();
+  });
+
+  it('falls back to Dialog when naming inputs are absent or blank', () => {
+    const { rerender } = render(<Modal isOpen onClose={() => {}}>Body</Modal>);
+    expect(screen.getByRole('dialog', { name: 'Dialog' })).toBeInTheDocument();
+
+    rerender(<Modal isOpen onClose={() => {}} aria-label="   ">Body</Modal>);
+    expect(screen.getByRole('dialog', { name: 'Dialog' })).toBeInTheDocument();
+
+    rerender(<Modal isOpen onClose={() => {}} aria-labelledby="  ">Body</Modal>);
+    expect(screen.getByRole('dialog', { name: 'Dialog' })).toBeInTheDocument();
+  });
+});
+
 
 it('supports confirmation actions and disables them while loading', () => {
   const confirm = vi.fn();

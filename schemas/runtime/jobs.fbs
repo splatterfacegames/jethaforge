@@ -1,0 +1,38 @@
+include "artifacts.fbs";
+namespace ToolsFrontend.Runtime.V1;
+
+enum JobObservation:ubyte { Queued, Starting, Running, Cancelling, Unreachable, Terminal }
+enum JobOutcome:ubyte { Succeeded, Failed, Cancelled, TimedOut, Refused }
+enum JobDesired:ubyte { Active, Cancel }
+enum JobCleanup:ubyte { Unknown, Confirmed }
+table ExecutorBinding {
+  executor_id:string(required,id:0); executor_version:string(required,id:1); bundle_sha256:string(required,id:2);
+  catalog_revision:string(required,id:3); kind:string(required,id:4); input_descriptor:string(required,id:5); result_descriptor:string(required,id:6);
+}
+table JobBudget {
+  wall_time_ms:ulong(id:0); process_memory_bytes:ulong(id:1); scratch_bytes:ulong(id:2);
+  output_bytes:ulong(id:3); output_count:uint(id:4); max_processes:uint(id:5);
+}
+table AttemptFence {
+  namespace:string(required,id:0); job_id:string(required,id:1); attempt_id:string(required,id:2);
+  generation:ulong(id:3); controller_epoch:ulong(id:4); launch_id:string(required,id:5);
+}
+table JobView (runtime_catalog:"tools.jobs/v1",runtime_kind:"job.view/v1") {
+  namespace:string(required,id:0); job_id:string(required,id:1); revision:string(required,id:2); sequence:ulong(id:3);
+  current_attempt_id:string(required,id:4); generation:ulong(id:5); desired:JobDesired(id:6); observation:JobObservation(id:7);
+  outcome:JobOutcome = null (id:8); cleanup:JobCleanup(id:9); sources:[RevisionPin](id:10); artifacts:[ArtifactInput](id:11);
+  executor:ExecutorBinding(id:12); budget:JobBudget(id:13); progress:JobProgress(id:14); result:BoundPayload(id:15);
+}
+table JobProgress { stage_id:string(required,id:0); completed:ulong= null (id:1); total:ulong= null (id:2); fraction:double= null (id:3); message:string(id:4); }
+table AttemptView (runtime_catalog:"tools.jobs/v1",runtime_kind:"job.attempt/v1") {
+  fence:AttemptFence(required,id:0); observation:JobObservation(id:1); outcome:JobOutcome = null (id:2); cleanup:JobCleanup(id:3);
+  predecessor_attempt_id:string(id:4); result:BoundPayload(id:5); diagnostic:BoundPayload(id:6);
+}
+table RuntimeEvent (runtime_catalog:"tools.jobs/v1",runtime_kind:"job.event/v1") {
+  stream:string(required,id:0); cursor:ulong(id:1); namespace:string(required,id:2); job_id:string(required,id:3);
+  job_revision:string(required,id:4); job_sequence:ulong(id:5); attempt_id:string(required,id:6); kind:string(required,id:7); details:BoundPayload(id:8);
+}
+table CancelJob (runtime_catalog:"tools.jobs/v1",runtime_kind:"job.cancel/v1") { job_id:string(required,id:0); attempt_id:string(required,id:1); generation:ulong(id:2); }
+table RetryJob (runtime_catalog:"tools.jobs/v1",runtime_kind:"job.retry/v1") { job_id:string(required,id:0); prior_attempt_id:string(required,id:1); generation:ulong(id:2); }
+root_type JobView;
+file_identifier "TFJ1";

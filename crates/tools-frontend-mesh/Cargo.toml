@@ -1,0 +1,9 @@
+[package]
+name = "tools-frontend-mesh"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "tools_frontend_mesh"
+path = "src/lib.rs"

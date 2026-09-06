@@ -1,0 +1,9 @@
+{
+  "files": {
+    "crates/tools-frontend-contracts/src/releases/v1.rs": "a69109bab7924e234cb0e17feff165c01266883002fbed65dc1620cadfa85644",
+    "packages/contracts/python/tools_frontend_contracts/releases/v1.py": "c0db0aa0c8b5e4997db993ba1412e67a614b491d0e94baa48d4da9e25219eeb1",
+    "packages/contracts/src/releases/v1.ts": "bfe6c53bce691f8dc396c26001ad978c95c7abc8d75001828cdfa3b354b1f397"
+  },
+  "published_shared_revision": "676d4258f353c8979d859803b5da5344562abe93",
+  "release": "codec/v1"
+}

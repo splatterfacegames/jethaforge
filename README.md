@@ -14,12 +14,15 @@ The library owns everything that is not application-specific: workspace interact
 | `@jethac/tools-frontend-stack/ui/styles.css` | Shared component styles; import explicitly |
 | `@jethac/tools-frontend-stack/viewports` | SVG 2D and Three.js 3D viewports, camera controls, picking, selection, resource lifecycle and polygon triangulation |
 | `@jethac/tools-frontend-stack/contracts` | Generated common records and descriptor-driven FlatBuffers/JSON projection |
+| `@jethac/tools-frontend-stack/runtime-contracts` | Generated artifact, job and worker records with bounded Rust/TypeScript/Python facades |
 | `@jethac/tools-frontend-stack/client` | Bounded binary HTTP transport and a namespaced persistent pending-operation journal |
 | `@jethac/tools-frontend-stack/host` | Browser and Tauri window sessions, acknowledged panel transfers, ownership snapshots and return notifications |
 | Rust `tools-frontend-contracts` | Common generated records, validation and descriptor-driven projection |
 | Rust `tools-frontend-host-tauri` | Tauri plugin creating real additional native windows and owning the panel registry |
-| Rust `tools-frontend-geometry` | Finite curves, polygon validation, bounds/transforms and arclength correspondence |
-| Rust `tools-frontend-store` | Idempotent operation receipts, revisioned immutable snapshots, history, events and artifact blobs |
+| Rust `tools-frontend-geometry` | Finite curves, bounded curve operations, boundary validation, arclength correspondence and qualified offsets |
+| Rust `tools-frontend-mesh` | Surface validation, transforms, stable anchors, BVH queries and plane sections |
+| Rust `tools-frontend-store` | Idempotent operation receipts, immutable snapshots/history/events, artifact blobs and durable job/attempt transitions |
+| Packaged document resources | Python raster/PDF decoding and OCR, with a pinned Windows Tesseract acquisition manifest |
 | Packaged contract resources | Common `.fbs`/metadata, pinned generator, Python bridge/generated accessors and portability fixtures |
 
 ## Compose an application
@@ -96,4 +99,4 @@ cargo test --workspace
 
 Node 24.15 or newer is the current tooling baseline. Manifests and lockfiles pin the tested dependencies. The root package's `prepare` builds ESM and TypeScript declarations; React is a peer dependency. Consume an immutable Git commit in both npm and Cargo, as described in [adoption](docs/adoption.md). A local link is useful during coordinated development but does not establish a reproducible released dependency.
 
-This is an implemented foundation with scoped tests, independent review and actual Atelier browser/native verification. The consumer checks exercised successful GPU rendering, real native drag-out windows, shared-project edits, reload ownership and OS close/return. A complete reconnecting client, job/worker framework, general agent adapters and all host capabilities remain open. [Runtime stack](docs/runtime-stack.md) · [Protocol](docs/protocol.md) · [Implementation status](docs/status.md)
+This is an implemented foundation with scoped tests, independent review and actual Atelier browser/native verification. The consumer checks exercised successful GPU rendering, real native drag-out windows, shared-project edits, reload ownership and OS close/return. The newer numerical, document and job primitives have separate acceptance boundaries in [status](docs/status.md); they do not yet provide an integrated worker host. A complete reconnecting client, process supervisor, general agent adapters and all host capabilities remain open. [Runtime stack](docs/runtime-stack.md) · [Protocol](docs/protocol.md) · [Adoption](docs/adoption.md)
