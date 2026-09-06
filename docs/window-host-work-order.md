@@ -1,0 +1,17 @@
+# Shared native windows and panel transfer work order
+
+User explicitly requires dragging a docked subwindow outside the main application window to spawn another native application window holding that panel. Multiple windows share one project authority and library infrastructure; panels can return/redock. Closing a secondary window returns its panel ownership without discarding document work.
+
+Own `packages/host/`, `crates/tools-frontend-host-tauri/`, `schemas/host/`, `docs/window-host-status.md`. Root handles manifests/build exports/native app bootstrapping. Coordinate interface directly with `/root/shared_docking_hotbox` (owns shared docking/UI) and send root the chosen API promptly. Do not edit docking, app or common protocol files without coordination.
+
+Implement an app-neutral host interface with actual Tauri 2 native window adapter and a browser development adapter. Native plugin registration should be callable from an app's Tauri Builder. A secondary window loads the same application entrypoint with an explicit validated window/session identity. It renders the same shared shell with the transferred registered panel IDs and project reference. Domain documents remain in the app's authority, not serialized through copied React state.
+
+Panel transfer is acknowledged: prepare destination/transfer ID and captured source layout; create/show destination and wait for its registered readiness/acceptance; only then remove ownership from source. Failure/timeout/window cancellation retains source panels. Transfers and close/return flows are idempotent and bind app/project/source/destination/window generations. Report unsupported host behavior explicitly. Native close should return panels to a live main window; reopening/restoring a project must not permanently lose orphaned panel IDs after a crash. Persist/restore layout intent via app-namespaced library storage as appropriate.
+
+Cross TypeScript/Rust window control uses generated FlatBuffers, with host `.fbs` records and existing generic codec/generator machinery. Do not add hand-maintained duplicate JSON operation schemas. Tauri transport wrappers may carry binary byte arrays. Schemas/common are owned by implement_contracts; place host extension under schemas/host and coordinate generation with that agent. Use validated bounded labels/routes/title/geometry; no arbitrary external URLs or shell commands from detach requests.
+
+Expose enough UI integration for drag-out and an accessible Move to new window action, reattach and close/return. The shared docking layer owns source pointer/drop UI; the host owns OS windows and transfer records. Browser adapter may use same-origin window.open and a channel/ack handshake, with clear popup-blocked error handling. Native adapter is required; browser popups alone do not satisfy user intent.
+
+Tests first: acknowledged ownership transfer, destination failure/timeout/duplicate/stale ack, close returning panel, two-window registry state, malformed/foreign URL/label rejection, binary TS/Rust round-trip. Compile Tauri plugin on current Windows host and provide exact plugin/init/frontend API and capability configuration to root. Root will instantiate it in Atelier and verify actual multiwindow behavior; tests of pure registries must not claim native UI runtime verification.
+
+No commits/pushes or unrelated repo changes. Keep implementation reusable and report exact unsupported cases and execution evidence.

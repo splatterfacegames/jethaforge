@@ -1,0 +1,59 @@
+import { describe, expect, it, vi } from 'vitest';
+import { PerspectiveCamera, Raycaster, Vector2 } from 'three';
+import { MeshScene, validateMesh } from './scene3d';
+
+const triangle = () => ({ entityId: 'panel', revision: 7, positions: new Float32Array([-1, -1, 0, 1, -1, 0, 0, 1, 0]) });
+describe('3D render input ownership', () => {
+  it('rejects malformed positions, indices, normals, transforms and duplicate IDs', () => {
+    expect(() => validateMesh({ ...triangle(), positions: new Float32Array([0, 1]) })).toThrow();
+    expect(() => validateMesh({ ...triangle(), positions: new Float32Array([0, 0, NaN]) })).toThrow();
+    expect(() => validateMesh({ ...triangle(), indices: new Uint16Array([0, 1, 3]) })).toThrow();
+    expect(() => validateMesh({ ...triangle(), normals: new Float32Array([0, 0, 1]) })).toThrow();
+    expect(() => validateMesh({ ...triangle(), transform: { scale: [1, Infinity, 1] } })).toThrow();
+    const scene = new MeshScene();
+    expect(() => scene.update([triangle(), triangle()])).toThrow();
+    expect(scene.group.children).toHaveLength(0);
+  });
+  it('owns cloned buffers and retains geometry through selection changes', () => {
+    const input = triangle();
+    const scene = new MeshScene(); scene.update([input]);
+    const mesh = scene.group.children[0] as import('three').Mesh;
+    input.positions[0] = 99;
+    expect(mesh.geometry.getAttribute('position').getX(0)).toBe(-1);
+    scene.setSelection(['panel']);
+    expect(scene.group.children[0]).toBe(mesh);
+    expect((mesh.material as import('three').MeshStandardMaterial).emissive.getHex()).not.toBe(0);
+    scene.setSelection([]);
+    expect((mesh.material as import('three').MeshStandardMaterial).emissive.getHex()).toBe(0);
+    scene.dispose();
+  });
+  it('preserves the old scene if any replacement input is invalid', () => {
+    const scene = new MeshScene(); scene.update([triangle()]);
+    const old = scene.group.children[0];
+    expect(() => scene.update([{ ...triangle(), positions: new Float32Array([NaN]) }])).toThrow();
+    expect(scene.group.children[0]).toBe(old);
+    scene.dispose();
+  });
+  it('releases geometry and material on replacement and idempotent disposal', () => {
+    const scene = new MeshScene(); scene.update([triangle()]);
+    const mesh = scene.group.children[0] as import('three').Mesh;
+    const geometryDisposed = vi.fn(); const materialDisposed = vi.fn();
+    mesh.geometry.addEventListener('dispose', geometryDisposed);
+    (mesh.material as import('three').Material).addEventListener('dispose', materialDisposed);
+    scene.update([{ ...triangle(), revision: 8 }]);
+    expect(geometryDisposed).toHaveBeenCalledTimes(1); expect(materialDisposed).toHaveBeenCalledTimes(1);
+    const replacement = scene.group.children[0] as import('three').Mesh;
+    const replacementDisposed = vi.fn(); replacement.geometry.addEventListener('dispose', replacementDisposed);
+    scene.dispose(); scene.dispose();
+    expect(replacementDisposed).toHaveBeenCalledTimes(1);
+    expect(scene.group.children).toHaveLength(0);
+  });
+  it('raycasts the presented entity revision and excludes hidden meshes', () => {
+    const scene = new MeshScene(); scene.update([triangle()]);
+    const camera = new PerspectiveCamera(45, 1, 0.1, 100); camera.position.z = 5; camera.updateMatrixWorld();
+    const ray = new Raycaster(); ray.setFromCamera(new Vector2(0, 0), camera);
+    expect(scene.pick(ray)).toMatchObject({ entityId: 'panel', revision: 7, point: [0, 0, 0] });
+    scene.update([{ ...triangle(), revision: 8, visible: false }]);
+    expect(scene.pick(ray)).toBeNull(); scene.dispose();
+  });
+});

@@ -1,0 +1,392 @@
+{
+  "$defs": {
+    "ArtifactRef": {
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "byte_count": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "source_revision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "sha256",
+        "source_revision"
+      ],
+      "type": "object"
+    },
+    "ChangeEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "operation_id": {
+          "type": "string"
+        },
+        "resource_sequence": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "target",
+        "revision",
+        "operation_id"
+      ],
+      "type": "object"
+    },
+    "FieldError": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "pointer": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pointer",
+        "detail"
+      ],
+      "type": "object"
+    },
+    "Frame": {
+      "additionalProperties": false,
+      "properties": {
+        "entity_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 1000000,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "indices": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1000000,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mesh_revision": {
+          "type": "string"
+        },
+        "positions": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "producer": {
+          "type": "string"
+        },
+        "schema": {
+          "type": "string"
+        },
+        "sequence": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "source_revision": {
+          "type": "string"
+        },
+        "time_s": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "schema",
+        "source_revision",
+        "mesh_revision",
+        "positions",
+        "producer"
+      ],
+      "type": "object"
+    },
+    "OperationReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "catalog_revision": {
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Problem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "event_cursor": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "input_revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "operation_id": {
+          "type": "string"
+        },
+        "output_revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resource_sequence": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1000000,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "Accepted",
+            "Running",
+            "Succeeded",
+            "Rejected",
+            "Failed",
+            0,
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        "target": {
+          "$ref": "#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "operation_id",
+        "kind",
+        "target",
+        "catalog_revision"
+      ],
+      "type": "object"
+    },
+    "OperationRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "catalog_revision": {
+          "type": "string"
+        },
+        "input_revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "operation_id": {
+          "type": "string"
+        },
+        "parameters": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "protocol_version": {
+          "type": "string"
+        },
+        "schema": {
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "schema",
+        "protocol_version",
+        "operation_id",
+        "target",
+        "kind",
+        "parameters",
+        "catalog_revision"
+      ],
+      "type": "object"
+    },
+    "Problem": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "current_revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "field_errors": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/FieldError"
+              },
+              "maxItems": 1000000,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "schema": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "code",
+        "title"
+      ],
+      "type": "object"
+    },
+    "ResourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

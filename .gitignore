@@ -1,0 +1,10 @@
+node_modules/
+dist/
+target/
+.tools/
+test-results/
+playwright-report/
+*.log
+__pycache__/
+*.pyc
+.cargo/config.toml

@@ -1,0 +1,22 @@
+namespace ToolsFrontend.Host;
+
+// The transport carries only these generated records; app documents stay in app authority.
+table HostMessage {
+  operation:string (required, id:0);
+  app_id:string (required, id:1);
+  project_id:string (id:2);
+  session_id:string (id:3);
+  window_id:string (id:4);
+  generation:uint (id:5);
+  transfer_id:string (id:6);
+  source_id:string (id:7);
+  destination_id:string (id:8);
+  panel_ids:[string] (id:9);
+  layout:string (id:10);
+  status:string (id:11);
+  owned_panel_ids:[string] (id:12);
+  // Monotonic registry revision prevents delayed state responses from resurrecting ownership.
+  ownership_revision:ulong (id:13);
+}
+root_type HostMessage;
+file_identifier "TFWH";

@@ -1,0 +1,91 @@
+import type { CSSProperties, ReactNode } from 'react';
+
+export type Revision = string | number;
+export interface EntityReference { entityId: string; revision: Revision }
+export interface Point2D { x: number; y: number }
+export interface Bounds2D { minX: number; minY: number; maxX: number; maxY: number }
+export interface Camera2D { x: number; y: number; zoom: number }
+export type Vector3Tuple = readonly [number, number, number];
+export interface MeshDescriptor extends EntityReference {
+  positions: Float32Array;
+  indices?: Uint16Array | Uint32Array;
+  normals?: Float32Array;
+  color?: string | number;
+  opacity?: number;
+  visible?: boolean;
+  wireframe?: boolean;
+  transform?: { position?: Vector3Tuple; rotation?: Vector3Tuple; scale?: Vector3Tuple };
+}
+export interface Pick3D extends EntityReference { point: [number, number, number]; faceIndex: number | null }
+export type CameraMode = 'perspective' | 'orthographic';
+export interface Viewport3DController {
+  updateMeshes(meshes: readonly MeshDescriptor[]): void;
+  setSelection(ids: readonly string[]): void;
+  fitAll(): void;
+  fitSelection(): void;
+  setCamera(mode: CameraMode): void;
+  dispose(): void;
+}
+export interface Viewport3DProps {
+  meshes: readonly MeshDescriptor[];
+  selectedIds?: readonly string[];
+  camera?: CameraMode;
+  grid?: boolean;
+  axes?: boolean;
+  units?: string;
+  axisLabels?: { x: string; y: string; z: string };
+  onPick?: (hit: Pick3D | null) => void;
+  onError?: (error: Error) => void;
+  onReady?: (controller: Viewport3DController) => void;
+  className?: string;
+  style?: CSSProperties;
+  children?: ReactNode;
+}
+export interface PathDescriptor extends EntityReference {
+  points: readonly Point2D[];
+  holes?: readonly (readonly Point2D[])[];
+  closed?: boolean;
+  controlPoints?: readonly Point2D[];
+  stroke?: string;
+  fill?: string;
+  visible?: boolean;
+}
+export interface Pick2D extends EntityReference { point: Point2D }
+export interface Pointer2D {
+  point: Point2D;
+  screen: Point2D;
+  hit: Pick2D | null;
+  shiftKey: boolean;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+}
+export interface Drag2D extends Pointer2D { start: Point2D; phase: 'start' | 'move' | 'end' | 'cancel' }
+export interface Viewport2DController {
+  fitAll(): void;
+  fitBounds(bounds: Bounds2D): void;
+  setCamera(camera: Camera2D): void;
+  getCamera(): Camera2D;
+  screenToWorld(point: Point2D): Point2D;
+  worldToScreen(point: Point2D): Point2D;
+}
+export interface Viewport2DProps {
+  paths: readonly PathDescriptor[];
+  selectedIds?: readonly string[];
+  grid?: boolean | { spacing?: number; color?: string };
+  units?: string;
+  showControlPoints?: boolean;
+  tool?: 'select' | 'pan' | 'draw';
+  onPick?: (hit: Pick2D | null) => void;
+  onPoint?: (event: Pointer2D) => void;
+  onPointerMove?: (event: Pointer2D) => void;
+  onDrag?: (event: Drag2D) => void;
+  onCameraChange?: (camera: Camera2D) => void;
+  onReady?: (controller: Viewport2DController) => void;
+  onError?: (error: Error) => void;
+  /** SVG children in world coordinates, useful for app-owned previews. */
+  renderOverlay?: (context: { camera: Camera2D; size: { width: number; height: number } }) => ReactNode;
+  className?: string;
+  style?: CSSProperties;
+  children?: ReactNode;
+}

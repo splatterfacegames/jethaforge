@@ -1,0 +1,84 @@
+{
+  "name": "@jethac/tools-frontend-stack",
+  "version": "0.1.0",
+  "description": "Shared workbench UI and FlatBuffers application contracts",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jethac/tools-frontend-stack.git"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "files": [
+    "dist",
+    "schemas",
+    "scripts/contracts",
+    "packages/contracts/python",
+    "packages/contracts/fixtures",
+    "README.md",
+    "docs"
+  ],
+  "exports": {
+    "./contracts/generator": "./scripts/contracts/generator.py",
+    "./contracts/schema": "./schemas/common/control.fbs",
+    "./contracts/metadata": "./schemas/generated/projection.json",
+    "./contracts/python": "./packages/contracts/python/tools_frontend_contracts/__init__.py",
+    "./contracts/fixtures/*": "./packages/contracts/fixtures/*",
+    "./ui": {
+      "types": "./dist/types/ui/src/index.d.ts",
+      "import": "./dist/ui/index.js"
+    },
+    "./ui/styles.css": "./dist/ui/styles.css",
+    "./contracts": {
+      "types": "./dist/types/contracts/src/index.d.ts",
+      "import": "./dist/contracts/index.js"
+    },
+    "./viewports": {
+      "types": "./dist/types/viewports/src/index.d.ts",
+      "import": "./dist/viewports/index.js"
+    },
+    "./client": {
+      "types": "./dist/types/client/src/index.d.ts",
+      "import": "./dist/client/index.js"
+    },
+    "./host": {
+      "types": "./dist/types/host/src/index.d.ts",
+      "import": "./dist/host/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepare": "npm run build"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "dependencies": {
+    "flatbuffers": "25.9.23",
+    "lucide-react": "1.41.0",
+    "three": "0.185.1"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.7",
+    "@types/node": "26.4.1",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "@types/three": "0.185.4",
+    "@vitejs/plugin-react": "6.1.1",
+    "jsdom": "30.0.1",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "typescript": "7.0.2",
+    "vite": "8.2.2",
+    "vitest": "5.0.0"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  }
+}

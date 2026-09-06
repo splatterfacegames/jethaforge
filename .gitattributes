@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.bfbs binary
+*.bin binary
+*.png binary
+*.ico binary
+**/generated/** -whitespace
+scripts/contracts/vendor/** -whitespace

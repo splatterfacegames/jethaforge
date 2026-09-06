@@ -1,0 +1,8 @@
+namespace ContractTests;
+table EvolutionFixture {
+ obsolete:string (id:0);
+ optional_count:uint = null (id:1);
+ wide:ulong = 9007199254740993 (id:2);
+}
+root_type EvolutionFixture;
+file_identifier "EVOL";

@@ -1,0 +1,811 @@
+{
+  "objects": [
+    {
+      "name": "ToolsFrontend.Host.HostMessage",
+      "fields": [
+        {
+          "name": "app_id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "destination_id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 8,
+          "offset": 20,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "8"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "generation",
+          "type": {
+            "base_type": "UInt",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 5,
+          "offset": 14,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "5"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "layout",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 10,
+          "offset": 24,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "10"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "operation",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "owned_panel_ids",
+          "type": {
+            "base_type": "Vector",
+            "element": "String",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 4
+          },
+          "id": 12,
+          "offset": 28,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "12"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "ownership_revision",
+          "type": {
+            "base_type": "ULong",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 13,
+          "offset": 30,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "13"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "panel_ids",
+          "type": {
+            "base_type": "Vector",
+            "element": "String",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 4
+          },
+          "id": 9,
+          "offset": 22,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "9"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "project_id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "session_id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 3,
+          "offset": 10,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "3"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "source_id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 7,
+          "offset": 18,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "7"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "status",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 11,
+          "offset": 26,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "11"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "transfer_id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 6,
+          "offset": 16,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "6"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "window_id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 4,
+          "offset": 12,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "4"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//window_host.fbs"
+    }
+  ],
+  "enums": [
+
+  ],
+  "file_ident": "TFWH",
+  "file_ext": "",
+  "root_table": {
+    "name": "ToolsFrontend.Host.HostMessage",
+    "fields": [
+      {
+        "name": "app_id",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 1,
+        "offset": 6,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": true,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "1"
+          },
+          {
+            "key": "required",
+            "value": "0"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "destination_id",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 8,
+        "offset": 20,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "8"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "generation",
+        "type": {
+          "base_type": "UInt",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 5,
+        "offset": 14,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "5"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "layout",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 10,
+        "offset": 24,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "10"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "operation",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 0,
+        "offset": 4,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": true,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "0"
+          },
+          {
+            "key": "required",
+            "value": "0"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "owned_panel_ids",
+        "type": {
+          "base_type": "Vector",
+          "element": "String",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 4
+        },
+        "id": 12,
+        "offset": 28,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "12"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "ownership_revision",
+        "type": {
+          "base_type": "ULong",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 8,
+          "element_size": 1
+        },
+        "id": 13,
+        "offset": 30,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "13"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "panel_ids",
+        "type": {
+          "base_type": "Vector",
+          "element": "String",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 4
+        },
+        "id": 9,
+        "offset": 22,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "9"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "project_id",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 2,
+        "offset": 8,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "2"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "session_id",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 3,
+        "offset": 10,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "3"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "source_id",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 7,
+        "offset": 18,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "7"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "status",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 11,
+        "offset": 26,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "11"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "transfer_id",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 6,
+        "offset": 16,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "6"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "window_id",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 4,
+        "offset": 12,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "4"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      }
+    ],
+    "is_struct": false,
+    "minalign": 1,
+    "bytesize": 0,
+    "declaration_file": "//window_host.fbs"
+  },
+  "services": [
+
+  ],
+  "advanced_features": 0,
+  "fbs_files": [
+    {
+      "filename": "//window_host.fbs",
+      "included_filenames": [
+
+      ]
+    }
+  ]
+}

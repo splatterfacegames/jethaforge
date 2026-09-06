@@ -1,0 +1,230 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useEffect } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DockWorkspace } from "./DockWorkspace";
+import { panelIds, type DockLayout } from "./model";
+import { createMemoryPreferenceAdapter } from "../settings";
+
+const layout: DockLayout = { version: 1, root: { kind: "split", id: "split", axis: "horizontal", ratio: .5, first: { kind: "tabs", id: "a-tabs", panels: ["a"], active: "a" }, second: { kind: "tabs", id: "b-tabs", panels: ["b"], active: "b" } }, floating: [] };
+afterEach(() => vi.useRealTimers());
+function setup(extra = {}) {
+  const action = vi.fn();
+  const changed = vi.fn();
+  const view = render(<DockWorkspace panels={[{ id: "a", title: "Canvas", viewport: true, content: <input aria-label="Editor field" /> }, { id: "b", title: "Inspector", content: <p>Properties</p> }]} defaultLayout={layout} actions={[{ id: "save", label: "Save", onInvoke: action }]} menus={[{ id: "file", label: "File", items: [{ id: "save", actionId: "save" }] }]} onLayoutChange={changed} {...extra} />);
+  const canvas = view.container.querySelector('[data-dock-panel="a"]') as HTMLElement;
+  fireEvent.pointerMove(canvas, { clientX: 100, clientY: 100 });
+  return { ...view, canvas, action, changed };
+}
+describe("DockWorkspace", () => {
+  it("maximizes on Space tap and restores the exact layout without remounting a pane", () => {
+    let mounts = 0;
+    function Pane() { useEffect(() => { mounts++; }, []); return <p>Persistent renderer</p>; }
+    const { canvas, changed } = setup({ panels: [{ id: "a", title: "Canvas", viewport: true, content: <Pane /> }, { id: "b", title: "Inspector", content: <p>Properties</p> }] });
+    const renderer = screen.getByText("Persistent renderer");
+    fireEvent.keyDown(document, { code: "Space", key: " " });
+    fireEvent.keyUp(document, { code: "Space", key: " " });
+    expect(canvas).toHaveAttribute("data-maximized", "true");
+    fireEvent.keyDown(document, { code: "Space", key: " " });
+    fireEvent.keyUp(document, { code: "Space", key: " " });
+    expect(canvas).toHaveAttribute("data-maximized", "false");
+    expect(screen.getByText("Persistent renderer")).toBe(renderer);
+    expect(mounts).toBe(1);
+    expect(changed).not.toHaveBeenCalled();
+  });
+  it("opens the shared menus on hold, invokes the registered callback, and suppresses tap", () => {
+    vi.useFakeTimers();
+    const { canvas, action } = setup();
+    canvas.focus();
+    fireEvent.keyDown(document, { code: "Space", key: " " });
+    act(() => vi.advanceTimersByTime(249));
+    expect(screen.queryByRole("dialog", { name: "Hotbox" })).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1));
+    const hotbox = screen.getByRole("dialog", { name: "Hotbox" });
+    fireEvent.click(within(hotbox).getByRole("menuitem", { name: "File" }));
+    fireEvent.click(within(hotbox).getByRole("menuitem", { name: "Save" }));
+    expect(action).toHaveBeenCalledTimes(1);
+    fireEvent.keyUp(document, { code: "Space", key: " " });
+    expect(screen.queryByRole("dialog", { name: "Hotbox" })).not.toBeInTheDocument();
+    expect(canvas).toHaveAttribute("data-maximized", "false");
+    expect(canvas).toHaveFocus();
+  });
+  it("ignores repeat, modified Space, composition, inputs, dialogs and nonviewport context", () => {
+    const { canvas, container } = setup();
+    for (const options of [{ repeat: true }, { ctrlKey: true }, { isComposing: true }, { altKey: true }, { shiftKey: true }]) {
+      fireEvent.keyDown(document, { code: "Space", key: " ", ...options }); fireEvent.keyUp(document, { code: "Space", key: " " });
+      expect(canvas).toHaveAttribute("data-maximized", "false");
+    }
+    fireEvent.keyDown(screen.getByRole("textbox"), { code: "Space", key: " " }); fireEvent.keyUp(document, { code: "Space", key: " " });
+    expect(canvas).toHaveAttribute("data-maximized", "false");
+    fireEvent.compositionStart(document); fireEvent.keyDown(document, { code: "Space", key: " " }); fireEvent.compositionEnd(document); fireEvent.keyUp(document, { code: "Space", key: " " });
+    expect(canvas).toHaveAttribute("data-maximized", "false");
+    fireEvent.pointerMove(container.querySelector('[data-dock-panel="b"]')!);
+    fireEvent.keyDown(document, { code: "Space", key: " " }); fireEvent.keyUp(document, { code: "Space", key: " " });
+    expect(canvas).toHaveAttribute("data-maximized", "false");
+  });
+  it("offers keyboard operable float/redock and keeps content identity", () => {
+    const { canvas } = setup();
+    const input = screen.getByRole("textbox");
+    fireEvent.click(within(canvas).getByRole("button", { name: "Move Canvas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Float in workspace" }));
+    expect(canvas).toHaveAttribute("data-floating", "true");
+    expect(screen.getByRole("textbox")).toBe(input);
+    fireEvent.click(within(canvas).getByRole("button", { name: "Move Canvas" }));
+    fireEvent.change(screen.getByLabelText("Target panel"), { target: { value: "b" } });
+    fireEvent.click(screen.getByRole("button", { name: "Dock left" }));
+    expect(canvas).toHaveAttribute("data-floating", "false");
+    expect(screen.getByRole("textbox")).toBe(input);
+    const split = screen.getByRole("separator");
+    const ratio = Number(split.getAttribute("aria-valuenow"));
+    fireEvent.keyDown(split, { key: "ArrowRight" });
+    expect(Number(screen.getByRole("separator").getAttribute("aria-valuenow"))).toBeGreaterThan(ratio);
+  });
+  it("drags a tab to another group and commits a split resize only at pointer release", () => {
+    const { canvas, container, changed } = setup();
+    const separator = screen.getByRole("separator");
+    fireEvent(separator, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 600, clientY: 100 }));
+    fireEvent(separator, new MouseEvent("pointermove", { bubbles: true, clientX: 650, clientY: 100 }));
+    expect(changed).not.toHaveBeenCalled();
+    fireEvent(separator, new MouseEvent("pointerup", { bubbles: true, clientX: 650, clientY: 100 }));
+    expect(changed).toHaveBeenCalledTimes(1);
+    const tab = within(canvas).getByRole("tab");
+    fireEvent(tab, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 100, clientY: 15 }));
+    fireEvent(tab, new MouseEvent("pointermove", { bubbles: true, clientX: 900, clientY: 300 }));
+    expect(screen.getByText("Add as tab")).toBeInTheDocument();
+    fireEvent(tab, new MouseEvent("pointerup", { bubbles: true, clientX: 900, clientY: 300 }));
+    expect(within(canvas).getAllByRole("tab")).toHaveLength(2);
+    expect(container.querySelector('[data-dock-panel="b"]')).toHaveAttribute("hidden");
+  });
+  it("saves, reloads, renames, deletes and resets named layouts through the workspace UI", async () => {
+    const preferenceAdapter = createMemoryPreferenceAdapter();
+    const registration = { appId: "docking-ui-test", preferenceAdapter };
+    const first = setup({ registration });
+    await act(async () => {});
+    fireEvent.click(within(first.canvas).getByRole("button", { name: "Move Canvas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Float in workspace" }));
+    fireEvent.click(screen.getByRole("button", { name: "Layouts" }));
+    fireEvent.change(screen.getByLabelText("Layout name"), { target: { value: "Floating" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save layout" }));
+    await act(async () => {});
+    first.unmount();
+    const second = setup({ registration });
+    await waitFor(() => expect(second.canvas).toHaveAttribute("data-floating", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Layouts · Floating" }));
+    fireEvent.change(screen.getByLabelText("Layout name"), { target: { value: "Editing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rename layout" }));
+    expect(screen.getByRole("option", { name: "Editing" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Floating" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reset layout" }));
+    expect(second.canvas).toHaveAttribute("data-floating", "false");
+    fireEvent.change(screen.getByLabelText("Saved layout"), { target: { value: "Editing" } });
+    expect(second.canvas).toHaveAttribute("data-floating", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Delete layout" }));
+    expect(screen.queryByRole("option", { name: "Editing" })).not.toBeInTheDocument();
+    await act(async () => {});
+  });
+  it("keeps a panel visible until native window acknowledgement and restores it on return", async () => {
+    let acknowledge!: () => void;
+    let returned!: (ids: readonly string[]) => void;
+    const windowHost = { detachPanel: () => new Promise<void>((resolve) => { acknowledge = resolve; }), subscribeReturnedPanels: (listener: typeof returned) => { returned = listener; return () => {}; } };
+    const { canvas } = setup({ registration: { appId: "native", windowHost } });
+    await act(async () => {});
+    const input = screen.getByRole("textbox");
+    fireEvent.click(within(canvas).getByRole("button", { name: "Move Canvas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to new window" }));
+    expect(canvas).not.toHaveAttribute("hidden");
+    await act(async () => acknowledge());
+    expect(canvas).toHaveAttribute("hidden");
+    act(() => returned(["a"]));
+    expect(canvas).not.toHaveAttribute("hidden");
+    expect(screen.getByRole("textbox")).toBe(input);
+  });
+  it("preserves a panel and displays the native host failure", async () => {
+    const { canvas } = setup({ registration: { appId: "native", windowHost: { detachPanel: async () => { throw new Error("Destination unavailable"); } } } });
+    await act(async () => {});
+    fireEvent.click(within(canvas).getByRole("button", { name: "Move Canvas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to new window" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Destination unavailable"));
+    expect(canvas).not.toHaveAttribute("hidden");
+  });
+  it("honors a custom hold delay, ignores repeat, and Escape suppresses the pending tap", () => {
+    vi.useFakeTimers();
+    const { canvas } = setup({ registration: { appId: "timing", hotboxDelayMs: 500 } });
+    fireEvent.keyDown(document, { key: " " });
+    act(() => vi.advanceTimersByTime(300));
+    fireEvent.keyDown(document, { key: " ", repeat: true });
+    expect(screen.queryByRole("dialog", { name: "Hotbox" })).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.getByRole("dialog", { name: "Hotbox" })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" }); fireEvent.keyUp(document, { key: " " });
+    expect(canvas).toHaveAttribute("data-maximized", "false");
+    expect(screen.queryByRole("dialog", { name: "Hotbox" })).not.toBeInTheDocument();
+  });
+  it("focuses the panel move controls and restores panel focus when cancelled", () => {
+    const { canvas } = setup();
+    fireEvent.click(within(canvas).getByRole("button", { name: "Move Canvas" }));
+    expect(screen.getByLabelText("Target panel")).toHaveFocus();
+    fireEvent.keyDown(screen.getByLabelText("Target panel"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+  it("excludes a dialog elsewhere in the app and editable viewport content", () => {
+    const { canvas } = setup();
+    const dialog = document.createElement("div"); dialog.setAttribute("role", "dialog"); document.body.append(dialog);
+    fireEvent.keyDown(document, { key: " " }); fireEvent.keyUp(document, { key: " " });
+    expect(canvas).toHaveAttribute("data-maximized", "false");
+    dialog.remove();
+    const editable = document.createElement("div"); editable.contentEditable = "true"; editable.setAttribute("contenteditable", "true"); canvas.append(editable);
+    fireEvent.keyDown(editable, { key: " " }); fireEvent.keyUp(document, { key: " " });
+    expect(canvas).toHaveAttribute("data-maximized", "false");
+    editable.remove();
+  });
+  it("restores authoritative ownership on reload and never mounts a child-owned pane in main", async () => {
+    let mounts = 0;
+    let publish!: (ids: readonly string[]) => void;
+    function Pane() { useEffect(() => { mounts++; }, []); return <p>Owned renderer</p>; }
+    const windowHost = { ownedPanelIds: ["b"], persistenceScope: { workspaceId: "project", windowId: "main" }, detachPanel: async () => {}, subscribeOwnedPanels: (listener: typeof publish) => { publish = listener; return () => {}; } };
+    const { canvas, container } = setup({ registration: { appId: "ownership", windowHost }, panels: [{ id: "a", title: "Canvas", viewport: true, content: <Pane /> }, { id: "b", title: "Inspector", content: <p>Properties</p> }] });
+    await act(async () => {});
+    expect(canvas).toHaveAttribute("hidden");
+    expect(mounts).toBe(0);
+    expect(container.querySelector('[data-dock-panel="b"]')).not.toHaveAttribute("hidden");
+    act(() => publish(["a", "b"]));
+    expect(canvas).not.toHaveAttribute("hidden");
+    expect(mounts).toBe(1);
+    const renderer = screen.getByText("Owned renderer");
+    act(() => publish(["b"]));
+    expect(canvas).toHaveAttribute("hidden");
+    act(() => publish(["a", "b"]));
+    expect(screen.getByText("Owned renderer")).toBe(renderer);
+    expect(mounts).toBe(1);
+  });
+  it("keeps a pending secondary empty, then admits only acknowledged panels and newly inherited panels", async () => {
+    let publish!: (ids: readonly string[]) => void;
+    const windowHost = { ownedPanelIds: [], persistenceScope: { workspaceId: "project", windowId: "child" }, detachPanel: async () => {}, subscribeOwnedPanels: (listener: typeof publish) => { publish = listener; return () => {}; } };
+    const { canvas, container } = setup({ registration: { appId: "ownership", windowHost } });
+    await act(async () => {});
+    expect(canvas).toHaveAttribute("hidden");
+    const other = container.querySelector('[data-dock-panel="b"]');
+    expect(other).toHaveAttribute("hidden");
+    act(() => publish(["a"]));
+    expect(canvas).not.toHaveAttribute("hidden");
+    expect(other).toHaveAttribute("hidden");
+    fireEvent.click(screen.getByRole("button", { name: "Layouts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset layout" }));
+    expect(other).toHaveAttribute("hidden");
+    act(() => publish(["a", "b"]));
+    expect(other).not.toHaveAttribute("hidden");
+    act(() => publish([]));
+    expect(canvas).toHaveAttribute("hidden");
+    expect(other).toHaveAttribute("hidden");
+  });
+  it("publishes ownership-filtered layout snapshots on live ownership changes", async () => {
+    let publish!: (ids: readonly string[]) => void;
+    const windowHost = { ownedPanelIds: ["a"], detachPanel: async () => {}, subscribeOwnedPanels: (listener: typeof publish) => { publish = listener; return () => {}; } };
+    const { changed } = setup({ registration: { appId: "ownership", windowHost } });
+    await act(async () => {});
+    expect(changed).toHaveBeenCalled();
+    expect(panelIds(changed.mock.lastCall![0])).toEqual(["a"]);
+    act(() => publish(["b"]));
+    expect(panelIds(changed.mock.lastCall![0])).toEqual(["b"]);
+  });
+});
