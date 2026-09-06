@@ -9,6 +9,7 @@ import { saveLayoutLibrary } from "./persistence";
 const layout: DockLayout = { version: 1, root: { kind: "split", id: "split", axis: "horizontal", ratio: .5, first: { kind: "tabs", id: "a-tabs", panels: ["a"], active: "a" }, second: { kind: "tabs", id: "b-tabs", panels: ["b"], active: "b" } }, floating: [] };
 const singlePanelLayout: DockLayout = { version: 1, root: { kind: "tabs", id: "a-tabs", panels: ["a"], active: "a" }, floating: [] };
 const tabbedLayout: DockLayout = { version: 1, root: { kind: "tabs", id: "tabs", panels: ["a", "b"], active: "a" }, floating: [] };
+const savedGeometryLayout: DockLayout = { version: 1, root: { kind: "split", id: "saved-split", axis: "horizontal", ratio: .37, first: { kind: "tabs", id: "saved-left", panels: ["a"], active: "a" }, second: { kind: "tabs", id: "saved-right", panels: ["b"], active: "b" } }, floating: [{ x: 42, y: 56, width: 312, height: 208, group: { kind: "tabs", id: "saved-float", panels: ["c"], active: "c" } }] };
 const multiPanelLayout: DockLayout = { version: 1, root: { kind: "split", id: "main-split", axis: "horizontal", ratio: .37, first: { kind: "tabs", id: "left-tabs", panels: ["one", "two"], active: "one" }, second: { kind: "tabs", id: "right-tabs", panels: ["three"], active: "three" } }, floating: [{ x: 40, y: 50, width: 320, height: 220, group: { kind: "tabs", id: "float-tabs", panels: ["four"], active: "four" } }] };
 afterEach(() => vi.useRealTimers());
 function setup(extra = {}) {
@@ -91,6 +92,66 @@ describe("DockWorkspace", () => {
     expect(view.container.querySelector('[data-dock-panel="b"]')).toBeNull();
     expect(view.container.querySelector('[data-dock-panel="c"]')).not.toHaveAttribute("hidden");
     expect(view.container.querySelector('[data-dock-panel="a"]')).toHaveAttribute("hidden");
+  });
+
+  it("retains named split and floating geometry when a panel is removed and re-registered", async () => {
+    const preferenceAdapter = createMemoryPreferenceAdapter();
+    const write = vi.spyOn(preferenceAdapter, "write");
+    const registration = { appId: "named-geometry", preferenceAdapter };
+    const panels = [
+      { id: "a", title: "A", content: <span>a content</span> },
+      { id: "b", title: "B", content: <span>b content</span> },
+      { id: "c", title: "C", content: <span>c content</span> },
+    ];
+    const view = render(<DockWorkspace panels={panels} defaultLayout={savedGeometryLayout} registration={registration} actions={[]} />);
+    await act(async () => {});
+    const existingContent = screen.getByText("a content");
+    fireEvent.click(screen.getByRole("button", { name: "Layouts" }));
+    fireEvent.change(screen.getByLabelText("Layout name"), { target: { value: "Saved" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save layout" }));
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    const writesAfterSave = write.mock.calls.length;
+
+    view.rerender(<DockWorkspace panels={[panels[0], panels[2]]} defaultLayout={savedGeometryLayout} registration={registration} actions={[]} />);
+    await act(async () => {});
+    view.rerender(<DockWorkspace panels={panels} defaultLayout={savedGeometryLayout} registration={registration} actions={[]} />);
+    await act(async () => {});
+    expect(write).toHaveBeenCalledTimes(writesAfterSave);
+
+    fireEvent.change(screen.getByLabelText("Saved layout"), { target: { value: "Saved" } });
+    expect(screen.getByRole("button", { name: "Layouts · Saved" })).toBeInTheDocument();
+    expect(screen.getByRole("separator", { name: "Resize columns" })).toHaveAttribute("aria-valuenow", "37");
+    expect(view.container.querySelector('[data-dock-panel="c"]')).toHaveStyle({ left: "42px", top: "56px", width: "312px", height: "208px" });
+    expect(view.container.querySelector('[data-dock-panel="c"]')).toHaveAttribute("data-floating", "true");
+    expect(view.container.querySelector('[data-dock-panel="b"]')).not.toHaveAttribute("hidden");
+    expect(screen.getByText("a content")).toBe(existingContent);
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(writesAfterSave + 1));
+  });
+
+  it("normalizes a delayed stored layout with newly registered panels after the read", async () => {
+    const reads: Array<(value: { values: Record<string, string> }) => void> = [];
+    const preferenceAdapter = { read: vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => reads.push(resolve))), write: vi.fn(async () => ({ ok: true as const })) };
+    const registration = { appId: "delayed-geometry", preferenceAdapter };
+    const onCommandResult = vi.fn();
+    const panelsA = [{ id: "a", title: "A", content: <span>a content</span> }];
+    const panelsAB = [...panelsA, { id: "b", title: "B", content: <span>b content</span> }];
+    const storedLayout: DockLayout = { version: 1, root: { kind: "split", id: "stored-split", axis: "horizontal", ratio: .37, first: { kind: "tabs", id: "stored-left", panels: ["a"], active: "a" }, second: { kind: "tabs", id: "stored-right", panels: ["b"], active: "b" } }, floating: [] };
+    const view = render(<DockWorkspace panels={panelsA} defaultLayout={singlePanelLayout} registration={registration} actions={[]} />);
+    await waitFor(() => expect(reads).toHaveLength(1));
+    view.rerender(<DockWorkspace panels={panelsAB} defaultLayout={singlePanelLayout} registration={registration} actions={[]} command={{ requestId: "delayed-b", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
+    expect(reads).toHaveLength(1);
+    await act(async () => {
+      for (const resolve of reads) resolve({ values: { library: JSON.stringify({ version: 1, current: storedLayout, selected: "Saved", layouts: { Saved: storedLayout } }) } });
+    });
+    await waitFor(() => expect(onCommandResult).toHaveBeenCalledWith({ requestId: "delayed-b", status: "applied" }));
+    expect(onCommandResult).toHaveBeenCalledTimes(1);
+    expect(view.container.querySelector('[data-dock-panel="b"]')).not.toHaveAttribute("hidden");
+    expect(view.container.querySelector('[data-dock-panel="a"]')).not.toHaveAttribute("hidden");
+    expect(screen.getByRole("separator", { name: "Resize columns" })).toHaveAttribute("aria-valuenow", "37");
+    fireEvent.click(screen.getByRole("button", { name: "Layouts · Saved" }));
+    fireEvent.change(screen.getByLabelText("Saved layout"), { target: { value: "Saved" } });
+    expect(screen.getByRole("button", { name: "Layouts · Saved" })).toBeInTheDocument();
+    expect(screen.getByRole("separator", { name: "Resize columns" })).toHaveAttribute("aria-valuenow", "37");
   });
 
   it("applies an external activation command once and reports its result without moving focus", async () => {

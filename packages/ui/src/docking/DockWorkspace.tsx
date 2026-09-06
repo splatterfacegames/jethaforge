@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { ActionPresentation } from "../CommandPalette";
 import { MenuBar, type MenuDefinition } from "../MenuBar";
 import { activatePanel, clampRect, computeGeometry, movePanel, normalizeLayout, resizeSplit, swapPanels, updateFloat, type DockLayout, type DockPlacement, type DockRect, type DockSeparator } from "./model";
-import { layoutPreferenceNamespace, loadLayoutLibrary, saveLayoutLibrary, type DockingRegistration, type DockLayoutLibrary, type DockPanelActivationRequest } from "./persistence";
+import { layoutPreferenceNamespace, loadLayoutLibraryWithCurrentContext, saveLayoutLibrary, type DockingRegistration, type DockLayoutLibrary, type DockPanelActivationRequest } from "./persistence";
 import { useSpaceHotbox } from "./useSpaceHotbox";
 import "./docking.css";
 
@@ -38,11 +38,7 @@ const legacyMetric = (separator: DockSeparator) => {
   if (id === "bottom-split") return { label: "Resize bottom panel", value: Math.round((1 - ratio) * 900), min: 92, max: 360, fromValue: (value: number) => 1 - Math.max(92, Math.min(360, value)) / 900, direction: -1 };
   return { label: `Resize ${separator.node.axis === "horizontal" ? "columns" : "rows"}`, value: Math.round(ratio * 100), min: Math.round(separator.minRatio * 100), max: Math.round(separator.maxRatio * 100), fromValue: (value: number) => Math.max(separator.minRatio, Math.min(separator.maxRatio, value / 100)), direction: 1 };
 };
-const normalizeLibrary = (library: DockLayoutLibrary, ids: readonly string[], fallback: DockLayout): DockLayoutLibrary => {
-  const layouts: Record<string, DockLayout> = Object.create(null);
-  for (const [name, layout] of Object.entries(library.layouts)) layouts[name] = normalizeLayout(layout, ids, fallback);
-  return { ...library, current: normalizeLayout(library.current, ids, fallback), layouts };
-};
+const normalizeCurrentLibrary = (library: DockLayoutLibrary, ids: readonly string[], fallback: DockLayout): DockLayoutLibrary => ({ ...library, current: normalizeLayout(library.current, ids, fallback) });
 
 export function DockWorkspace({ panels, defaultLayout, registration, actions, menus = [], onLayoutChange, command, onCommandResult }: DockWorkspaceProps) {
   const ids = panels.map((panel) => panel.id);
@@ -125,9 +121,9 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
     initialization.current = { ...initialization.current, generation, identity: loadIdentity, loaded: !registration };
     let cancelled = false;
     if (!sameIdentity) dirty.current = false;
-    if (registration) void loadLayoutLibrary(registration, ids, initial).then((result) => {
+    if (registration) void loadLayoutLibraryWithCurrentContext(registration, () => ({ panels: currentIds.current, fallback: currentInitial.current })).then((result) => {
       if (!cancelled && initialization.current.generation === generation) {
-        const loadedLibrary = normalizeLibrary(result.library, currentIds.current, currentInitial.current);
+        const loadedLibrary = normalizeCurrentLibrary(result.library, currentIds.current, currentInitial.current);
         initialization.current.loaded = true;
         if (!dirty.current) { snapshot.current = loadedLibrary; setLibrary(loadedLibrary); if (result.error) setError(result.error.message); }
         setLoadedIdentity(loadIdentity);
@@ -164,8 +160,8 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
       commandState.current.pending = undefined;
       reportCommand({ requestId: pending.command.requestId, status: "superseded" });
     }
-    snapshot.current = normalizeLibrary(snapshot.current, ids, initial);
-    setLibrary((current) => normalizeLibrary(current, ids, initial));
+    snapshot.current = normalizeCurrentLibrary(snapshot.current, ids, initial);
+    setLibrary((current) => normalizeCurrentLibrary(current, ids, initial));
   }, [idsKey]);
   useLayoutEffect(() => {
     const publish = (ids: readonly string[]) => { initialization.current.ownershipReady = true; setOwnership({ host: windowHost, ids: [...ids] }); setReadyTick((tick) => tick + 1); };
