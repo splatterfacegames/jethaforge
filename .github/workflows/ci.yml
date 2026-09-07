@@ -24,6 +24,18 @@ jobs:
         with:
           node-version: 24.15.0
           cache: npm
+      - run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            build-essential \
+            curl \
+            file \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            wget
       - run: npm ci
       - run: npm test
       - run: npm run typecheck
