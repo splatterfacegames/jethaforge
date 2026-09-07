@@ -152,7 +152,7 @@ fn freshly_encode_decode_every_fixture() {
         assert_eq!(codec.encode_json(root, &decoded).unwrap(), encoded);
     }
 }
-#[allow(unused_imports)]
+#[allow(unused_imports, clippy::all)]
 mod retained_v1 {
     include!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -179,7 +179,7 @@ mod retained_v1 {
         }
     }
 }
-#[allow(unused_imports)]
+#[allow(unused_imports, clippy::all)]
 mod retained_v2 {
     include!(concat!(
         env!("CARGO_MANIFEST_DIR"),

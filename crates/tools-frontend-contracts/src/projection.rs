@@ -134,7 +134,6 @@ impl Codec<'_> {
                     &value[wrapper],
                     true,
                 )
-                .map(|v| v)
             } else {
                 Ok(
                     json!({wrapper:self.scalar(&json!({"base_type":"Double","index":-1}),value,false)?}),
