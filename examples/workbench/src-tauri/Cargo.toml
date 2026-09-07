@@ -1,0 +1,23 @@
+[package]
+name = "example-workbench"
+version = "0.1.0"
+description = "Reference workbench application for the shared tools frontend stack"
+edition = "2021"
+rust-version = "1.85"
+
+[lib]
+name = "example_workbench_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.6.0" }
+
+[dependencies]
+log = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tauri = { version = "2.11.0" }
+tauri-plugin-log = "2"
+# Shared native window host. In-repo example: consume the checkout, matching the npm
+# `file:../..` wiring. A real consumer pins a Git rev here; see README.md.
+tools-frontend-host-tauri = { path = "../../../crates/tools-frontend-host-tauri" }
