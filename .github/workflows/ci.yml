@@ -37,6 +37,7 @@ jobs:
             libxdo-dev \
             wget
       - run: npm ci
+      - run: cargo +stable build --locked -p tools-frontend-host-tauri --example host_codec_roundtrip
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
