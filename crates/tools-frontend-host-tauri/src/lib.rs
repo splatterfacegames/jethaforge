@@ -1,9 +1,10 @@
 #[path = "generated/window_host_generated.rs"]
-#[allow(unused_imports)]
+#[allow(unused_imports, clippy::all)]
 mod generated;
 pub use generated::tools_frontend::host::*;
 mod native;
 #[path = "generated/projection_generated.rs"]
+#[allow(clippy::all)]
 mod projection_generated;
 mod registry;
 pub use native::init;

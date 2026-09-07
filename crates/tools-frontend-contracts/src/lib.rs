@@ -1,5 +1,5 @@
 #[path = "generated/control_generated.rs"]
-#[allow(unused_imports)]
+#[allow(unused_imports, clippy::all)]
 pub mod control_generated;
 pub use control_generated::app::control::v1::*;
 mod preflight;
@@ -9,6 +9,7 @@ pub use projection::Codec;
 mod catalog;
 pub use catalog::{CatalogDispatch,RegisteredCodec};
 #[path = "generated/projection_generated.rs"]
+#[allow(clippy::all)]
 mod projection_generated;
 /// Standalone common-record codec. Apps inject their descriptor and registered payload codecs.
 pub fn common_codec() -> Codec<'static> {

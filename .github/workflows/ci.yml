@@ -76,7 +76,7 @@ jobs:
             wget
       - run: rustup toolchain install stable --profile minimal --component clippy
       - run: cargo +stable test --workspace --locked
-      - run: cargo +stable clippy --workspace --all-targets --no-deps --locked
+      - run: cargo +stable clippy --workspace --all-targets --no-deps --locked -- -D warnings
 
   python:
     name: Python

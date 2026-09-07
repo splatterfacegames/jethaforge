@@ -54,6 +54,7 @@ impl Reader<'_> {
             .get(p..p.checked_add(n).ok_or("Buffer bounds violation")?)
             .ok_or("Buffer bounds violation".into())
     }
+    #[allow(clippy::manual_is_multiple_of)]
     fn aligned(&self, p: usize, n: usize) -> Result<(), String> {
         if p % n == 0 {
             Ok(())
@@ -132,6 +133,7 @@ impl Reader<'_> {
         std::str::from_utf8(&bytes[..n]).map_err(|_| "Invalid UTF-8")?;
         Ok(())
     }
+    #[allow(clippy::manual_is_multiple_of)]
     fn table(&mut self, name: &str, p: usize, depth: usize) -> Result<(), String> {
         if depth >= self.limits.max_depth {
             return Err("Maximum nesting depth exceeded".into());
