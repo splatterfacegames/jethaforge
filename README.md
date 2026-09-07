@@ -71,6 +71,8 @@ the preference adapter.
 
 Dragging a panel outside the current window, or choosing **Move to new window**, delegates to the host. Tauri creates a real native window using the application's entrypoint. Ownership transfers only after the destination has connected to the same project authority and acknowledged readiness. Closing or returning the secondary restores its panels to a live window. Layout preferences do not grant panel ownership or copy document state. See [docking](docs/docking-status.md) and [native host integration](docs/window-host-status.md).
 
+A runnable composition of all of the above — six registered panels including two viewports, docking with a preference adapter and default layout, dock commands, one action catalog shared by menus and the palette, registered settings, and the browser and Tauri window hosts — is in [`examples/workbench`](examples/workbench/README.md).
+
 ## Data and rendering
 
 ```mermaid
