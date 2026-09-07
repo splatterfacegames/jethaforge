@@ -23,6 +23,13 @@ type ThemeChoice = "system" | ThemeName;
 const SETTINGS_VERSION = 1;
 const preferenceAdapter = createBrowserPreferenceAdapter();
 
+let requestSequence = 0;
+
+function nextRequestId(prefix: string): string {
+  requestSequence += 1;
+  return prefix + "-" + Date.now().toString(36) + "-" + requestSequence.toString(36);
+}
+
 function resolveTheme(choice: ThemeChoice, systemDark: boolean): ThemeName {
   return choice === "system" ? (systemDark ? "dark" : "light") : choice;
 }
@@ -62,16 +69,25 @@ function Workbench({ host, hostError }: AppProps) {
   // Restore the saved appearance choice. The settings screen keeps it current afterwards.
   useEffect(() => {
     let cancelled = false;
-    void preferenceAdapter.read(APP_ID, SETTINGS_VERSION).then(({ values }) => {
-      const saved = values.theme;
-      if (!cancelled && (saved === "system" || saved === "light" || saved === "dark")) {
-        setThemeChoice(saved);
-      }
-    });
+    preferenceAdapter
+      .read(APP_ID, SETTINGS_VERSION)
+      .then(({ values, error }) => {
+        if (cancelled) return;
+        if (error) {
+          addToast(error.message, { type: "warning", title: "Could not load appearance settings" });
+        }
+        const saved = values.theme;
+        if (saved === "system" || saved === "light" || saved === "dark") {
+          setThemeChoice(saved);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) addToast(String(error), { type: "warning", title: "Could not load appearance settings" });
+      });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [addToast]);
 
   // A secondary window takes ownership only once its shell is mounted and ready.
   useEffect(() => {
@@ -91,7 +107,7 @@ function Workbench({ host, hostError }: AppProps) {
 
   // Each request needs a fresh ID. The workspace reports applied, rejected or superseded.
   const reveal = useCallback((panelId: PanelId) => {
-    setDockCommand({ requestId: "reveal-" + panelId + "-" + Date.now(), kind: "activate", panelId });
+    setDockCommand({ requestId: nextRequestId("reveal-" + panelId), kind: "activate", panelId });
   }, []);
 
   const onDockCommandResult = useCallback(
@@ -115,7 +131,7 @@ function Workbench({ host, hostError }: AppProps) {
         id: "view.layout.reset",
         label: "Reset Layout",
         group: "View",
-        onInvoke: () => setDockCommand({ requestId: "reset-" + Date.now(), kind: "reset" }),
+        onInvoke: () => setDockCommand({ requestId: nextRequestId("reset"), kind: "reset" }),
       },
       {
         id: "view.theme.toggle",
