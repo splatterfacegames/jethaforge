@@ -78,6 +78,7 @@ describe("WorkspaceShell", () => {
   });
 
   it.each([
+    { userAgentPlatform: "macOS", platform: "Win32", hint: "⌘K", modifier: { metaKey: true } },
     { userAgentPlatform: "MacIntel", platform: "Win32", hint: "⌘K", modifier: { metaKey: true } },
     { userAgentPlatform: "Windows", platform: "MacIntel", hint: "Ctrl K", modifier: { ctrlKey: true } },
   ])("prefers $userAgentPlatform over conflicting legacy platform data", ({ userAgentPlatform, platform, hint, modifier }) => {

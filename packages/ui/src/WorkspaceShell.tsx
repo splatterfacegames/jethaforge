@@ -60,7 +60,7 @@ type NavigatorWithUserAgentData = Navigator & {
 function commandShortcutHint() {
   if (typeof navigator === "undefined") return "Ctrl K";
   const platform = (navigator as NavigatorWithUserAgentData).userAgentData?.platform || navigator.platform;
-  return /Mac|iPhone|iPad|iPod/.test(platform) ? "⌘K" : "Ctrl K";
+  return /Mac|iPhone|iPad|iPod/i.test(platform) ? "⌘K" : "Ctrl K";
 }
 
 function hasOpenDialog() {
