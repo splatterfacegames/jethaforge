@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="jethaForge is reusable workbench infrastructure for game-development and authoring tools."
+    />
+    <meta name="theme-color" content="#171714" />
+    <meta property="og:title" content="jethaForge — Workbench infrastructure" />
+    <meta
+      property="og:description"
+      content="Build browser and native creative tools on a shared React, Tauri, Rust, and Python foundation."
+    />
+    <title>jethaForge — Workbench infrastructure</title>
+    <link rel="icon" href="./mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./main.js" type="module"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="jethaForge home">
+        <img src="./mark.svg" alt="" width="30" height="30" />
+        <span><strong>jetha</strong>Forge</span>
+      </a>
+      <nav aria-label="Primary navigation">
+        <a href="#system">System</a>
+        <a href="#surfaces">Surfaces</a>
+        <a href="#stack">Stack</a>
+      </nav>
+      <a
+        class="header-link"
+        href="https://github.com/jethac"
+        rel="noreferrer"
+      >
+        Jethac
+        <span aria-hidden="true">↗</span>
+      </a>
+    </header>
+
+    <main id="main">
+      <section class="hero" id="top">
+        <div class="hero-grid" aria-hidden="true"></div>
+        <div class="hero-glow" aria-hidden="true"></div>
+
+        <div class="hero-copy">
+          <p class="eyebrow"><span></span> Workbench infrastructure</p>
+          <h1>Forge tools<br />that feel <em>native.</em></h1>
+          <p class="hero-lede">
+            jethaForge is the shared foundation for serious game-development and
+            authoring tools—composable workspaces, native windows, durable state,
+            and portable contracts.
+          </p>
+          <div class="hero-actions">
+            <a
+              class="button button-primary"
+              href="#system"
+            >
+              Explore the system
+              <span aria-hidden="true">↓</span>
+            </a>
+            <button class="button button-quiet" type="button" data-open-palette>
+              Try the palette
+              <kbd>⌘ K</kbd>
+            </button>
+          </div>
+          <div class="hero-proof" aria-label="Technology highlights">
+            <span>React 19</span>
+            <span>Tauri 2</span>
+            <span>TypeScript · Rust · Python</span>
+          </div>
+        </div>
+
+        <div class="workbench-wrap" aria-label="Interactive jethaForge workbench preview">
+          <div class="workbench-shadow" aria-hidden="true"></div>
+          <div class="workbench">
+            <div class="workbench-titlebar">
+              <div class="traffic-lights" aria-hidden="true">
+                <i></i><i></i><i></i>
+              </div>
+              <span class="workbench-title">STUDIO / creature-07</span>
+              <button class="icon-button" type="button" data-theme-toggle aria-label="Toggle preview theme">
+                ◐
+              </button>
+            </div>
+            <div class="workbench-menu">
+              <span>File</span><span>Edit</span><span>View</span><span>Window</span>
+              <div class="menu-spacer"></div>
+              <span class="sync-state"><i></i> Synced</span>
+            </div>
+            <div class="workbench-tabs" role="tablist" aria-label="Preview documents">
+              <button class="preview-tab is-active" type="button" role="tab" aria-selected="true" data-tab="scene">
+                Scene
+              </button>
+              <button class="preview-tab" type="button" role="tab" aria-selected="false" data-tab="graph">
+                Material graph
+              </button>
+              <button class="preview-tab" type="button" role="tab" aria-selected="false" data-tab="motion">
+                Motion
+              </button>
+              <span class="window-chip">MAIN WINDOW</span>
+            </div>
+            <div class="workbench-body">
+              <aside class="preview-panel library-panel">
+                <div class="panel-heading">
+                  <span>Library</span>
+                  <button type="button" aria-label="Library options">•••</button>
+                </div>
+                <label class="asset-search">
+                  <span aria-hidden="true">⌕</span>
+                  <span class="sr-only">Filter assets</span>
+                  <input type="text" value="character" aria-label="Filter assets" readonly />
+                </label>
+                <div class="asset-tree">
+                  <div class="tree-label">PROJECT</div>
+                  <button type="button"><span>⌄</span> Assets</button>
+                  <button class="tree-child is-selected" type="button"><i class="cube-icon"></i> character_v07</button>
+                  <button class="tree-child" type="button"><i class="material-icon"></i> skin_surface</button>
+                  <button class="tree-child" type="button"><i class="motion-icon"></i> walk_cycle</button>
+                  <button type="button"><span>›</span> Reference</button>
+                </div>
+              </aside>
+
+              <section class="viewport" data-viewport>
+                <div class="viewport-toolbar">
+                  <button class="is-active" type="button">Object</button>
+                  <button type="button">Vertex</button>
+                  <button type="button">Face</button>
+                  <span></span>
+                  <button type="button">Perspective</button>
+                </div>
+                <div class="viewport-grid"></div>
+                <div class="model-orbit">
+                  <div class="model-core">
+                    <i class="face face-a"></i>
+                    <i class="face face-b"></i>
+                    <i class="face face-c"></i>
+                    <i class="axis axis-x"></i>
+                    <i class="axis axis-y"></i>
+                    <i class="axis axis-z"></i>
+                  </div>
+                  <div class="orbit-ring ring-a"></div>
+                  <div class="orbit-ring ring-b"></div>
+                </div>
+                <div class="viewport-note">
+                  <span>SELECTION</span>
+                  <strong>character_v07</strong>
+                  <small>12,480 faces · 8 materials</small>
+                </div>
+                <div class="axis-key" aria-hidden="true">
+                  <span class="axis-red">X</span>
+                  <span class="axis-green">Y</span>
+                  <span class="axis-blue">Z</span>
+                </div>
+              </section>
+
+              <aside class="preview-panel inspector-panel">
+                <div class="panel-heading">
+                  <span>Inspector</span>
+                  <button type="button" aria-label="Detach inspector" data-detach>↗</button>
+                </div>
+                <div class="inspector-content">
+                  <div class="object-name">
+                    <i class="cube-icon"></i>
+                    <div><strong>character_v07</strong><small>Mesh instance</small></div>
+                  </div>
+                  <div class="property-group">
+                    <p>TRANSFORM</p>
+                    <label><span>Position</span><output>X&nbsp; 0.00</output></label>
+                    <label><span></span><output>Y&nbsp; 1.25</output></label>
+                    <label><span></span><output>Z&nbsp; 0.00</output></label>
+                  </div>
+                  <div class="property-group">
+                    <p>RENDER</p>
+                    <label><span>Visible</span><i class="toggle is-on"></i></label>
+                    <label><span>Cast shadow</span><i class="toggle is-on"></i></label>
+                    <label><span>Layer</span><output>Default</output></label>
+                  </div>
+                </div>
+              </aside>
+            </div>
+            <div class="workbench-console">
+              <span class="console-label">OUTPUT</span>
+              <code><i>23:41:08</i> Built scene graph in <strong>18ms</strong></code>
+              <code><i>23:41:08</i> Viewport ready · WebGPU</code>
+            </div>
+            <div class="workbench-status">
+              <span><i></i> READY</span>
+              <span>main · project creature-07</span>
+              <span class="status-spacer"></span>
+              <span>60 FPS</span>
+              <span>v0.1</span>
+            </div>
+          </div>
+          <div class="floating-panel" data-floating-panel aria-hidden="true">
+            <div><span>Inspector</span><button type="button" tabindex="-1">×</button></div>
+            <p>Panel ownership transferred.</p>
+            <small>host-secondary-01</small>
+          </div>
+        </div>
+
+        <div class="scroll-cue" aria-hidden="true"><span></span> Scroll to inspect</div>
+      </section>
+
+      <section class="manifesto reveal" id="system">
+        <p class="section-index">01 / SYSTEM</p>
+        <div>
+          <h2>One foundation.<br /><em>Every serious tool.</em></h2>
+          <p>
+            Stop rebuilding the shell around every editor. jethaForge owns the
+            interaction infrastructure, so each application can focus on its
+            domain, engines, and craft.
+          </p>
+        </div>
+      </section>
+
+      <section class="capability-grid">
+        <article class="capability capability-wide reveal">
+          <div class="capability-number">01</div>
+          <div class="layout-visual" aria-hidden="true">
+            <div class="layout-window">
+              <i></i><i></i><i></i><i></i>
+            </div>
+            <div class="layout-window layout-window-secondary">
+              <i></i>
+            </div>
+            <svg viewBox="0 0 420 190" role="presentation">
+              <path d="M246 91 C290 91 291 50 334 50" />
+              <circle cx="246" cy="91" r="4" />
+              <circle cx="334" cy="50" r="4" />
+            </svg>
+          </div>
+          <div class="capability-copy">
+            <p class="overline">COMPOSABLE WORKSPACES</p>
+            <h3>Dock. Split. Float.<br />Remember everything.</h3>
+            <p>
+              Registered panels, named layouts, saved preferences, and native
+              multi-window transfers—with explicit ownership throughout.
+            </p>
+          </div>
+        </article>
+
+        <article class="capability reveal">
+          <div class="capability-number">02</div>
+          <div class="command-visual" aria-hidden="true">
+            <span>⌘ K</span>
+            <div>
+              <p><i></i> Reveal Inspector <kbd>R I</kbd></p>
+              <p><i></i> Toggle Dark Mode <kbd>⌥ D</kbd></p>
+              <p><i></i> Reset Layout <kbd>⇧ R</kbd></p>
+            </div>
+          </div>
+          <div class="capability-copy">
+            <p class="overline">ONE ACTION CATALOG</p>
+            <h3>Commands, everywhere.</h3>
+            <p>
+              Menus, palettes, toolbars, and contextual overlays resolve the
+              same typed application actions.
+            </p>
+          </div>
+        </article>
+
+        <article class="capability reveal">
+          <div class="capability-number">03</div>
+          <div class="contract-visual" aria-hidden="true">
+            <div class="contract-node node-ts">TS</div>
+            <div class="contract-node node-rs">RS</div>
+            <div class="contract-node node-py">PY</div>
+            <div class="contract-core">FB</div>
+            <svg viewBox="0 0 300 160" role="presentation">
+              <path d="M68 42 L150 81 L235 42 M150 81 L150 135" />
+            </svg>
+          </div>
+          <div class="capability-copy">
+            <p class="overline">PORTABLE CONTRACTS</p>
+            <h3>One schema. No drift.</h3>
+            <p>
+              FlatBuffers records and bounded facades across TypeScript, Rust,
+              and Python keep every runtime speaking the same language.
+            </p>
+          </div>
+        </article>
+      </section>
+
+      <section class="surfaces" id="surfaces">
+        <div class="section-heading reveal">
+          <p class="section-index">02 / SURFACES</p>
+          <h2>Built for the work,<br /><em>not the browser tab.</em></h2>
+        </div>
+
+        <div class="surface-list">
+          <article class="surface-row reveal">
+            <span class="surface-num">A</span>
+            <div>
+              <h3>Browser and native</h3>
+              <p>
+                Compose once in React. Host in the browser or ship real desktop
+                windows through Tauri 2.
+              </p>
+            </div>
+            <div class="surface-tags"><span>React</span><span>Tauri</span><span>Window host</span></div>
+          </article>
+          <article class="surface-row reveal">
+            <span class="surface-num">B</span>
+            <div>
+              <h3>2D and 3D viewports</h3>
+              <p>
+                SVG and Three.js infrastructure for cameras, picking,
+                selection, geometry lifecycle, and scene presentation.
+              </p>
+            </div>
+            <div class="surface-tags"><span>SVG</span><span>Three.js</span><span>Geometry</span></div>
+          </article>
+          <article class="surface-row reveal">
+            <span class="surface-num">C</span>
+            <div>
+              <h3>State that survives</h3>
+              <p>
+                Durable preferences, pending operations, immutable snapshots,
+                and idempotent receipts built into the foundation.
+              </p>
+            </div>
+            <div class="surface-tags"><span>Preferences</span><span>Journal</span><span>Store</span></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="stack" id="stack">
+        <div class="stack-copy reveal">
+          <p class="section-index">03 / STACK</p>
+          <h2>A sharp boundary<br />around <em>your domain.</em></h2>
+          <p>
+            jethaForge supplies the shell, hosting, transport, rendering
+            infrastructure, geometry, and storage. Your application supplies
+            the records, semantic handlers, editor tools, and engines.
+          </p>
+          <a
+            class="text-link"
+            href="#surfaces"
+          >
+            Inspect the surfaces <span aria-hidden="true">↓</span>
+          </a>
+        </div>
+        <div class="code-card reveal">
+          <div class="code-card-head">
+            <span>Workbench.tsx</span>
+            <span>TYPEScript</span>
+          </div>
+          <pre><code><span class="code-pink">import</span> { <span class="code-blue">WorkspaceShell</span> } <span class="code-pink">from</span>
+  <span class="code-string">'@jethac/tools-frontend-stack/ui'</span>;
+
+<span class="code-pink">export function</span> <span class="code-blue">Workbench</span>() {
+  <span class="code-pink">return</span> (
+    &lt;<span class="code-blue">WorkspaceShell</span>
+      <span class="code-gold">title</span>=<span class="code-string">"My application"</span>
+      <span class="code-gold">panels</span>={<span class="code-white">applicationPanels</span>}
+      <span class="code-gold">actions</span>={<span class="code-white">applicationActions</span>}
+      <span class="code-gold">docking</span>={{ <span class="code-white">preferenceAdapter, windowHost</span> }}
+    /&gt;
+  );
+}</code></pre>
+          <div class="code-card-foot">
+            <span><i></i> Typed</span>
+            <span>Application-owned domain</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="principles">
+        <div class="principles-inner reveal">
+          <p class="overline">DESIGNED WITH BOUNDARIES</p>
+          <blockquote>
+            “The library owns everything that is not application-specific.”
+          </blockquote>
+          <div class="principle-links">
+            <a href="#system">Workspace system ↑</a>
+            <a href="#surfaces">Runtime surfaces ↑</a>
+            <a href="#stack">Application boundary ↑</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="final-cta reveal">
+        <img src="./mark.svg" alt="" width="64" height="64" />
+        <p class="eyebrow"><span></span> SHARED FOUNDATION</p>
+        <h2>Build the tool.<br /><em>Keep the craft.</em></h2>
+        <p>
+          A reusable workbench foundation for the next generation of Jethac
+          creative software.
+        </p>
+        <a
+          class="button button-primary"
+          href="#top"
+        >
+          Return to the workbench <span aria-hidden="true">↑</span>
+        </a>
+      </section>
+    </main>
+
+    <footer>
+      <a class="brand" href="#top">
+        <img src="./mark.svg" alt="" width="24" height="24" />
+        <span><strong>jetha</strong>Forge</span>
+      </a>
+      <p>Workbench infrastructure for game-development and authoring tools.</p>
+      <span>© <span data-year></span> Jethac</span>
+    </footer>
+
+    <div class="palette-backdrop" data-palette hidden>
+      <div class="palette-dialog" role="dialog" aria-modal="true" aria-labelledby="palette-title">
+        <div class="palette-search">
+          <span aria-hidden="true">⌕</span>
+          <h2 id="palette-title" class="sr-only">Command palette</h2>
+          <input type="text" value="reveal" aria-label="Search commands" data-palette-input />
+          <kbd>ESC</kbd>
+        </div>
+        <div class="palette-results">
+          <button class="is-selected" type="button">
+            <span><i></i><strong>Reveal Inspector</strong><small>View</small></span>
+            <kbd>R I</kbd>
+          </button>
+          <button type="button">
+            <span><i></i><strong>Reveal Library</strong><small>View</small></span>
+            <kbd>R L</kbd>
+          </button>
+          <button type="button">
+            <span><i></i><strong>Reveal Output</strong><small>View</small></span>
+            <kbd>R O</kbd>
+          </button>
+        </div>
+        <div class="palette-foot"><span>↑↓ Navigate</span><span>↵ Run</span><span>Esc Close</span></div>
+      </div>
+    </div>
+  </body>
+</html>
