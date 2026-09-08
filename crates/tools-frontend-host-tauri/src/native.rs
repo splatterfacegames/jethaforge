@@ -287,7 +287,7 @@ mod tests {
         entered_receiver.recv_timeout(Duration::from_secs(2)).unwrap();
         let (attempted_sender, attempted_receiver) = mpsc::channel(); let (completed_sender, completed_receiver) = mpsc::channel(); let transition_state = Arc::clone(&state);
         let transition_binding = owner_binding.clone();
-        let transition = thread::spawn(move || { attempted_sender.send(()).unwrap(); let mut request = operation(&transition_binding, "detach"); request["panel_ids"] = json!(["editor"]); let transfer = transition_state.registry.lock().unwrap().exchange("main", request).unwrap(); completed_sender.send(transfer).unwrap(); });
+        let transition = thread::spawn(move || { assert!(matches!(transition_state.registry.try_lock(), Err(TryLockError::WouldBlock))); attempted_sender.send(()).unwrap(); let mut request = operation(&transition_binding, "detach"); request["panel_ids"] = json!(["editor"]); let transfer = transition_state.registry.lock().unwrap().exchange("main", request).unwrap(); completed_sender.send(transfer).unwrap(); });
         attempted_receiver.recv_timeout(Duration::from_secs(2)).unwrap(); assert!(completed_receiver.try_recv().is_err()); release_sender.send(()).unwrap(); let transfer = completed_receiver.recv_timeout(Duration::from_secs(2)).unwrap(); lease.join().unwrap(); transition.join().unwrap();
         assert_eq!(state.with_owned_panel_label("main", &owner_binding, "editor", || ()), Err(HostOwnershipError::TransferPending));
         let label = transfer["destination_id"].as_str().unwrap(); let destination = binding(&state.registry.lock().unwrap().exchange(label, json!({"operation":"bootstrap","app_id":"app"})).unwrap());
