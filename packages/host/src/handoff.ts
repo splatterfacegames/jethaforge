@@ -51,6 +51,9 @@ export interface HandoffGuardOptions<Host extends object> {
 export function createHandoffGuard<Host extends object>(options: HandoffGuardOptions<Host>) {
   let busy = false;
   let disposed = false;
+  const reportError = (error: unknown) => {
+    try { options.onError?.(error); } catch { /* Diagnostics cannot change the operation's outcome. */ }
+  };
   return {
     get busy() { return busy; },
     async run<T>(operation: (host: Host) => Promise<T>, config: { allowBeforeReady?: boolean } = {}): Promise<T> {
@@ -62,14 +65,15 @@ export function createHandoffGuard<Host extends object>(options: HandoffGuardOpt
         options.onBusyChange?.(true);
         if (!await options.flushDraft() || options.isDraftDirty()) throw new Error('Save the current draft before moving panels or changing projects');
         if (disposed || host !== options.getHost()) throw new Error('Window host is unavailable');
+        if (!config.allowBeforeReady && !options.isReady()) throw new Error('Window host is not ready');
         return await operation(host);
       } catch (error) {
         // Diagnostics cannot replace the actual transfer failure.
-        try { options.onError?.(error); } catch { /* preserve the original error */ }
+        reportError(error);
         throw error;
       } finally {
         busy = false;
-        options.onBusyChange?.(false);
+        try { options.onBusyChange?.(false); } catch (error) { reportError(error); }
       }
     },
     dispose() { disposed = true; },
