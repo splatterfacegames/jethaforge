@@ -280,16 +280,16 @@ mod tests {
     }
     #[test]
     fn lease_holds_the_registry_lock_without_a_reentrant_gap() {
-        let state = Arc::new(test_state()); let binding = boot(&state);
+        let state = Arc::new(test_state()); let owner_binding = boot(&state);
         let (entered_sender, entered_receiver) = mpsc::channel(); let (release_sender, release_receiver) = mpsc::channel();
-        let lease_state = Arc::clone(&state); let lease_binding = binding.clone();
+        let lease_state = Arc::clone(&state); let lease_binding = owner_binding.clone();
         let lease = thread::spawn(move || { lease_state.with_owned_panel_label("main", &lease_binding, "editor", || { assert!(matches!(lease_state.registry.try_lock(), Err(TryLockError::WouldBlock))); entered_sender.send(()).unwrap(); release_receiver.recv_timeout(Duration::from_secs(2)).unwrap(); }).unwrap(); });
         entered_receiver.recv_timeout(Duration::from_secs(2)).unwrap();
         let (attempted_sender, attempted_receiver) = mpsc::channel(); let (completed_sender, completed_receiver) = mpsc::channel(); let transition_state = Arc::clone(&state);
-        let transition_binding = binding.clone();
+        let transition_binding = owner_binding.clone();
         let transition = thread::spawn(move || { attempted_sender.send(()).unwrap(); let mut request = operation(&transition_binding, "detach"); request["panel_ids"] = json!(["editor"]); let transfer = transition_state.registry.lock().unwrap().exchange("main", request).unwrap(); completed_sender.send(transfer).unwrap(); });
         attempted_receiver.recv_timeout(Duration::from_secs(2)).unwrap(); assert!(completed_receiver.try_recv().is_err()); release_sender.send(()).unwrap(); let transfer = completed_receiver.recv_timeout(Duration::from_secs(2)).unwrap(); lease.join().unwrap(); transition.join().unwrap();
-        assert_eq!(state.with_owned_panel_label("main", &binding, "editor", || ()), Err(HostOwnershipError::TransferPending));
+        assert_eq!(state.with_owned_panel_label("main", &owner_binding, "editor", || ()), Err(HostOwnershipError::TransferPending));
         let label = transfer["destination_id"].as_str().unwrap(); let destination = binding(&state.registry.lock().unwrap().exchange(label, json!({"operation":"bootstrap","app_id":"app"})).unwrap());
         assert_eq!(state.with_owned_panel_label(&destination.window_id, &destination, "editor", || ()), Err(HostOwnershipError::TransferPending));
     }
