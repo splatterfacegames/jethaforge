@@ -9,7 +9,7 @@ export interface ActionPresentation {
   shortcut?: string;
   group?: string;
   disabled?: boolean;
-  disabledReason?: string;
+  disabledReason?: string | undefined;
   onInvoke: () => void | Promise<void>;
 }
 
