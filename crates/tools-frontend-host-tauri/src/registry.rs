@@ -1,3 +1,4 @@
+use crate::native::{HostOwnershipError, WindowHostBinding};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -67,6 +68,26 @@ fn panels(v: &Value) -> Result<BTreeSet<String>, String> {
         .collect()
 }
 impl Registry {
+    /// Checks a binding against the live record while the caller holds the
+    /// registry lock. The caller is responsible for keeping that lock for the
+    /// protected operation.
+    pub(crate) fn validate_owned_panel(&self, label: &str, binding: &WindowHostBinding, panel_id: &str) -> Result<(), HostOwnershipError> {
+        for value in [binding.app_id.as_str(), binding.project_id.as_str(), binding.session_id.as_str(), binding.window_id.as_str(), panel_id] {
+            identifier(value).map_err(|_| HostOwnershipError::InvalidBinding)?;
+        }
+        let window = self.windows.get(label).ok_or(HostOwnershipError::UnknownWindow)?;
+        if binding.window_id != label || binding.app_id != window.app || binding.project_id != window.project || binding.session_id != window.session || binding.generation != window.generation {
+            return Err(HostOwnershipError::MismatchedBinding);
+        }
+        if self.transfers.values().any(|transfer| transfer.status == "pending" && transfer.panels.contains(panel_id) && (transfer.source == label || transfer.destination == label)) {
+            return Err(HostOwnershipError::TransferPending);
+        }
+        if !window.panels.contains(panel_id) {
+            return Err(HostOwnershipError::PanelNotOwned);
+        }
+        Ok(())
+    }
+
     fn response(&self, label: &str) -> Result<Value, String> {
         let w = self.windows.get(label).ok_or("Unknown window")?;
         let desired = w
