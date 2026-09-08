@@ -43,13 +43,16 @@ impl HostState {
         Ok(operation())
     }
 }
-/// Runs a synchronous operation while the invoking window still owns a panel.
+/// Runs a synchronous operation while the Tauri-injected invoking window still owns a panel.
 ///
 /// The registry lock remains held from validation until `operation` returns.
 /// `operation` must not re-enter host exchange or registry APIs, and must not
 /// await. It may return a domain `Result`; returning an error still releases
 /// the lease. This proves local registered-host ownership only, not a visible
 /// window or multi-user operating-system guarantee.
+///
+/// Call this only with the `WebviewWindow` injected by Tauri for the command;
+/// do not select a window from a renderer-provided binding or window lookup.
 pub fn with_owned_panel<R: Runtime, T>(window: &WebviewWindow<R>, binding: &WindowHostBinding, panel_id: &str, operation: impl FnOnce() -> T) -> Result<T, HostOwnershipError> {
     let state = window.try_state::<HostState>().ok_or(HostOwnershipError::RegistryUnavailable)?;
     state.with_owned_panel_label(window.label(), binding, panel_id, operation)
@@ -215,6 +218,7 @@ mod tests {
         let response = state.registry.lock().unwrap().exchange("main", json!({"operation":"bootstrap","app_id":"app","project_id":"project","panel_ids":["editor"]})).unwrap();
         binding(&response)
     }
+    fn operation(binding: &WindowHostBinding, name: &str) -> Value { json!({"operation":name,"app_id":binding.app_id,"project_id":binding.project_id,"session_id":binding.session_id,"window_id":binding.window_id,"generation":binding.generation}) }
     #[test]
     fn owned_panel_runs_once_and_domain_errors_release_the_lease() {
         let state = test_state(); let binding = boot(&state); let mut calls = 0;
@@ -248,6 +252,25 @@ mod tests {
         assert_eq!(state.with_owned_panel_label(&destination.window_id, &destination, "editor", || ()), Err(HostOwnershipError::TransferPending));
     }
     #[test]
+    fn ready_transfers_authorize_destination_and_return_restores_source() {
+        let state = test_state(); let source = boot(&state);
+        let (destination, transfer_id) = { let mut registry = state.registry.lock().unwrap(); let mut detach = operation(&source, "detach"); detach["panel_ids"] = json!(["editor"]); let transfer = registry.exchange("main", detach).unwrap(); let id = transfer["transfer_id"].as_str().unwrap().to_owned(); let label = transfer["destination_id"].as_str().unwrap(); (binding(&registry.exchange(label, json!({"operation":"bootstrap","app_id":"app"})).unwrap()), id) };
+        let mut ready = operation(&destination, "ready"); ready["transfer_id"] = json!(transfer_id); state.registry.lock().unwrap().exchange(&destination.window_id, ready).unwrap();
+        assert_eq!(state.with_owned_panel_label("main", &source, "editor", || ()), Err(HostOwnershipError::PanelNotOwned));
+        assert_eq!(state.with_owned_panel_label(&destination.window_id, &destination, "editor", || true), Ok(true));
+        state.registry.lock().unwrap().exchange(&destination.window_id, operation(&destination, "return")).unwrap();
+        assert_eq!(state.with_owned_panel_label(&destination.window_id, &destination, "editor", || ()), Err(HostOwnershipError::UnknownWindow));
+        assert_eq!(state.with_owned_panel_label("main", &source, "editor", || true), Ok(true));
+    }
+    #[test]
+    fn poisoned_registry_fails_closed_without_running_the_operation() {
+        let state = Arc::new(test_state()); let binding = boot(&state); let poisoned = Arc::clone(&state);
+        assert!(thread::spawn(move || { let _guard = poisoned.registry.lock().unwrap(); panic!("poison registry"); }).join().is_err());
+        let mut called = false;
+        assert_eq!(state.with_owned_panel_label("main", &binding, "editor", || called = true), Err(HostOwnershipError::RegistryPoisoned));
+        assert!(!called);
+    }
+    #[test]
     fn ended_or_destroyed_hosts_make_bindings_stale() {
         let state = test_state(); let binding = boot(&state); state.registry.lock().unwrap().close("main");
         assert_eq!(state.with_owned_panel_label("main", &binding, "editor", || ()), Err(HostOwnershipError::UnknownWindow));
@@ -263,7 +286,8 @@ mod tests {
         let lease = thread::spawn(move || { lease_state.with_owned_panel_label("main", &lease_binding, "editor", || { assert!(matches!(lease_state.registry.try_lock(), Err(TryLockError::WouldBlock))); entered_sender.send(()).unwrap(); release_receiver.recv().unwrap(); }).unwrap(); });
         entered_receiver.recv().unwrap();
         let (attempted_sender, attempted_receiver) = mpsc::channel(); let (completed_sender, completed_receiver) = mpsc::channel(); let transition_state = Arc::clone(&state);
-        let transition = thread::spawn(move || { attempted_sender.send(()).unwrap(); let _registry = transition_state.registry.lock().unwrap(); completed_sender.send(()).unwrap(); });
+        let transition_binding = binding.clone();
+        let transition = thread::spawn(move || { attempted_sender.send(()).unwrap(); let mut registry = transition_state.registry.lock().unwrap(); registry.exchange("main", operation(&transition_binding, "state")).unwrap(); completed_sender.send(()).unwrap(); });
         attempted_receiver.recv().unwrap(); assert!(completed_receiver.try_recv().is_err()); release_sender.send(()).unwrap(); completed_receiver.recv().unwrap(); lease.join().unwrap(); transition.join().unwrap();
     }
 
