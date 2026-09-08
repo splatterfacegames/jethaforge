@@ -1,7 +1,11 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { WorkspaceShell, type ActionPresentation, type MenuDefinition, type SettingsRegistration } from "./index";
+import { readFileSync } from "node:fs";
+
+const headerCss = readFileSync("packages/ui/src/styles.css", "utf8");
+const dockingCss = readFileSync("packages/ui/src/docking/docking.css", "utf8");
 
 const actions: ActionPresentation[] = [
   { id: "file.save", label: "Save garment", aliases: ["write"], onInvoke: vi.fn() },
@@ -31,6 +35,70 @@ function renderShell(overrides: Partial<React.ComponentProps<typeof WorkspaceShe
 }
 
 describe("WorkspaceShell", () => {
+  it("bounds a long title without losing its full text and lets header groups reflow", () => {
+    const title = "An unusually long project title ".repeat(8);
+    const view = renderShell({ title, panels: [], headerTools: <button type="button">Account</button> });
+    const style = document.createElement("style");
+    style.textContent = headerCss + dockingCss;
+    view.container.append(style);
+    const label = screen.getByTitle(title.trim());
+    expect(label).toHaveAttribute("title", title);
+    expect(label).toHaveTextContent(title.trim());
+    expect(getComputedStyle(label).textOverflow).toBe("ellipsis");
+    expect(getComputedStyle(label.parentElement!).minWidth).toBe("0px");
+    expect(getComputedStyle(label.parentElement!).maxWidth).not.toMatch(/^(none|)$/);
+    expect(getComputedStyle(view.container.querySelector("header")!).flexWrap).toBe("wrap");
+    expect(getComputedStyle(screen.getByRole("toolbar", { name: "Application tools" })).flexWrap).toBe("wrap");
+    expect(getComputedStyle(view.container.querySelector("main")!).gridTemplateRows).toContain("auto");
+    expect(screen.getByRole("button", { name: "Search commands" })).toBeVisible();
+  });
+
+  it("retains every menu's keyboard action and palette access in a dense header", async () => {
+    const user = userEvent.setup();
+    const labels = ["File", "Navigate", "Editor", "Tools", "View", "Window", "Panels", "Application", "Account", "Help"];
+    const denseActions = labels.map((label, index) => ({ id: `action-${index}`, label: `${label} action`, onInvoke: vi.fn() }));
+    const menus: MenuDefinition[] = labels.map((label, index) => ({ id: `menu-${index}`, label,
+      items: [{ id: `item-${index}`, actionId: `action-${index}` }] }));
+    const view = renderShell({ title: "A long shared workspace title", menus, actions: denseActions,
+      panels: [], headerTools: <button type="button">Account preferences</button> });
+    view.container.style.width = "1024px";
+    const bar = screen.getByRole("menubar", { name: "Application menus" });
+    expect(within(bar).getAllByRole("menuitem")).toHaveLength(10);
+    within(bar).getByRole("menuitem", { name: "File" }).focus();
+    await user.keyboard("{ArrowDown}");
+    for (let index = 0; index < labels.length; index++) {
+      expect(within(bar).getByRole("menuitem", { name: `${labels[index]} action` })).toHaveFocus();
+      await user.keyboard("{Enter}");
+      expect(denseActions[index].onInvoke).toHaveBeenCalledTimes(1);
+      expect(within(bar).getByRole("menuitem", { name: labels[index] })).toHaveFocus();
+      if (index < labels.length - 1) await user.keyboard("{ArrowRight}");
+    }
+    const opener = screen.getByRole("button", { name: "Search commands" });
+    await user.click(opener);
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+    expect(screen.getAllByRole("option")).toHaveLength(10);
+    await user.keyboard("{Escape}");
+    expect(opener).toHaveFocus();
+  });
+
+  it("does not hide menus or settings in the narrow-header stylesheet", () => {
+    const view = renderShell({ panels: [] });
+    const style = document.createElement("style");
+    style.textContent = headerCss;
+    view.container.append(style);
+    // jsdom does not lay out responsive viewports. Inspect the narrow policy
+    // directly; actual fit/clipping requires the consuming app's browser probe.
+    const rules = Array.from(style.sheet!.cssRules);
+    const narrow = rules.find((rule): rule is CSSMediaRule =>
+      rule instanceof CSSMediaRule && rule.conditionText.includes("860px"));
+    expect(narrow).toBeDefined();
+    for (const rule of Array.from(narrow!.cssRules)) {
+      if (rule instanceof CSSStyleRule && /atelier-menu-bar|atelier-header__tools/.test(rule.selectorText)) {
+        expect(rule.style.display).not.toBe("none");
+      }
+    }
+  });
+
   it("forwards docking commands and results to the live workspace", async () => {
     const onDockCommandResult = vi.fn();
     const view = renderShell({

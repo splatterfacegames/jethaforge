@@ -1,4 +1,4 @@
-.atelier-shell.atelier-shell--docking { grid-template-rows:var(--atelier-header-height) minmax(0,1fr) 24px; }
+.atelier-shell.atelier-shell--docking { grid-template-rows:minmax(var(--atelier-header-height),auto) minmax(0,1fr) 24px; }
 .atelier-shell--docking > .atelier-status { grid-row:auto; }
 .atelier-dock-workbench { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; }
 .atelier-layout-bar { min-height:27px; display:flex; gap:10px; align-items:center; padding:3px 8px; background:var(--atelier-color-surface); border-bottom:1px solid var(--atelier-color-border); }
@@ -41,4 +41,4 @@
 .atelier-dock-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .atelier-panel-error { padding:var(--atelier-space-4); color:var(--atelier-color-text); }
 .atelier-panel-error p { margin:0 0 var(--atelier-space-3); }
-@media(max-width:860px) { .atelier-shell.atelier-shell--docking { grid-template-rows:var(--atelier-header-height) minmax(0,1fr) 24px; }.atelier-layout-bar > span { display:none; } }
+@media(max-width:860px) { .atelier-shell.atelier-shell--docking { grid-template-rows:minmax(var(--atelier-header-height),auto) minmax(0,1fr) 24px; }.atelier-layout-bar > span { display:none; } }
