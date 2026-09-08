@@ -46,6 +46,65 @@ describe("CommandPalette keyboard navigation", () => {
     expect(invoke).toHaveBeenCalledOnce();
   });
 
+  it("keeps the selected action through an equivalent action refresh and invokes its current callback", async () => {
+    const user = userEvent.setup();
+    const original = vi.fn();
+    const current = vi.fn();
+    const onOpenChange = vi.fn();
+    const { rerender } = render(<CommandPalette open onOpenChange={onOpenChange} actions={[
+      { id: "workspace.split", label: "Toggle split view", onInvoke: original },
+    ]} />);
+
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "toggle split view");
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("option", { name: "Toggle split view" })).toHaveAttribute("aria-selected", "true");
+
+    rerender(<CommandPalette open onOpenChange={onOpenChange} actions={[
+      { id: "workspace.split", label: "Toggle split view", onInvoke: current },
+    ]} />);
+
+    expect(screen.getByRole("option", { name: "Toggle split view" })).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{Enter}");
+    expect(original).not.toHaveBeenCalled();
+    expect(current).toHaveBeenCalledOnce();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it.each([
+    ["removed", []],
+    ["disabled", [{ id: "workspace.split", label: "Toggle split view", disabled: true, onInvoke: vi.fn() }]],
+  ] as const)("clears a selected action when it is %s", async (_state, replacement) => {
+    const user = userEvent.setup();
+    const invoke = vi.fn();
+    const onOpenChange = vi.fn();
+    const { rerender } = render(<CommandPalette open onOpenChange={onOpenChange} actions={[
+      { id: "workspace.split", label: "Toggle split view", onInvoke: invoke },
+    ]} />);
+
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("option", { name: "Toggle split view" })).toHaveAttribute("aria-selected", "true");
+    rerender(<CommandPalette open onOpenChange={onOpenChange} actions={replacement} />);
+
+    expect(screen.queryByRole("option", { selected: true })).toBeNull();
+    await user.keyboard("{Enter}");
+    expect(invoke).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("clears the selected result when the query changes", async () => {
+    const user = userEvent.setup();
+    render(<CommandPalette open onOpenChange={vi.fn()} actions={[
+      { id: "workspace.split", label: "Toggle split view", onInvoke: vi.fn() },
+    ]} />);
+
+    const search = screen.getByRole("searchbox");
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("option", { name: "Toggle split view" })).toHaveAttribute("aria-selected", "true");
+    await user.type(search, "toggle");
+    expect(screen.getByRole("option", { name: "Toggle split view" })).toHaveAttribute("aria-selected", "false");
+  });
+
   it("restores opener focus when Escape closes from the search field", async () => {
     const user = userEvent.setup();
     render(<PaletteHarness actions={[]} />);
