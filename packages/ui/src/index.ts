@@ -30,5 +30,5 @@ export { activatePanel, clampRect, computeGeometry, createNamedSlotLayout, moveP
 export type { DockFloat, DockGeometry, DockLayout, DockNode, DockPanelGeometry, DockPlacement, DockRect, DockSeparator, DockSplit, DockTabs } from "./docking/model";
 export { loadLayoutLibrary, saveLayoutLibrary } from "./docking/persistence";
 export type { DockingRegistration, DockLayoutLibrary, DockPanelActivationRequest, DockWindowHost } from "./docking/persistence";
-export { semanticTokens, tokenCssText } from "./tokens";
+export { rootTokenCssText, semanticTokens, tokenCssText } from "./tokens";
 export type { ThemeName } from "./tokens";

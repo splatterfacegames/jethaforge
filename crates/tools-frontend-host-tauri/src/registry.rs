@@ -30,6 +30,7 @@ struct ReleaseReceipt {
     session: String,
     window: String,
     generation: u32,
+    response: Value,
 }
 #[derive(Default, Clone)]
 pub(crate) struct Registry {
@@ -131,15 +132,13 @@ impl Registry {
         {
             return None;
         }
-        let mut response = q.clone();
-        response["status"] = json!("ended");
-        Some(response)
+        Some(receipt.response.clone())
     }
     /// Persist a candidate release while the caller holds the registry lock.
     /// Failed validation or persistence cannot invalidate the live identity.
     pub(crate) fn end_session(
         &mut self, label: &str, q: Value,
-        persist: impl FnOnce(&Registry) -> Result<(), String>,
+        persist: impl FnOnce(&Registry, &Value) -> Result<(), String>,
     ) -> Result<Value, String> {
         if text(&q, "operation") != "end_session" { return Err("Expected end_session".into()); }
         if let Some(response) = self.release_response(label, &q) {
@@ -147,7 +146,7 @@ impl Registry {
         }
         let mut candidate = self.clone();
         let response = candidate.exchange(label, q)?;
-        persist(&candidate)?;
+        persist(&candidate, &response)?;
         *self = candidate;
         Ok(response)
     }
@@ -213,7 +212,7 @@ impl Registry {
                 if layout.len() > 65536 { return Err("Layout limit exceeded".into()); }
                 let key = format!("{}/{}", w.app, w.project);
                 self.recovery.insert(key.clone(), w.panels);
-                if q["layout"].is_string() { self.layouts.insert(key, layout.into()); }
+                if !layout.is_empty() { self.layouts.insert(key, layout.into()); }
                 let mut result = self.response(label)?;
                 result["status"] = json!("ended");
                 self.last_release = Some(ReleaseReceipt {
@@ -222,6 +221,7 @@ impl Registry {
                     session: w.session.clone(),
                     window: label.into(),
                     generation: w.generation,
+                    response: result.clone(),
                 });
                 self.windows.remove(label);
                 self.transfers.clear();
@@ -402,7 +402,7 @@ mod tests {
         let (mut r, s) = start();
         let mut q = op(&s, "end_session"); q["layout"] = json!("new-layout");
         let before = r.recovery.clone();
-        assert_eq!(r.end_session("main", q.clone(), |candidate| {
+        assert_eq!(r.end_session("main", q.clone(), |candidate, _| {
             assert!(!candidate.windows.contains_key("main"));
             assert_eq!(candidate.layouts["atelier/p1"], "new-layout");
             Err("disk full".into())
@@ -410,7 +410,7 @@ mod tests {
         assert_eq!(r.recovery, before); assert!(r.layouts.is_empty());
         assert_eq!(r.exchange("main", op(&s, "state")).unwrap()["owned_panel_ids"], json!(["editor"]));
         let mut retried_persistence = false;
-        r.end_session("main", q, |_| {
+        r.end_session("main", q, |_, _| {
             retried_persistence = true;
             Ok(())
         })
@@ -419,18 +419,45 @@ mod tests {
         assert!(r.exchange("main", op(&s, "state")).is_err());
     }
     #[test]
+    fn end_session_preserves_empty_or_absent_layout_and_replaces_nonempty_layout() {
+        for supplied in [None, Some("")] {
+            let (mut registry, state) = start();
+            registry.layouts.insert("atelier/p1".into(), "saved-layout".into());
+            let mut release = op(&state, "end_session");
+            if let Some(layout) = supplied {
+                release["layout"] = json!(layout);
+            } else {
+                release.as_object_mut().unwrap().remove("layout");
+            }
+            registry.end_session("main", release, |candidate, _| {
+                assert_eq!(candidate.layouts["atelier/p1"], "saved-layout");
+                Ok(())
+            }).unwrap();
+            let restored = registry.exchange("main", json!({"operation":"bootstrap","app_id":"atelier","project_id":"p1","panel_ids":[]})).unwrap();
+            assert_eq!(restored["layout"], "saved-layout");
+        }
+        let (mut registry, state) = start();
+        registry.layouts.insert("atelier/p1".into(), "saved-layout".into());
+        let mut release = op(&state, "end_session");
+        release["layout"] = json!("replacement-layout");
+        registry.end_session("main", release, |candidate, _| {
+            assert_eq!(candidate.layouts["atelier/p1"], "replacement-layout");
+            Ok(())
+        }).unwrap();
+    }
+    #[test]
     fn exact_release_retry_skips_persistence_and_preserves_replacement() {
         let (mut registry, first) = start();
         let first_end = op(&first, "end_session");
         registry
-            .end_session("main", first_end.clone(), |_| Ok(()))
+            .end_session("main", first_end.clone(), |_, _| Ok(()))
             .unwrap();
         let replacement = registry.exchange("main", json!({
             "operation":"bootstrap", "app_id":"atelier", "project_id":"p2", "panel_ids":["viewport"]
         })).unwrap();
         let mut persisted = false;
         let replay = registry
-            .end_session("main", first_end.clone(), |_| {
+            .end_session("main", first_end.clone(), |_, _| {
                 persisted = true;
                 Err("receipt replay must not persist".into())
             })
@@ -445,7 +472,7 @@ mod tests {
         );
         let mut altered = first_end;
         altered["generation"] = json!(2);
-        assert!(registry.end_session("main", altered, |_| Ok(())).is_err());
+        assert!(registry.end_session("main", altered, |_, _| Ok(())).is_err());
     }
     #[test]
     fn end_session_releases_main_and_reconciles_only_the_latest_exact_release() {

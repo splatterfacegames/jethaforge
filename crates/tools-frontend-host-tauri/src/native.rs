@@ -73,6 +73,24 @@ impl HostState {
     }
 }
 
+fn encode_end_session(
+    registry: &mut Registry,
+    label: &str,
+    request: Value,
+    encode: impl Fn(&Value) -> Result<Vec<u8>, String>,
+    persist: impl FnOnce(&Registry) -> Result<(), String>,
+) -> Result<Vec<u8>, String> {
+    let mut encoded = None;
+    let response = registry.end_session(label, request, |candidate, response| {
+        encoded = Some(encode(response)?);
+        persist(candidate)
+    })?;
+    match encoded {
+        Some(encoded) => Ok(encoded),
+        None => encode(&response),
+    }
+}
+
 /// The sole IPC command transports generated FlatBuffers, bound to the invoking native window.
 #[tauri::command]
 async fn exchange<R: Runtime>(
@@ -92,17 +110,13 @@ async fn exchange<R: Runtime>(
             .map_err(|_| "Host registry unavailable")?;
         if operation == "end_session" {
             // Encode and persist before publishing the candidate; never destroy child windows here.
-            let mut encoded = None;
-            let response = registry.end_session(window.label(), request.clone(), |candidate| {
-                let mut acknowledgement = request.clone();
-                acknowledgement["status"] = Value::String("ended".into());
-                encoded = Some(host_codec().encode_json("HostMessage", &acknowledgement)?);
-                state.save(candidate)
-            })?;
-            if let Some(encoded) = encoded {
-                return Ok(encoded);
-            }
-            return host_codec().encode_json("HostMessage", &response);
+            return encode_end_session(
+                &mut registry,
+                window.label(),
+                request,
+                |response| host_codec().encode_json("HostMessage", response),
+                |candidate| state.save(candidate),
+            );
         }
         let response = registry.exchange(window.label(), request.clone())?;
         if matches!(operation, "detach" | "ready" | "return") {
@@ -210,7 +224,56 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::cell::Cell;
     use std::{sync::{mpsc, Arc, TryLockError}, thread, time::Duration};
+
+    #[test]
+    fn release_acknowledgement_uses_registry_state_and_replays_exactly() {
+        let mut registry = Registry::default();
+        let first = registry.exchange("main", json!({"operation":"bootstrap","app_id":"app","project_id":"p1","panel_ids":["editor"]})).unwrap();
+        let mut release = first.clone();
+        release["operation"] = json!("end_session");
+        release["panel_ids"] = json!(["request-panel"]);
+        release["owned_panel_ids"] = json!(["request-owned"]);
+        release["ownership_revision"] = json!("request-revision");
+        let encoded = encode_end_session(&mut registry, "main", release.clone(), |response| {
+            host_codec().encode_json("HostMessage", response)
+        }, |_| Ok(())).unwrap();
+        let acknowledgement = host_codec().decode_json("HostMessage", &encoded).unwrap();
+        assert_eq!(acknowledgement["operation"], "state");
+        assert_eq!(acknowledgement["status"], "ended");
+        assert_eq!(acknowledgement["session_id"], first["session_id"]);
+        assert_eq!(acknowledgement["window_id"], "main");
+        assert_eq!(acknowledgement["panel_ids"], json!(["editor"]));
+        assert_eq!(acknowledgement["owned_panel_ids"], json!(["editor"]));
+        assert_eq!(acknowledgement["ownership_revision"], first["ownership_revision"]);
+        let replay = encode_end_session(&mut registry, "main", release, |response| {
+            host_codec().encode_json("HostMessage", response)
+        }, |_| Err("replay must not persist".into())).unwrap();
+        assert_eq!(host_codec().decode_json("HostMessage", &replay).unwrap(), acknowledgement);
+    }
+
+    #[test]
+    fn failed_release_encoding_prevents_persistence_and_keeps_session_retryable() {
+        let mut registry = Registry::default();
+        let first = registry.exchange("main", json!({"operation":"bootstrap","app_id":"app","project_id":"p1","panel_ids":["editor"]})).unwrap();
+        let mut release = first.clone();
+        release["operation"] = json!("end_session");
+        let persisted = Cell::new(false);
+        assert_eq!(encode_end_session(&mut registry, "main", release.clone(), |_| {
+            Err("response encode failed".into())
+        }, |_| {
+            persisted.set(true);
+            Ok(())
+        }).unwrap_err(), "response encode failed");
+        assert!(!persisted.get());
+        assert_eq!(registry.exchange("main", first.clone()).unwrap()["owned_panel_ids"], json!(["editor"]));
+        encode_end_session(&mut registry, "main", release, |response| {
+            host_codec().encode_json("HostMessage", response)
+        }, |_| Ok(())).unwrap();
+        assert!(registry.exchange("main", first).is_err());
+    }
+
 
     fn test_state() -> HostState { HostState { registry: Mutex::new(Registry::default()), path: std::env::temp_dir().join(format!("host-lease-{}", uuid::Uuid::new_v4())) } }
     fn binding(state: &Value) -> WindowHostBinding { WindowHostBinding { app_id: state["app_id"].as_str().unwrap().into(), project_id: state["project_id"].as_str().unwrap().into(), session_id: state["session_id"].as_str().unwrap().into(), window_id: state["window_id"].as_str().unwrap().into(), generation: state["generation"].as_u64().unwrap() as u32 } }
@@ -275,7 +338,7 @@ mod tests {
         let state = test_state(); let binding = boot(&state); state.registry.lock().unwrap().close("main");
         assert_eq!(state.with_owned_panel_label("main", &binding, "editor", || ()), Err(HostOwnershipError::UnknownWindow));
         let binding = boot(&state); let request = json!({"operation":"end_session","app_id":binding.app_id,"project_id":binding.project_id,"session_id":binding.session_id,"window_id":binding.window_id,"generation":binding.generation});
-        state.registry.lock().unwrap().end_session("main", request, |_| Ok(())).unwrap();
+        state.registry.lock().unwrap().end_session("main", request, |_, _| Ok(())).unwrap();
         assert_eq!(state.with_owned_panel_label("main", &binding, "editor", || ()), Err(HostOwnershipError::UnknownWindow));
     }
     #[test]
@@ -305,10 +368,10 @@ mod tests {
         let mut release = first.clone(); release["operation"] = json!("end_session"); release["layout"] = json!("layout");
         let bytes = host_codec().encode_json("HostMessage", &release).unwrap();
         let release = host_codec().decode_json("HostMessage", &bytes).unwrap();
-        assert!(registry.end_session("main", release.clone(), |candidate| state.save(candidate)).is_err());
+        assert!(registry.end_session("main", release.clone(), |candidate, _| state.save(candidate)).is_err());
         assert!(registry.exchange("main", first.clone()).is_ok());
         std::fs::remove_file(&path).unwrap();
-        registry.end_session("main", release, |candidate| state.save(candidate)).unwrap();
+        registry.end_session("main", release, |candidate, _| state.save(candidate)).unwrap();
         let recovery: Value = serde_json::from_slice(&std::fs::read(&state.path).unwrap()).unwrap();
         assert_eq!(recovery["panels"]["app/p1"], json!(["editor"]));
         assert_eq!(recovery["layouts"]["app/p1"], "layout");
