@@ -211,7 +211,7 @@ export function WorkspaceShell({
     <main ref={shellRef} className="atelier-shell atelier-shell--docking" data-theme={theme}>
       <style nonce={nonce}>{tokenCssText}</style>
       <header className="atelier-header">
-        <div className="atelier-brand"><Box size={17} aria-hidden="true" /><span>{title}</span></div>
+        <div className="atelier-brand"><Box size={17} aria-hidden="true" /><span className="atelier-brand__title" title={title}>{title}</span></div>
         {menus.length ? <MenuBar menus={menus} actions={effectiveActions} /> : null}
         <Toolbar label="Application tools" className="atelier-header__tools">
           {headerTools}

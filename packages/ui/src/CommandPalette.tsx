@@ -9,7 +9,7 @@ export interface ActionPresentation {
   shortcut?: string;
   group?: string;
   disabled?: boolean;
-  disabledReason?: string;
+  disabledReason?: string | undefined;
   onInvoke: () => void | Promise<void>;
 }
 
@@ -39,10 +39,18 @@ export function CommandPalette({ actions, open, onOpenChange }: CommandPalettePr
       .some((term) => term.toLocaleLowerCase().includes(normalized)));
   }, [actions, query]);
   const enabledActions = visibleActions.filter((action) => !action.disabled);
+  const enabledActionSignature = JSON.stringify(enabledActions.map((action) => action.id));
 
   useEffect(() => {
     setActiveActionId(null);
-  }, [actions, open, query]);
+  }, [open, query]);
+
+  // Consumers commonly rebuild action objects as their own state changes. Keep a
+  // keyboard selection when its stable, still-enabled action ID remains present,
+  // while refusing to invoke an action that was removed or disabled.
+  useEffect(() => {
+    setActiveActionId((current) => current && enabledActions.some((action) => action.id === current) ? current : null);
+  }, [enabledActionSignature]);
 
   useEffect(() => {
     if (open) {

@@ -101,6 +101,9 @@ see its [API and verification report](docs/implementation/reports/python-worker-
 
 ## Develop and consume
 
+For guarded native handoff, pending writes, menu/palette window commands and
+application-defined owner routing, see [editing across native windows](docs/owner-session.md).
+
 ```sh
 npm ci
 npm test

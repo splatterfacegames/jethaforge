@@ -1,11 +1,61 @@
 use crate::{host_codec, registry::Registry};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::fmt;
 use std::{path::PathBuf, sync::Mutex};
 use tauri::{Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 struct HostState {
     registry: Mutex<Registry>,
     path: PathBuf,
+}
+/// The live host identity returned by the registry's `bootstrap` exchange.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct WindowHostBinding {
+    pub app_id: String,
+    pub project_id: String,
+    pub session_id: String,
+    pub window_id: String,
+    pub generation: u32,
+}
+/// Why a native host-panel ownership lease was denied.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HostOwnershipError { RegistryUnavailable, RegistryPoisoned, InvalidBinding, UnknownWindow, MismatchedBinding, PanelNotOwned, TransferPending }
+impl fmt::Display for HostOwnershipError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::RegistryUnavailable => "host registry is unavailable",
+            Self::RegistryPoisoned => "host registry is poisoned",
+            Self::InvalidBinding => "host binding is invalid",
+            Self::UnknownWindow => "host window is unknown",
+            Self::MismatchedBinding => "host binding does not match the live window",
+            Self::PanelNotOwned => "panel is not owned by the host window",
+            Self::TransferPending => "panel transfer is pending",
+        })
+    }
+}
+impl std::error::Error for HostOwnershipError {}
+impl HostState {
+    fn with_owned_panel_label<T>(&self, label: &str, binding: &WindowHostBinding, panel_id: &str, operation: impl FnOnce() -> T) -> Result<T, HostOwnershipError> {
+        let registry = self.registry.lock().map_err(|_| HostOwnershipError::RegistryPoisoned)?;
+        registry.validate_owned_panel(label, binding, panel_id)?;
+        Ok(operation())
+    }
+}
+/// Runs a synchronous operation while the Tauri-injected invoking window still owns a panel.
+///
+/// The registry lock remains held from validation until `operation` returns.
+/// `operation` must not re-enter host exchange or registry APIs, and must not
+/// await. It may return a domain `Result`; returning an error still releases
+/// the lease. This proves local registered-host ownership only, not a visible
+/// window or multi-user operating-system guarantee.
+///
+/// Call this only with the `WebviewWindow` injected by Tauri for the command;
+/// do not select a window from a renderer-provided binding or window lookup.
+pub fn with_owned_panel<R: Runtime, T>(window: &WebviewWindow<R>, binding: &WindowHostBinding, panel_id: &str, operation: impl FnOnce() -> T) -> Result<T, HostOwnershipError> {
+    let state = window.try_state::<HostState>().ok_or(HostOwnershipError::RegistryUnavailable)?;
+    state.with_owned_panel_label(window.label(), binding, panel_id, operation)
 }
 impl HostState {
     fn save(&self, registry: &Registry) -> Result<(), String> {
@@ -175,6 +225,7 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::cell::Cell;
+    use std::{sync::{mpsc, Arc, TryLockError}, thread, time::Duration};
 
     #[test]
     fn release_acknowledgement_uses_registry_state_and_replays_exactly() {
@@ -221,6 +272,89 @@ mod tests {
             host_codec().encode_json("HostMessage", response)
         }, |_| Ok(())).unwrap();
         assert!(registry.exchange("main", first).is_err());
+    }
+
+
+    fn test_state() -> HostState { HostState { registry: Mutex::new(Registry::default()), path: std::env::temp_dir().join(format!("host-lease-{}", uuid::Uuid::new_v4())) } }
+    fn binding(state: &Value) -> WindowHostBinding { WindowHostBinding { app_id: state["app_id"].as_str().unwrap().into(), project_id: state["project_id"].as_str().unwrap().into(), session_id: state["session_id"].as_str().unwrap().into(), window_id: state["window_id"].as_str().unwrap().into(), generation: state["generation"].as_u64().unwrap() as u32 } }
+    fn boot(state: &HostState) -> WindowHostBinding {
+        let response = state.registry.lock().unwrap().exchange("main", json!({"operation":"bootstrap","app_id":"app","project_id":"project","panel_ids":["editor"]})).unwrap();
+        binding(&response)
+    }
+    fn operation(binding: &WindowHostBinding, name: &str) -> Value { json!({"operation":name,"app_id":binding.app_id,"project_id":binding.project_id,"session_id":binding.session_id,"window_id":binding.window_id,"generation":binding.generation}) }
+    #[test]
+    fn owned_panel_runs_once_and_domain_errors_release_the_lease() {
+        let state = test_state(); let binding = boot(&state); let mut calls = 0;
+        let result = state.with_owned_panel_label("main", &binding, "editor", || { calls += 1; Err::<(), _>("database failed") });
+        assert_eq!(calls, 1); assert_eq!(result, Ok(Err("database failed"))); assert!(state.registry.try_lock().is_ok());
+    }
+    #[test]
+    fn rejects_stale_foreign_unknown_and_invalid_bindings_without_running() {
+        let state = test_state(); let binding = boot(&state);
+        let cases = [
+            ("other", binding.clone(), "editor", HostOwnershipError::UnknownWindow),
+            ("main", WindowHostBinding { app_id: "other".into(), ..binding.clone() }, "editor", HostOwnershipError::MismatchedBinding),
+            ("main", WindowHostBinding { project_id: "other".into(), ..binding.clone() }, "editor", HostOwnershipError::MismatchedBinding),
+            ("main", WindowHostBinding { session_id: "other".into(), ..binding.clone() }, "editor", HostOwnershipError::MismatchedBinding),
+            ("main", WindowHostBinding { window_id: "other".into(), ..binding.clone() }, "editor", HostOwnershipError::MismatchedBinding),
+            ("main", WindowHostBinding { generation: binding.generation + 1, ..binding.clone() }, "editor", HostOwnershipError::MismatchedBinding),
+            ("main", binding.clone(), "", HostOwnershipError::InvalidBinding),
+            ("main", binding.clone(), "not/valid", HostOwnershipError::InvalidBinding),
+            ("main", binding.clone(), "viewport", HostOwnershipError::PanelNotOwned),
+        ];
+        for (label, candidate, panel, expected) in cases { let mut called = false; assert_eq!(state.with_owned_panel_label(label, &candidate, panel, || called = true), Err(expected)); assert!(!called); }
+        let mut missing = binding.clone(); missing.app_id.clear();
+        assert_eq!(state.with_owned_panel_label("main", &missing, "editor", || ()), Err(HostOwnershipError::InvalidBinding));
+        assert!(serde_json::from_value::<WindowHostBinding>(json!({"app_id":"app","project_id":"project","session_id":"session","window_id":"main","generation":1,"extra":true})).is_err());
+    }
+    #[test]
+    fn pending_transfer_denies_both_source_and_destination() {
+        let state = test_state(); let source = boot(&state);
+        let destination = { let mut registry = state.registry.lock().unwrap(); let transfer = registry.exchange("main", json!({"operation":"detach","app_id":source.app_id,"project_id":source.project_id,"session_id":source.session_id,"window_id":source.window_id,"generation":source.generation,"panel_ids":["editor"]})).unwrap(); let label = transfer["destination_id"].as_str().unwrap(); binding(&registry.exchange(label, json!({"operation":"bootstrap","app_id":"app"})).unwrap()) };
+        assert_eq!(state.with_owned_panel_label("main", &source, "editor", || ()), Err(HostOwnershipError::TransferPending));
+        assert_eq!(state.with_owned_panel_label(&destination.window_id, &destination, "editor", || ()), Err(HostOwnershipError::TransferPending));
+    }
+    #[test]
+    fn ready_transfers_authorize_destination_and_return_restores_source() {
+        let state = test_state(); let source = boot(&state);
+        let (destination, transfer_id) = { let mut registry = state.registry.lock().unwrap(); let mut detach = operation(&source, "detach"); detach["panel_ids"] = json!(["editor"]); let transfer = registry.exchange("main", detach).unwrap(); let id = transfer["transfer_id"].as_str().unwrap().to_owned(); let label = transfer["destination_id"].as_str().unwrap(); (binding(&registry.exchange(label, json!({"operation":"bootstrap","app_id":"app"})).unwrap()), id) };
+        let mut ready = operation(&destination, "ready"); ready["transfer_id"] = json!(transfer_id); state.registry.lock().unwrap().exchange(&destination.window_id, ready).unwrap();
+        assert_eq!(state.with_owned_panel_label("main", &source, "editor", || ()), Err(HostOwnershipError::PanelNotOwned));
+        assert_eq!(state.with_owned_panel_label(&destination.window_id, &destination, "editor", || true), Ok(true));
+        state.registry.lock().unwrap().exchange(&destination.window_id, operation(&destination, "return")).unwrap();
+        assert_eq!(state.with_owned_panel_label(&destination.window_id, &destination, "editor", || ()), Err(HostOwnershipError::UnknownWindow));
+        assert_eq!(state.with_owned_panel_label("main", &source, "editor", || true), Ok(true));
+    }
+    #[test]
+    fn poisoned_registry_fails_closed_without_running_the_operation() {
+        let state = Arc::new(test_state()); let binding = boot(&state); let poisoned = Arc::clone(&state);
+        assert!(thread::spawn(move || { let _guard = poisoned.registry.lock().unwrap(); panic!("poison registry"); }).join().is_err());
+        let mut called = false;
+        assert_eq!(state.with_owned_panel_label("main", &binding, "editor", || called = true), Err(HostOwnershipError::RegistryPoisoned));
+        assert!(!called);
+    }
+    #[test]
+    fn ended_or_destroyed_hosts_make_bindings_stale() {
+        let state = test_state(); let binding = boot(&state); state.registry.lock().unwrap().close("main");
+        assert_eq!(state.with_owned_panel_label("main", &binding, "editor", || ()), Err(HostOwnershipError::UnknownWindow));
+        let binding = boot(&state); let request = json!({"operation":"end_session","app_id":binding.app_id,"project_id":binding.project_id,"session_id":binding.session_id,"window_id":binding.window_id,"generation":binding.generation});
+        state.registry.lock().unwrap().end_session("main", request, |_, _| Ok(())).unwrap();
+        assert_eq!(state.with_owned_panel_label("main", &binding, "editor", || ()), Err(HostOwnershipError::UnknownWindow));
+    }
+    #[test]
+    fn lease_holds_the_registry_lock_without_a_reentrant_gap() {
+        let state = Arc::new(test_state()); let owner_binding = boot(&state);
+        let (entered_sender, entered_receiver) = mpsc::channel(); let (release_sender, release_receiver) = mpsc::channel();
+        let lease_state = Arc::clone(&state); let lease_binding = owner_binding.clone();
+        let lease = thread::spawn(move || { lease_state.with_owned_panel_label("main", &lease_binding, "editor", || { assert!(matches!(lease_state.registry.try_lock(), Err(TryLockError::WouldBlock))); entered_sender.send(()).unwrap(); release_receiver.recv_timeout(Duration::from_secs(2)).unwrap(); }).unwrap(); });
+        entered_receiver.recv_timeout(Duration::from_secs(2)).unwrap();
+        let (attempted_sender, attempted_receiver) = mpsc::channel(); let (completed_sender, completed_receiver) = mpsc::channel(); let transition_state = Arc::clone(&state);
+        let transition_binding = owner_binding.clone();
+        let transition = thread::spawn(move || { assert!(matches!(transition_state.registry.try_lock(), Err(TryLockError::WouldBlock))); attempted_sender.send(()).unwrap(); let mut request = operation(&transition_binding, "detach"); request["panel_ids"] = json!(["editor"]); let transfer = transition_state.registry.lock().unwrap().exchange("main", request).unwrap(); completed_sender.send(transfer).unwrap(); });
+        attempted_receiver.recv_timeout(Duration::from_secs(2)).unwrap(); assert!(completed_receiver.try_recv().is_err()); release_sender.send(()).unwrap(); let transfer = completed_receiver.recv_timeout(Duration::from_secs(2)).unwrap(); lease.join().unwrap(); transition.join().unwrap();
+        assert_eq!(state.with_owned_panel_label("main", &owner_binding, "editor", || ()), Err(HostOwnershipError::TransferPending));
+        let label = transfer["destination_id"].as_str().unwrap(); let destination = binding(&state.registry.lock().unwrap().exchange(label, json!({"operation":"bootstrap","app_id":"app"})).unwrap());
+        assert_eq!(state.with_owned_panel_label(&destination.window_id, &destination, "editor", || ()), Err(HostOwnershipError::TransferPending));
     }
 
     #[test]
