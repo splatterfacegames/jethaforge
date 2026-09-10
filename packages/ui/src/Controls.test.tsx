@@ -333,6 +333,80 @@ describe("shared controls", () => {
     expect(secondRef).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["Checkbox", (ref: (node: HTMLInputElement | null) => void | (() => void)) => <Checkbox ref={ref} label="Enabled" />],
+    ["Switch", (ref: (node: HTMLInputElement | null) => void | (() => void)) => <Switch ref={ref} label="Notify" />],
+  ] as const)("forwards %s callback-ref cleanup through root StrictMode", (name, renderControl) => {
+    const firstCleanup = vi.fn();
+    const secondCleanup = vi.fn();
+    const firstRef = vi.fn((node: HTMLInputElement | null) => node ? () => firstCleanup() : undefined);
+    const secondRef = vi.fn((node: HTMLInputElement | null) => node ? () => secondCleanup() : undefined);
+    const role = name === "Checkbox" ? "checkbox" : "switch";
+    const view = render(<StrictMode>{renderControl(firstRef)}</StrictMode>);
+    const input = screen.getByRole(role, { name: name === "Checkbox" ? "Enabled" : "Notify" });
+
+    expect(firstRef).toHaveBeenCalledTimes(2);
+    expect(firstRef.mock.calls.every(([node]) => node === input)).toBe(true);
+    expect(firstRef.mock.calls.some(([node]) => node === null)).toBe(false);
+    expect(firstCleanup).toHaveBeenCalledTimes(1);
+
+    view.rerender(<StrictMode>{renderControl(firstRef)}</StrictMode>);
+    expect(firstRef).toHaveBeenCalledTimes(2);
+    expect(firstCleanup).toHaveBeenCalledTimes(1);
+
+    firstCleanup.mockClear();
+    view.rerender(<StrictMode>{renderControl(secondRef)}</StrictMode>);
+    expect(firstCleanup).toHaveBeenCalledTimes(1);
+    expect(secondRef).toHaveBeenCalledTimes(1);
+    expect(secondRef).toHaveBeenCalledWith(input);
+    expect(secondCleanup).not.toHaveBeenCalled();
+    expect(secondRef.mock.calls.some(([node]) => node === null)).toBe(false);
+
+    view.rerender(<StrictMode>{renderControl(secondRef)}</StrictMode>);
+    expect(secondRef).toHaveBeenCalledTimes(1);
+    expect(secondCleanup).not.toHaveBeenCalled();
+
+    view.unmount();
+    expect(secondCleanup).toHaveBeenCalledTimes(1);
+    expect(secondRef.mock.calls.some(([node]) => node === null)).toBe(false);
+  });
+
+  it("preserves legacy callback nulls and object-ref detachment", () => {
+    const legacyRef = vi.fn();
+    const objectRef = createRef<HTMLInputElement>();
+    const view = render(<Checkbox ref={legacyRef} label="Legacy" />);
+    const input = screen.getByRole("checkbox", { name: "Legacy" });
+    expect(legacyRef).toHaveBeenCalledWith(input);
+
+    view.rerender(<Checkbox ref={objectRef} label="Legacy" />);
+    expect(legacyRef).toHaveBeenLastCalledWith(null);
+    expect(objectRef.current).toBe(input);
+
+    view.unmount();
+    expect(objectRef.current).toBeNull();
+  });
+
+  it("updates Checkbox indeterminate state on the live input after ref replay and replacement", () => {
+    const firstCleanup = vi.fn();
+    const secondCleanup = vi.fn();
+    const firstRef = vi.fn((node: HTMLInputElement | null) => node ? () => firstCleanup() : undefined);
+    const secondRef = vi.fn((node: HTMLInputElement | null) => node ? () => secondCleanup() : undefined);
+    const view = render(<StrictMode><Checkbox ref={firstRef} label="Indeterminate" indeterminate /></StrictMode>);
+    const input = screen.getByRole("checkbox", { name: "Indeterminate" }) as HTMLInputElement;
+    expect(input.indeterminate).toBe(true);
+
+    view.rerender(<StrictMode><Checkbox ref={secondRef} label="Indeterminate" indeterminate={false} /></StrictMode>);
+    expect(firstCleanup).toHaveBeenCalledTimes(2);
+    expect(secondRef).toHaveBeenCalledWith(input);
+    expect(input.indeterminate).toBe(false);
+
+    view.rerender(<StrictMode><Checkbox ref={secondRef} label="Indeterminate" indeterminate /></StrictMode>);
+    expect(secondRef).toHaveBeenCalledTimes(1);
+    expect(input.indeterminate).toBe(true);
+    view.unmount();
+    expect(secondCleanup).toHaveBeenCalledTimes(1);
+  });
+
   it("re-attaches callback refs under root StrictMode without a stale native node", async () => {
     const user = userEvent.setup();
     const cleanupRef = vi.fn();

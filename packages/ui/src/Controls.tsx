@@ -169,8 +169,15 @@ const Toggle = forwardRef<HTMLInputElement, CheckboxProps & { switchControl?: bo
   const inputRef = useRef<HTMLInputElement | null>(null);
   const attachRef = useCallback((node: HTMLInputElement | null) => {
     inputRef.current = node;
-    if (typeof ref === "function") ref(node);
-    else if (ref) ref.current = node;
+    if (typeof ref === "function") {
+      const cleanup = (ref as (instance: HTMLInputElement | null) => void | (() => void))(node);
+      if (typeof cleanup === "function") {
+        return () => {
+          if (inputRef.current === node) inputRef.current = null;
+          cleanup();
+        };
+      }
+    } else if (ref) ref.current = node;
   }, [ref]);
   useEffect(() => { if (inputRef.current) inputRef.current.indeterminate = indeterminate; }, [indeterminate]);
   return <div className={cx("atelier-toggle-field", containerClassName)} data-state={error ? "error" : undefined} data-disabled={props.disabled || undefined}>
