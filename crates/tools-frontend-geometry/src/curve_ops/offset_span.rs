@@ -585,12 +585,17 @@ fn bevel(a: Endpoint, b: Endpoint) -> JoinError {
         length: product(2., sum(&[a.point_error, b.point_error])),
     }
 }
-fn structural_continuity(a: &OffsetSpanInput, b: &OffsetSpanInput) -> bool {
+fn shared_source_junction(a: &OffsetSpanInput, b: &OffsetSpanInput) -> bool {
     a.source.curve == b.source.curve
         && a.source.base == b.source.base
         && a.source.fractions.end == b.source.fractions.start
+        && a.source.fractions.end != a.source.fractions.start
+        && b.source.fractions.end != b.source.fractions.start
         && (a.source.fractions.end > a.source.fractions.start)
             == (b.source.fractions.end > b.source.fractions.start)
+}
+fn structural_continuity(a: &OffsetSpanInput, b: &OffsetSpanInput) -> bool {
+    shared_source_junction(a, b)
         && a.profile
             .knots
             .iter()
@@ -599,6 +604,120 @@ fn structural_continuity(a: &OffsetSpanInput, b: &OffsetSpanInput) -> bool {
             .knots
             .iter()
             .all(|k| k.distance_m == a.profile.knots[0].distance_m)
+}
+fn constant_width(input: &OffsetSpanInput) -> Option<f64> {
+    let width = input.profile.knots.first()?.distance_m;
+    input
+        .profile
+        .knots
+        .iter()
+        .all(|k| k.distance_m == width)
+        .then_some(width)
+}
+fn structural_line_step(a: &OffsetSpanInput, b: &OffsetSpanInput) -> Option<(f64, f64)> {
+    if !matches!(a.source.curve, Curve::Line { .. }) || !shared_source_junction(a, b) {
+        return None;
+    }
+    Some((constant_width(a)?, constant_width(b)?))
+}
+
+fn native_bevel_bridge(raw: &OffsetResult, source: usize, next: usize) -> Result<bool> {
+    let mut joins = raw
+        .correspondences
+        .iter()
+        .filter(|m| m.source_curve == source && m.kind == OffsetMappingKind::Join);
+    let Some(join) = joins.next() else {
+        return Ok(false);
+    };
+    if joins.next().is_some() {
+        return Ok(false);
+    }
+    let Curve::Line { start, end } = raw.loops[join.output_loop].curves[join.output_curve].curve
+    else {
+        return Ok(false);
+    };
+    let Some(last) = raw
+        .correspondences
+        .iter()
+        .rfind(|m| m.source_curve == source && m.kind == OffsetMappingKind::Offset)
+    else {
+        return Ok(false);
+    };
+    let Some(first) = raw
+        .correspondences
+        .iter()
+        .find(|m| m.source_curve == next && m.kind == OffsetMappingKind::Offset)
+    else {
+        return Ok(false);
+    };
+    Ok(start
+        == raw.loops[last.output_loop].curves[last.output_curve]
+            .curve
+            .evaluate(1.)?
+        && end
+            == raw.loops[first.output_loop].curves[first.output_curve]
+                .curve
+                .evaluate(0.)?)
+}
+
+struct LineStepJoin<'a> {
+    endpoints: (Endpoint, Endpoint),
+    widths: (f64, f64),
+    raw: &'a OffsetResult,
+    source: usize,
+    next: usize,
+    omitted: bool,
+    options: OffsetOptions,
+}
+fn line_step_join(join: LineStepJoin<'_>) -> Result<JoinError> {
+    let (a, b) = join.endpoints;
+    let (wa, wb) = join.widths;
+    if matches!(join.options.join, OffsetJoin::Round)
+        && wa != 0.
+        && wb != 0.
+        && wa.is_sign_positive() != wb.is_sign_positive()
+    {
+        return Err(limit(
+            "offset span line-step round half-turn",
+            join.options.positional_m,
+            f64::INFINITY,
+        ));
+    }
+    if join.omitted {
+        // Exact original common point/normal makes the whole connector length
+        // |wa-wb|. Charge it even when native arithmetic skipped the connector.
+        let gap = positive(abs_i(I::exact(wa).sub(I::exact(wb))))?;
+        let e = bevel(a, b);
+        return Ok(JoinError {
+            position: sum(&[e.position, gap]),
+            length: sum(&[e.length, gap]),
+        });
+    }
+    if matches!(join.options.join, OffsetJoin::Round) {
+        return round_join(a, b, false);
+    }
+    let fallback =
+        join.raw.findings.iter().any(
+            |f| matches!(f,OffsetFinding::MiterLimit{source_curve} if *source_curve==join.source),
+        );
+    let native_concave =
+        a.kernel_velocity.cross(b.kernel_velocity) * (a.kernel_width + b.kernel_width) < 0.;
+    // The native concave-line path can also produce the same unclipped
+    // bridge without a MiterLimit finding. Verify that branch and its actual
+    // geometry; an accepted nonconcave miter is never admitted here.
+    if (matches!(join.options.join, OffsetJoin::Miter { .. }) && !fallback && !native_concave)
+        || !native_bevel_bridge(join.raw, join.source, join.next)?
+    {
+        return Err(limit(
+            "offset span line-step native bridge unresolved",
+            join.options.positional_m,
+            f64::INFINITY,
+        ));
+    }
+    // Constant widths on one exact original line produce parallel offsets.
+    // Their prescribed miter fallback is the same straight connector as Bevel;
+    // the verified native bridge is covered by endpoint-box diameters.
+    Ok(bevel(a, b))
 }
 fn round_join(a: Endpoint, b: Endpoint, omitted: bool) -> Result<JoinError> {
     use std::f64::consts::PI;
@@ -791,6 +910,16 @@ fn joins(
             e
         } else if omitted && structural_continuity(&inputs[i], &inputs[next]) {
             bevel(a, b)
+        } else if let Some(widths) = structural_line_step(&inputs[i], &inputs[next]) {
+            line_step_join(LineStepJoin {
+                endpoints: (a, b),
+                widths,
+                raw,
+                source: i,
+                next,
+                omitted,
+                options,
+            })?
         } else {
             let turn = cross(
                 box_point(a.normal, a.normal_error),
