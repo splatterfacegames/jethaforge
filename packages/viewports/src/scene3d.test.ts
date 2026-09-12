@@ -41,6 +41,39 @@ describe('3D render input ownership', () => {
     expect(() => scene.update([triangle(), triangle()])).toThrow();
     expect(scene.group.children).toHaveLength(0);
   });
+  it('rejects malformed uvs, maps and alphaTest', () => {
+    expect(() => validateMesh({ ...triangle(), uvs: new Float32Array([0, 0]) })).toThrow();
+    expect(() => validateMesh({ ...triangle(), uvs: new Float32Array([0, 0, 1, NaN, 0.5, 1]) })).toThrow();
+    expect(() => validateMesh({ ...triangle(), map: { data: new Uint8Array(4), width: 2, height: 2 } })).toThrow();
+    expect(() => validateMesh({ ...triangle(), map: { data: new Uint8Array(16), width: 0, height: 2 } })).toThrow();
+    expect(() => validateMesh({ ...triangle(), alphaTest: 1.5 })).toThrow();
+  });
+  it('binds uvs, maps and alphaTest into geometry and material', () => {
+    const scene = new MeshScene();
+    scene.update([{
+      ...triangle(),
+      uvs: new Float32Array([0, 0, 1, 0, 0.5, 1]),
+      map: { data: new Uint8Array(16).fill(255), width: 2, height: 2 },
+      alphaTest: 0.5,
+    }]);
+    const mesh = scene.group.children[0] as import('three').Mesh<import('three').BufferGeometry, import('three').MeshStandardMaterial>;
+    expect(mesh.geometry.getAttribute('uv').count).toBe(3);
+    expect(mesh.material.map).not.toBeNull();
+    expect(mesh.material.alphaTest).toBe(0.5);
+    // Cutout stays opaque-sorted so depth writes correctly.
+    expect(mesh.material.transparent).toBe(false);
+    scene.dispose();
+  });
+  it('disposes the map texture when the mesh is replaced', () => {
+    const scene = new MeshScene();
+    scene.update([{ ...triangle(), uvs: new Float32Array([0, 0, 1, 0, 0.5, 1]), map: { data: new Uint8Array(16), width: 2, height: 2 } }]);
+    const mesh = scene.group.children[0] as import('three').Mesh<import('three').BufferGeometry, import('three').MeshStandardMaterial>;
+    const textureDisposed = vi.fn();
+    mesh.material.map!.addEventListener('dispose', textureDisposed);
+    scene.update([triangle()]);
+    expect(textureDisposed).toHaveBeenCalledTimes(1);
+    scene.dispose();
+  });
   it('owns cloned buffers and retains geometry through selection changes', () => {
     const input = triangle();
     const scene = new MeshScene(); scene.update([input]);

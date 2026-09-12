@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, Raycaster } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, Group, Mesh, MeshStandardMaterial, RGBAFormat, Raycaster } from 'three';
 import type { MeshDescriptor, Pick3D } from './types';
 
 export function validateMesh(mesh: MeshDescriptor): void {
@@ -12,12 +12,15 @@ export function validateMesh(mesh: MeshDescriptor): void {
     if (mesh.indices.some(index => index >= mesh.positions.length / 3)) fail('index is outside the position buffer');
   } else if (mesh.positions.length % 9) fail('nonindexed positions must contain complete triangles');
   if (mesh.normals && (!(mesh.normals instanceof Float32Array) || mesh.normals.length !== mesh.positions.length || mesh.normals.some(value => !Number.isFinite(value)))) fail('normals must match positions and be finite');
+  if (mesh.uvs && (!(mesh.uvs instanceof Float32Array) || mesh.uvs.length !== (mesh.positions.length / 3) * 2 || mesh.uvs.some(value => !Number.isFinite(value)))) fail('uvs must contain two finite values per vertex');
+  if (mesh.map && (!Number.isInteger(mesh.map.width) || !Number.isInteger(mesh.map.height) || mesh.map.width < 1 || mesh.map.height < 1 || !(mesh.map.data instanceof Uint8Array) || mesh.map.data.length !== mesh.map.width * mesh.map.height * 4)) fail('map must be RGBA8 data matching width * height * 4');
+  if (mesh.alphaTest !== undefined && (!Number.isFinite(mesh.alphaTest) || mesh.alphaTest < 0 || mesh.alphaTest > 1)) fail('alphaTest must be between zero and one');
   for (const vector of Object.values(mesh.transform ?? {})) if (vector && (vector.length !== 3 || vector.some(value => !Number.isFinite(value)))) fail('transform must contain three finite values');
   if (mesh.opacity !== undefined && (!Number.isFinite(mesh.opacity) || mesh.opacity < 0 || mesh.opacity > 1)) fail('opacity must be between zero and one');
   if (typeof mesh.color === 'number' && (!Number.isInteger(mesh.color) || mesh.color < 0 || mesh.color > 0xffffff)) fail('numeric color must be an RGB integer');
 }
 type RenderMesh = Mesh<BufferGeometry, MeshStandardMaterial>;
-function release(mesh: RenderMesh): void { mesh.geometry.dispose(); mesh.material.dispose(); }
+function release(mesh: RenderMesh): void { mesh.material.map?.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); }
 /** Owns CPU/GPU resources; caller buffers are cloned at publication. No renderer required. */
 export class MeshScene {
   readonly group = new Group();
@@ -35,12 +38,19 @@ export class MeshScene {
     try {
       for (const descriptor of descriptors) {
         const geometry = new BufferGeometry();
-        const material = new MeshStandardMaterial({ color: descriptor.color ?? 0x9daec1, side: DoubleSide, roughness: 0.75, metalness: 0.05, opacity: descriptor.opacity ?? 1, transparent: (descriptor.opacity ?? 1) < 1, wireframe: descriptor.wireframe ?? false });
+        const material = new MeshStandardMaterial({ color: descriptor.color ?? 0x9daec1, side: DoubleSide, roughness: 0.75, metalness: 0.05, opacity: descriptor.opacity ?? 1, transparent: (descriptor.opacity ?? 1) < 1, wireframe: descriptor.wireframe ?? false, alphaTest: descriptor.alphaTest ?? 0 });
         const mesh = new Mesh(geometry, material); staged.push(mesh);
         geometry.setAttribute('position', new BufferAttribute(descriptor.positions.slice(), 3));
         if (descriptor.indices) geometry.setIndex(new BufferAttribute(descriptor.indices.slice(), 1));
         if (descriptor.normals) geometry.setAttribute('normal', new BufferAttribute(descriptor.normals.slice(), 3));
         else geometry.computeVertexNormals();
+        if (descriptor.uvs) geometry.setAttribute('uv', new BufferAttribute(descriptor.uvs.slice(), 2));
+        if (descriptor.map) {
+          // DataTexture: flipY stays false — v=0 addresses the top row (glTF UV origin).
+          const texture = new DataTexture(descriptor.map.data.slice(), descriptor.map.width, descriptor.map.height, RGBAFormat);
+          texture.needsUpdate = true;
+          material.map = texture;
+        }
         geometry.computeBoundingBox(); geometry.computeBoundingSphere();
         mesh.userData = { entityId: descriptor.entityId, revision: descriptor.revision };
         mesh.visible = descriptor.visible !== false;

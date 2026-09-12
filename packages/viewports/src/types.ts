@@ -6,10 +6,24 @@ export interface Point2D { x: number; y: number }
 export interface Bounds2D { minX: number; minY: number; maxX: number; maxY: number }
 export interface Camera2D { x: number; y: number; zoom: number }
 export type Vector3Tuple = readonly [number, number, number];
+/** RGBA8 pixels for a mesh color map, row-major with the top row first.
+ *  `v = 0` addresses the top row (glTF UV origin). */
+export interface TextureSource {
+  data: Uint8Array;
+  width: number;
+  height: number;
+}
 export interface MeshDescriptor extends EntityReference {
   positions: Float32Array;
   indices?: Uint16Array | Uint32Array;
   normals?: Float32Array;
+  /** UV coordinates, two per vertex ([u,v] pairs; v=0 is the top row). */
+  uvs?: Float32Array;
+  /** Base color map sampled by `uvs`; multiplied with `color` when both are set. */
+  map?: TextureSource;
+  /** Alpha-cutout threshold in [0,1] applied to `map` (0/undefined = off).
+   *  Cutout stays opaque-sorted and depth-writing — no `transparent` needed. */
+  alphaTest?: number;
   color?: string | number;
   opacity?: number;
   visible?: boolean;
