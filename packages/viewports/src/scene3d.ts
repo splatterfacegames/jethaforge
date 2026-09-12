@@ -62,6 +62,12 @@ export class MeshScene {
       mesh.material.emissiveIntensity = 0.7;
     }
   }
+  /** The live scene object for a published entity, e.g. a gizmo target. */
+  objectFor(entityId: string): RenderMesh | undefined {
+    return this.group.children.find(
+      mesh => mesh.userData.entityId === entityId,
+    ) as RenderMesh | undefined;
+  }
   bounds(selectionOnly = false): Box3 {
     this.group.updateMatrixWorld(true);
     const bounds = new Box3();

@@ -18,12 +18,32 @@ export interface MeshDescriptor extends EntityReference {
 }
 export interface Pick3D extends EntityReference { point: [number, number, number]; faceIndex: number | null }
 export type CameraMode = 'perspective' | 'orthographic';
+export type Gizmo3DMode = 'translate' | 'rotate' | 'scale';
+export interface Gizmo3DOptions {
+  /** Published mesh entity the gizmo manipulates; null detaches the gizmo. */
+  target: string | null;
+  mode: Gizmo3DMode;
+  space?: 'world' | 'local';
+  /** Snap increments: world units / degrees / scale factor. */
+  snap?: { translation?: number; rotationDegrees?: number; scale?: number };
+}
+/**
+ * Gizmo drag stream. The gizmo moves the mesh object live; the app owns
+ * whether a drag commits to its document on `end`. `transform` reports the
+ * entity's local TRS with rotation as XYZ Euler radians, matching
+ * `MeshDescriptor.transform`.
+ */
+export interface Transform3D extends EntityReference {
+  phase: 'start' | 'move' | 'end';
+  transform: { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] };
+}
 export interface Viewport3DController {
   updateMeshes(meshes: readonly MeshDescriptor[]): void;
   setSelection(ids: readonly string[]): void;
   fitAll(): void;
   fitSelection(): void;
   setCamera(mode: CameraMode): void;
+  setGizmo(gizmo: Gizmo3DOptions | null): void;
   dispose(): void;
 }
 export interface Viewport3DProps {
@@ -34,7 +54,9 @@ export interface Viewport3DProps {
   axes?: boolean;
   units?: string;
   axisLabels?: { x: string; y: string; z: string };
+  gizmo?: Gizmo3DOptions | null;
   onPick?: (hit: Pick3D | null) => void;
+  onTransform?: (event: Transform3D) => void;
   onError?: (error: Error) => void;
   onReady?: (controller: Viewport3DController) => void;
   className?: string;

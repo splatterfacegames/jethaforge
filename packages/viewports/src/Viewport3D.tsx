@@ -18,12 +18,15 @@ export function Viewport3D(props: Viewport3DProps) {
     try {
       instance = new ThreeViewportController(host.current!, {
         camera: latest.current.camera,
-        onPick: hit => latest.current.onPick?.(hit), onError: report,
+        onPick: hit => latest.current.onPick?.(hit),
+        onTransform: event => latest.current.onTransform?.(event),
+        onError: report,
       });
       controller.current = instance;
       instance.updateMeshes(latest.current.meshes); publishedMeshes.current = latest.current.meshes;
       instance.setSelection(latest.current.selectedIds ?? []);
       instance.setHelpers(latest.current.grid !== false, latest.current.axes !== false);
+      instance.setGizmo(latest.current.gizmo ?? null);
       instance.fitAll(); latest.current.onReady?.(instance); setError(null);
     } catch (cause) { report(cause); }
     return () => { instance?.dispose(); controller.current = null; publishedMeshes.current = null; };
@@ -36,6 +39,7 @@ export function Viewport3D(props: Viewport3DProps) {
   useEffect(() => { controller.current?.setSelection(props.selectedIds ?? []); }, [props.selectedIds]);
   useEffect(() => { controller.current?.setCamera(props.camera ?? 'perspective'); }, [props.camera]);
   useEffect(() => { controller.current?.setHelpers(props.grid !== false, props.axes !== false); }, [props.grid, props.axes]);
+  useEffect(() => { controller.current?.setGizmo(props.gizmo ?? null); }, [props.gizmo]);
   const labels = props.axisLabels ?? { x: 'X', y: 'Y', z: 'Z' };
   return <div className={props.className} style={{ position: 'relative', width: '100%', height: '100%', minHeight: 180, overflow: 'hidden', background: '#161c23', ...props.style }}>
     <div ref={host} style={{ position: 'absolute', inset: 0 }} />

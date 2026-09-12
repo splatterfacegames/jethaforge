@@ -75,6 +75,18 @@ describe('3D render input ownership', () => {
     expect(replacementDisposed).toHaveBeenCalledTimes(1);
     expect(scene.group.children).toHaveLength(0);
   });
+  it('resolves the live object for a gizmo target by entity id', () => {
+    const scene = new MeshScene();
+    scene.update([triangle(), { ...triangle(), entityId: 'other' }]);
+    expect(scene.objectFor('panel')).toBe(scene.group.children[0]);
+    expect(scene.objectFor('other')).toBe(scene.group.children[1]);
+    expect(scene.objectFor('missing')).toBeUndefined();
+    // Replacement publications return the new object instance.
+    scene.update([{ ...triangle(), revision: 8 }]);
+    expect(scene.objectFor('panel')).toBe(scene.group.children[0]);
+    expect(scene.objectFor('other')).toBeUndefined();
+    scene.dispose();
+  });
   it('raycasts the presented entity revision and excludes hidden meshes', () => {
     const scene = new MeshScene(); scene.update([triangle()]);
     const camera = new PerspectiveCamera(45, 1, 0.1, 100); camera.position.z = 5; camera.updateMatrixWorld();
