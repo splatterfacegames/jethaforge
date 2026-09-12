@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PerspectiveCamera, Raycaster, Vector2 } from 'three';
+import { LinearFilter, LinearMipmapLinearFilter, PerspectiveCamera, Raycaster, RepeatWrapping, Vector2 } from 'three';
 import { MeshScene, validateMesh } from './scene3d';
 
 const triangle = () => ({ entityId: 'panel', revision: 7, positions: new Float32Array([-1, -1, 0, 1, -1, 0, 0, 1, 0]) });
@@ -63,6 +63,28 @@ describe('3D render input ownership', () => {
     // Cutout stays opaque-sorted so depth writes correctly.
     expect(mesh.material.transparent).toBe(false);
     scene.dispose();
+  });
+  it('applies mapWrap and mapFilter to the map texture', () => {
+    const scene = new MeshScene();
+    scene.update([{
+      ...triangle(),
+      uvs: new Float32Array([0, 0, 1, 0, 0.5, 1]),
+      map: { data: new Uint8Array(16).fill(255), width: 2, height: 2 },
+      mapWrap: 'repeat',
+      mapFilter: 'linear',
+    }]);
+    const mesh = scene.group.children[0] as import('three').Mesh<import('three').BufferGeometry, import('three').MeshStandardMaterial>;
+    const map = mesh.material.map!;
+    expect(map.wrapS).toBe(RepeatWrapping);
+    expect(map.wrapT).toBe(RepeatWrapping);
+    expect(map.magFilter).toBe(LinearFilter);
+    expect(map.minFilter).toBe(LinearMipmapLinearFilter);
+    expect(map.generateMipmaps).toBe(true);
+    scene.dispose();
+  });
+  it('rejects malformed mapWrap and mapFilter values', () => {
+    expect(() => validateMesh({ ...triangle(), mapWrap: 'mirror' as never })).toThrow();
+    expect(() => validateMesh({ ...triangle(), mapFilter: 'cubic' as never })).toThrow();
   });
   it('disposes the map texture when the mesh is replaced', () => {
     const scene = new MeshScene();

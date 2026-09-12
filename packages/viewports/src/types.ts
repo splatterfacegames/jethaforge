@@ -24,6 +24,13 @@ export interface MeshDescriptor extends EntityReference {
   /** Alpha-cutout threshold in [0,1] applied to `map` (0/undefined = off).
    *  Cutout stays opaque-sorted and depth-writing — no `transparent` needed. */
   alphaTest?: number;
+  /** Wrap mode applied to `map` on both axes. 'repeat' tiles the texture for
+   *  UVs outside [0,1] (e.g. world-scale bark/tile coordinates); default
+   *  'clamp' keeps the edge-texel smear. */
+  mapWrap?: 'clamp' | 'repeat';
+  /** Min/mag filter for `map`. 'linear' enables trilinear mipmap filtering
+   *  for smoother minification; default 'nearest' (crisp, unfiltered). */
+  mapFilter?: 'nearest' | 'linear';
   color?: string | number;
   opacity?: number;
   visible?: boolean;
