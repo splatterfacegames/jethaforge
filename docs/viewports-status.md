@@ -39,11 +39,15 @@ Props:
 | `grid`, `axes` | Helpers enabled by default; grid is a 20-unit reference plane |
 | `units`, `axisLabels: {x,y,z}` | Display labels; do not rescale geometry |
 | `onPick(hit)` | Entity ID, exact presented revision, world point tuple, triangle face index; `null` for background |
+| `gizmo` | Optional `Gizmo3DOptions`: `target` entity id, `mode` (`translate`/`rotate`/`scale`), `space` (`world`/`local`), `snap` (`translation`/`rotationDegrees`/`scale`); `null` detaches |
+| `onTransform(event)` | `Transform3D` drag stream: `phase` `start`/`move`/`end`, entity reference, and the target's local TRS (Euler radians). The gizmo moves the rendered object live; the app decides whether `end` commits through its operation handler |
 | `onError(error)` | Validation, rendering, creation, and context-loss errors |
 | `onReady(controller)` | Called after mount and initial scene fit; retain the controller for frame publication |
 | `className`, `style`, `children` | Container styling and app-owned overlay UI |
 
-`Viewport3DController` exposes `updateMeshes(meshes)`, `setSelection(ids)`, `fitAll()`, `fitSelection()`, `setCamera(mode)`, and idempotent `dispose()`. The component disposes automatically; an app using the standalone `ThreeViewportController(host, options)` must dispose it. Standalone options are `camera`, `onPick`, and `onError`; `setHelpers(grid, axes)` is also available on the concrete controller. Imperative validation errors throw; React prop publication catches errors and displays them.
+`Viewport3DController` exposes `updateMeshes(meshes)`, `setSelection(ids)`, `fitAll()`, `fitSelection()`, `setCamera(mode)`, `setGizmo(gizmo)`, and idempotent `dispose()`. The component disposes automatically; an app using the standalone `ThreeViewportController(host, options)` must dispose it. Standalone options are `camera`, `onPick`, `onTransform`, and `onError`; `setHelpers(grid, axes)` is also available on the concrete controller. Imperative validation errors throw; React prop publication catches errors and displays them.
+
+The gizmo is a Three.js `TransformControls` bound to the published scene object for `target`. Orbit controls and click picking are suppressed while a gizmo drag is active. `MeshScene.objectFor(entityId)` exposes the live scene object, and a mesh publication re-attaches the gizmo to the replacement object so the drag target survives a document refresh mid-session. Gizmo interaction is verified by unit tests at the `MeshScene` boundary only; pointer-driven gizmo drags are not exercised in Node (no WebGL) and need browser verification by the consuming app.
 
 Left drag or one touch orbits; right drag pans; wheel/middle drag zooms. OrbitControls also handles its standard two-finger gesture. Click picking uses a four-pixel movement threshold and raycasts visible meshes only. Fit-all and fit-selection buttons use visible world-space bounds and the current aspect ratio. Resize updates the drawing buffer and projections. Disposal cancels animation, disconnects resize/event listeners and controls, disposes mesh/helper/renderer resources, releases the context, and removes the canvas. WebGL creation failure has a visible alert and callback. Context loss pauses rendering; restoration restarts the loop. The loss alert remains until a successful prop publication or remount.
 
