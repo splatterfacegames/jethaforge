@@ -46,6 +46,8 @@ describe('3D render input ownership', () => {
     expect(() => validateMesh({ ...triangle(), uvs: new Float32Array([0, 0, 1, NaN, 0.5, 1]) })).toThrow();
     expect(() => validateMesh({ ...triangle(), map: { data: new Uint8Array(4), width: 2, height: 2 } })).toThrow();
     expect(() => validateMesh({ ...triangle(), map: { data: new Uint8Array(16), width: 0, height: 2 } })).toThrow();
+    expect(() => validateMesh({ ...triangle(), normalMap: { data: new Uint8Array(4), width: 2, height: 2 } })).toThrow();
+    expect(() => validateMesh({ ...triangle(), normalMap: { data: new Uint8Array(16), width: -2, height: 2 } })).toThrow();
     expect(() => validateMesh({ ...triangle(), alphaTest: 1.5 })).toThrow();
   });
   it('binds uvs, maps and alphaTest into geometry and material', () => {
@@ -85,6 +87,27 @@ describe('3D render input ownership', () => {
   it('rejects malformed mapWrap and mapFilter values', () => {
     expect(() => validateMesh({ ...triangle(), mapWrap: 'mirror' as never })).toThrow();
     expect(() => validateMesh({ ...triangle(), mapFilter: 'cubic' as never })).toThrow();
+  });
+  it('binds normalMap sharing mapWrap/mapFilter and disposes it on replace', () => {
+    const scene = new MeshScene();
+    scene.update([{
+      ...triangle(),
+      uvs: new Float32Array([0, 0, 1, 0, 0.5, 1]),
+      normalMap: { data: new Uint8Array(16).fill(255), width: 2, height: 2 },
+      mapWrap: 'repeat',
+      mapFilter: 'linear',
+    }]);
+    const mesh = scene.group.children[0] as import('three').Mesh<import('three').BufferGeometry, import('three').MeshStandardMaterial>;
+    const normalMap = mesh.material.normalMap!;
+    expect(normalMap.wrapS).toBe(RepeatWrapping);
+    expect(normalMap.wrapT).toBe(RepeatWrapping);
+    expect(normalMap.magFilter).toBe(LinearFilter);
+    expect(normalMap.minFilter).toBe(LinearMipmapLinearFilter);
+    const normalDisposed = vi.fn();
+    normalMap.addEventListener('dispose', normalDisposed);
+    scene.update([triangle()]);
+    expect(normalDisposed).toHaveBeenCalledTimes(1);
+    scene.dispose();
   });
   it('disposes the map texture when the mesh is replaced', () => {
     const scene = new MeshScene();
