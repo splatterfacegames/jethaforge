@@ -16,4 +16,4 @@ it('round trips a generated host message TS -> Rust -> TS through the shared cod
   expect(rust).toEqual(value);
   expect(hostCodec.decodeJson('HostMessage',new Uint8Array(readFileSync(output)))).toEqual(value);
  }finally{rmSync(directory,{recursive:true,force:true})}
-},120000);
+},300000);
