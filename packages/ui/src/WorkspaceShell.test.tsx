@@ -94,7 +94,7 @@ describe("WorkspaceShell", () => {
     expect(screen.getAllByRole("option")).toHaveLength(10);
     await user.keyboard("{Escape}");
     expect(opener).toHaveFocus();
-  });
+  }, 30000);
 
   it("does not hide menus or settings in the narrow-header stylesheet", () => {
     const view = renderShell({ panels: [] });

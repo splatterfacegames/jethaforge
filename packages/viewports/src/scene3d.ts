@@ -1,5 +1,5 @@
 import { Box3, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, RepeatWrapping, RGBAFormat, Raycaster } from 'three';
-import type { MeshDescriptor, Pick3D } from './types';
+import type { MeshDescriptor, Pick3D, TextureSource } from './types';
 
 export function validateMesh(mesh: MeshDescriptor): void {
   const fail = (message: string): never => { throw new Error(`Mesh ${mesh.entityId || '(unnamed)'}: ${message}`); };
@@ -14,6 +14,7 @@ export function validateMesh(mesh: MeshDescriptor): void {
   if (mesh.normals && (!(mesh.normals instanceof Float32Array) || mesh.normals.length !== mesh.positions.length || mesh.normals.some(value => !Number.isFinite(value)))) fail('normals must match positions and be finite');
   if (mesh.uvs && (!(mesh.uvs instanceof Float32Array) || mesh.uvs.length !== (mesh.positions.length / 3) * 2 || mesh.uvs.some(value => !Number.isFinite(value)))) fail('uvs must contain two finite values per vertex');
   if (mesh.map && (!Number.isInteger(mesh.map.width) || !Number.isInteger(mesh.map.height) || mesh.map.width < 1 || mesh.map.height < 1 || !(mesh.map.data instanceof Uint8Array) || mesh.map.data.length !== mesh.map.width * mesh.map.height * 4)) fail('map must be RGBA8 data matching width * height * 4');
+  if (mesh.normalMap && (!Number.isInteger(mesh.normalMap.width) || !Number.isInteger(mesh.normalMap.height) || mesh.normalMap.width < 1 || mesh.normalMap.height < 1 || !(mesh.normalMap.data instanceof Uint8Array) || mesh.normalMap.data.length !== mesh.normalMap.width * mesh.normalMap.height * 4)) fail('normalMap must be RGBA8 data matching width * height * 4');
   if (mesh.alphaTest !== undefined && (!Number.isFinite(mesh.alphaTest) || mesh.alphaTest < 0 || mesh.alphaTest > 1)) fail('alphaTest must be between zero and one');
   if (mesh.mapWrap !== undefined && mesh.mapWrap !== 'clamp' && mesh.mapWrap !== 'repeat') fail('mapWrap must be "clamp" or "repeat"');
   if (mesh.mapFilter !== undefined && mesh.mapFilter !== 'nearest' && mesh.mapFilter !== 'linear') fail('mapFilter must be "nearest" or "linear"');
@@ -22,7 +23,20 @@ export function validateMesh(mesh: MeshDescriptor): void {
   if (typeof mesh.color === 'number' && (!Number.isInteger(mesh.color) || mesh.color < 0 || mesh.color > 0xffffff)) fail('numeric color must be an RGB integer');
 }
 type RenderMesh = Mesh<BufferGeometry, MeshStandardMaterial>;
-function release(mesh: RenderMesh): void { mesh.material.map?.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); }
+function release(mesh: RenderMesh): void { mesh.material.map?.dispose(); mesh.material.normalMap?.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); }
+/** DataTexture for a bound map: flipY stays false — v=0 addresses the top
+ *  row (glTF UV origin). Owned by the material, disposed in `release`. */
+function ownedTexture(source: TextureSource, wrap: MeshDescriptor['mapWrap'], filter: MeshDescriptor['mapFilter']): DataTexture {
+  const texture = new DataTexture(source.data.slice(), source.width, source.height, RGBAFormat);
+  if (wrap === 'repeat') texture.wrapS = texture.wrapT = RepeatWrapping;
+  if (filter === 'linear') {
+    texture.magFilter = LinearFilter;
+    texture.minFilter = LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+  }
+  texture.needsUpdate = true;
+  return texture;
+}
 /** Owns CPU/GPU resources; caller buffers are cloned at publication. No renderer required. */
 export class MeshScene {
   readonly group = new Group();
@@ -47,18 +61,8 @@ export class MeshScene {
         if (descriptor.normals) geometry.setAttribute('normal', new BufferAttribute(descriptor.normals.slice(), 3));
         else geometry.computeVertexNormals();
         if (descriptor.uvs) geometry.setAttribute('uv', new BufferAttribute(descriptor.uvs.slice(), 2));
-        if (descriptor.map) {
-          // DataTexture: flipY stays false — v=0 addresses the top row (glTF UV origin).
-          const texture = new DataTexture(descriptor.map.data.slice(), descriptor.map.width, descriptor.map.height, RGBAFormat);
-          if (descriptor.mapWrap === 'repeat') texture.wrapS = texture.wrapT = RepeatWrapping;
-          if (descriptor.mapFilter === 'linear') {
-            texture.magFilter = LinearFilter;
-            texture.minFilter = LinearMipmapLinearFilter;
-            texture.generateMipmaps = true;
-          }
-          texture.needsUpdate = true;
-          material.map = texture;
-        }
+        if (descriptor.map) material.map = ownedTexture(descriptor.map, descriptor.mapWrap, descriptor.mapFilter);
+        if (descriptor.normalMap) material.normalMap = ownedTexture(descriptor.normalMap, descriptor.mapWrap, descriptor.mapFilter);
         geometry.computeBoundingBox(); geometry.computeBoundingSphere();
         mesh.userData = { entityId: descriptor.entityId, revision: descriptor.revision };
         mesh.visible = descriptor.visible !== false;

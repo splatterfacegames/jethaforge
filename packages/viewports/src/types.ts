@@ -21,15 +21,20 @@ export interface MeshDescriptor extends EntityReference {
   uvs?: Float32Array;
   /** Base color map sampled by `uvs`; multiplied with `color` when both are set. */
   map?: TextureSource;
+  /** Tangent-space normal map sampled by `uvs` (RGBA8, OpenGL +Y — the glTF
+   *  convention). Like glTF viewers, the renderer derives the tangent frame
+   *  from screen-space derivatives when the geometry has no TANGENT. */
+  normalMap?: TextureSource;
   /** Alpha-cutout threshold in [0,1] applied to `map` (0/undefined = off).
    *  Cutout stays opaque-sorted and depth-writing — no `transparent` needed. */
   alphaTest?: number;
-  /** Wrap mode applied to `map` on both axes. 'repeat' tiles the texture for
-   *  UVs outside [0,1] (e.g. world-scale bark/tile coordinates); default
-   *  'clamp' keeps the edge-texel smear. */
+  /** Wrap mode applied to bound maps (`map`/`normalMap`) on both axes.
+   *  'repeat' tiles the texture for UVs outside [0,1] (e.g. world-scale
+   *  bark/tile coordinates); default 'clamp' keeps the edge-texel smear. */
   mapWrap?: 'clamp' | 'repeat';
-  /** Min/mag filter for `map`. 'linear' enables trilinear mipmap filtering
-   *  for smoother minification; default 'nearest' (crisp, unfiltered). */
+  /** Min/mag filter for bound maps (`map`/`normalMap`). 'linear' enables
+   *  trilinear mipmap filtering for smoother minification; default
+   *  'nearest' (crisp, unfiltered). */
   mapFilter?: 'nearest' | 'linear';
   color?: string | number;
   opacity?: number;
