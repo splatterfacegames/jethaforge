@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +14,8 @@ const singlePanelLayout: DockLayout = { version: 1, root: { kind: "tabs", id: "a
 const tabbedLayout: DockLayout = { version: 1, root: { kind: "tabs", id: "tabs", panels: ["a", "b"], active: "a" }, floating: [] };
 const savedGeometryLayout: DockLayout = { version: 1, root: { kind: "split", id: "saved-split", axis: "horizontal", ratio: .37, first: { kind: "tabs", id: "saved-left", panels: ["a"], active: "a" }, second: { kind: "tabs", id: "saved-right", panels: ["b"], active: "b" } }, floating: [{ x: 42, y: 56, width: 312, height: 208, group: { kind: "tabs", id: "saved-float", panels: ["c"], active: "c" } }] };
 const multiPanelLayout: DockLayout = { version: 1, root: { kind: "split", id: "main-split", axis: "horizontal", ratio: .37, first: { kind: "tabs", id: "left-tabs", panels: ["one", "two"], active: "one" }, second: { kind: "tabs", id: "right-tabs", panels: ["three"], active: "three" } }, floating: [{ x: 40, y: 50, width: 320, height: 220, group: { kind: "tabs", id: "float-tabs", panels: ["four"], active: "four" } }] };
-afterEach(() => vi.useRealTimers());
+const callbacks: Array<() => void> = [];
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 function setup(extra = {}) {
   const action = vi.fn();
   const changed = vi.fn();
@@ -563,5 +567,48 @@ describe("DockWorkspace", () => {
     expect(panelIds(changed.mock.lastCall![0])).toEqual(["a"]);
     act(() => publish(["b"]));
     expect(panelIds(changed.mock.lastCall![0])).toEqual(["b"]);
+  });
+  it("lays the canvas out to the measured surface and follows it when it grows or shrinks", async () => {
+    vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { callbacks.push(callback); } observe() {} disconnect() {} });
+    const rect = { width: 1400, height: 900 };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const { width, height } = this.classList.contains("atelier-dock-surface") ? rect : { width: 0, height: 0 };
+      return { width, height, x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, toJSON() { return {}; } } as DOMRect;
+    });
+    const panels = [{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }];
+    const view = render(<DockWorkspace panels={panels} defaultLayout={layout} actions={[]} />);
+    await act(async () => {});
+    const canvas = () => view.container.querySelector(".atelier-dock-canvas");
+    expect(canvas()).toHaveStyle({ width: "1400px", height: "900px" });
+    rect.width = 1800; rect.height = 1100;
+    act(() => { for (const callback of callbacks) callback(); });
+    expect(canvas()).toHaveStyle({ width: "1800px", height: "1100px" });
+    rect.width = 1000; rect.height = 700;
+    act(() => { for (const callback of callbacks) callback(); });
+    expect(canvas()).toHaveStyle({ width: "1000px", height: "700px" });
+  });
+  it("re-measures the surface on window resize", async () => {
+    const rect = { width: 1400, height: 900 };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const { width, height } = this.classList.contains("atelier-dock-surface") ? rect : { width: 0, height: 0 };
+      return { width, height, x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, toJSON() { return {}; } } as DOMRect;
+    });
+    const panels = [{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }];
+    const view = render(<DockWorkspace panels={panels} defaultLayout={layout} actions={[]} />);
+    await act(async () => {});
+    const canvas = () => view.container.querySelector(".atelier-dock-canvas");
+    expect(canvas()).toHaveStyle({ width: "1400px", height: "900px" });
+    rect.width = 1800; rect.height = 1100;
+    act(() => { fireEvent(window, new Event("resize")); });
+    expect(canvas()).toHaveStyle({ width: "1800px", height: "1100px" });
+  });
+  it("keeps the dock surface's size independent of its canvas", () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "docking.css"), "utf8");
+    const surface = css.match(/\.atelier-dock-surface \{[^}]*\}/)?.[0] ?? "";
+    expect(surface).toContain("contain:size");
+    expect(surface).toContain("contain-intrinsic-size:1200px 720px");
+    expect(surface).toContain("margin:3px");
+    const canvasRule = css.match(/\.atelier-dock-canvas \{[^}]*\}/)?.[0] ?? "";
+    expect(canvasRule).toContain("position:relative");
   });
 });
