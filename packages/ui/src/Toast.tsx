@@ -26,6 +26,7 @@ export interface Toast {
   dismissible?: boolean | undefined;
   action?: ToastAction | undefined;
   dedupeKey?: string | undefined;
+  revision?: number | undefined;
 }
 
 export interface ToastOptions {
@@ -88,7 +89,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const addToast = useCallback((message: string, options: ToastOptions = {}) => {
-    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    const key = options.dedupeKey || undefined;
+    const id = key ? `toast-key:${key}` : `toast-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
     const newToast: Toast = {
       id,
       type: options.type ?? 'info',
@@ -97,16 +99,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       duration: options.duration ?? 5000,
       dismissible: options.dismissible ?? true,
       action: options.action,
-      dedupeKey: options.dedupeKey,
+      dedupeKey: key,
+      revision: 0,
     };
 
     setToasts((prev) => {
-      if (newToast.dedupeKey) {
-        const existing = prev.findIndex((t) => t.dedupeKey === newToast.dedupeKey);
-        if (existing >= 0) {
-          const next = [...prev];
-          next[existing] = newToast;
-          return next;
+      if (key) {
+        const index = prev.findIndex((t) => t.dedupeKey === key);
+        if (index >= 0) {
+          return prev.map((t, i) => (i === index ? { ...newToast, revision: (t.revision ?? 0) + 1 } : t));
         }
       }
       return [...prev, newToast];
@@ -166,7 +167,7 @@ function ToastItem({
   const [focused, setFocused] = useState(false);
   const remaining = useRef(notification.duration ?? 0);
   const Icon = icons[notification.type];
-  useEffect(() => { remaining.current = notification.duration ?? 0; }, [notification.duration]);
+  useEffect(() => { remaining.current = notification.duration ?? 0; }, [notification.duration, notification.revision]);
   useEffect(() => {
     if (deferred) {
       setHovered(false);
@@ -180,7 +181,8 @@ function ToastItem({
       clearTimeout(timer);
       remaining.current = Math.max(0, remaining.current - (Date.now() - started));
     };
-  }, [notification.duration, hovered, focused, isExiting, deferred]);
+  }, [notification.duration, notification.revision, hovered, focused, isExiting, deferred]);
+  useEffect(() => { setIsExiting(false); }, [notification.revision]);
   useEffect(() => {
     if (isExiting) {
       const timer = setTimeout(() => onDismiss(notification.id), 200);

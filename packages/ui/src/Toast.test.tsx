@@ -81,9 +81,12 @@ describe('Toast notifications', () => {
   });
   it('replaces a visible toast carrying the same dedupeKey and restarts its duration', () => {
     render(<ToastProvider><ToastCount /></ToastProvider>);
-    act(() => toast.error('Sync failed', { duration: 1000, dedupeKey: 'sync' }));
+    let firstId = '';
+    let secondId = '';
+    act(() => { firstId = toast.error('Sync failed', { duration: 1000, dedupeKey: 'sync' }); });
     act(() => vi.advanceTimersByTime(900));
-    act(() => toast.error('Sync failed again', { duration: 1000, dedupeKey: 'sync' }));
+    act(() => { secondId = toast.error('Sync failed again', { duration: 1000, dedupeKey: 'sync' }); });
+    expect(secondId).toBe(firstId);
     expect(screen.getByTestId('toast-count')).toHaveTextContent('1');
     expect(screen.queryByText('Sync failed')).toBeNull();
     expect(screen.getByText('Sync failed again')).toBeTruthy();
@@ -107,6 +110,48 @@ describe('Toast notifications', () => {
     act(() => toast.info('First key replaced', { duration: 0, dedupeKey: 'a' }));
     expect(screen.getByTestId('toast-count')).toHaveTextContent('6');
     expect(screen.getByText('First key replaced')).toBeTruthy();
+  });
+  it('keeps a replaced toast in its position and takes the new content', () => {
+    render(<ToastProvider><ToastCount /></ToastProvider>);
+    act(() => toast.info('Sync started', { duration: 0, dedupeKey: 'k' }));
+    act(() => toast.success('Build done', { duration: 0 }));
+    act(() => toast.error('Sync halted', { duration: 0, dedupeKey: 'k', title: 'Still failing' }));
+    const items = document.querySelectorAll('.atelier-toast-container > .atelier-toast');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveAttribute('role', 'alert');
+    expect(items[0]!.textContent).toContain('Still failing');
+    expect(items[0]!.textContent).toContain('Sync halted');
+    expect(items[1]!.textContent).toContain('Build done');
+    expect(screen.getByTestId('toast-count')).toHaveTextContent('2');
+  });
+  it('cancels an in-progress exit when a keyed toast repeats', () => {
+    render(<ToastProvider><ToastCount /></ToastProvider>);
+    act(() => toast.error('Sync failed', { duration: 0, dedupeKey: 'sync' }));
+    fireEvent.click(screen.getByLabelText('Dismiss'));
+    expect(screen.getByText('Sync failed').closest('[role="alert"]')).toHaveAttribute('data-exiting', 'true');
+    act(() => toast.error('Sync failed again', { duration: 0, dedupeKey: 'sync' }));
+    expect(screen.getByText('Sync failed again').closest('[role="alert"]')).toHaveAttribute('data-exiting', 'false');
+    expect(screen.getByLabelText('Dismiss')).toBeEnabled();
+    act(() => vi.advanceTimersByTime(300));
+    expect(screen.getByTestId('toast-count')).toHaveTextContent('1');
+  });
+  it('keeps keyboard focus and the hover pause across a replace', () => {
+    render(<ToastProvider><ToastCount /></ToastProvider>);
+    const retry = { label: 'Retry', onClick: () => {} };
+    act(() => toast.info('Retry available', { duration: 1000, dedupeKey: 'retry', action: retry }));
+    const actionButton = screen.getByRole('button', { name: 'Retry' });
+    act(() => { actionButton.focus(); fireEvent.focus(actionButton); });
+    act(() => toast.error('Retry failed again', { duration: 1000, dedupeKey: 'retry', action: retry }));
+    expect(document.activeElement).toBe(actionButton);
+    fireEvent.mouseEnter(screen.getByRole('alert'));
+    act(() => vi.advanceTimersByTime(5000));
+    expect(screen.getByText('Retry failed again')).toBeTruthy();
+    fireEvent.blur(actionButton);
+    fireEvent.mouseLeave(screen.getByRole('alert'));
+    act(() => vi.advanceTimersByTime(1000));
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.getByTestId('toast-count')).toHaveTextContent('0');
+    expect(screen.queryByText('Retry failed again')).toBeNull();
   });
 });
 
