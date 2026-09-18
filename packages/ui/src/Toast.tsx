@@ -25,6 +25,7 @@ export interface Toast {
   duration?: number | undefined;
   dismissible?: boolean | undefined;
   action?: ToastAction | undefined;
+  dedupeKey?: string | undefined;
 }
 
 export interface ToastOptions {
@@ -33,6 +34,12 @@ export interface ToastOptions {
   duration?: number;
   dismissible?: boolean;
   action?: ToastAction;
+  /**
+   * When non-empty, a visible toast carrying the same key is replaced by this
+   * one instead of stacking, and its duration restarts. An absent or empty key
+   * always appends; the key is never derived from the message text.
+   */
+  dedupeKey?: string;
 }
 
 // Toast Context for provider pattern
@@ -90,9 +97,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       duration: options.duration ?? 5000,
       dismissible: options.dismissible ?? true,
       action: options.action,
+      dedupeKey: options.dedupeKey,
     };
 
-    setToasts((prev) => [...prev, newToast]);
+    setToasts((prev) => {
+      if (newToast.dedupeKey) {
+        const existing = prev.findIndex((t) => t.dedupeKey === newToast.dedupeKey);
+        if (existing >= 0) {
+          const next = [...prev];
+          next[existing] = newToast;
+          return next;
+        }
+      }
+      return [...prev, newToast];
+    });
     return id;
   }, []);
 

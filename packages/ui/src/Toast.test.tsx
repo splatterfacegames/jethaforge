@@ -79,6 +79,35 @@ describe('Toast notifications', () => {
     fireEvent.click(screen.getByText('Remove'));
     expect(screen.queryByText('Persistent')).toBeNull();
   });
+  it('replaces a visible toast carrying the same dedupeKey and restarts its duration', () => {
+    render(<ToastProvider><ToastCount /></ToastProvider>);
+    act(() => toast.error('Sync failed', { duration: 1000, dedupeKey: 'sync' }));
+    act(() => vi.advanceTimersByTime(900));
+    act(() => toast.error('Sync failed again', { duration: 1000, dedupeKey: 'sync' }));
+    expect(screen.getByTestId('toast-count')).toHaveTextContent('1');
+    expect(screen.queryByText('Sync failed')).toBeNull();
+    expect(screen.getByText('Sync failed again')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(900));
+    expect(screen.getByText('Sync failed again')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(100));
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.queryByText('Sync failed again')).toBeNull();
+    act(() => toast.error('Sync failed once more', { duration: 0, dedupeKey: 'sync' }));
+    expect(screen.getByTestId('toast-count')).toHaveTextContent('1');
+  });
+  it('appends when the dedupeKey is absent, empty, or distinct', () => {
+    render(<ToastProvider><ToastCount /></ToastProvider>);
+    act(() => toast.info('Same words', { duration: 0 }));
+    act(() => toast.info('Same words', { duration: 0 }));
+    act(() => toast.info('Keyed', { duration: 0, dedupeKey: '' }));
+    act(() => toast.info('Keyed', { duration: 0, dedupeKey: '' }));
+    act(() => toast.info('First key', { duration: 0, dedupeKey: 'a' }));
+    act(() => toast.info('Second key', { duration: 0, dedupeKey: 'b' }));
+    expect(screen.getByTestId('toast-count')).toHaveTextContent('6');
+    act(() => toast.info('First key replaced', { duration: 0, dedupeKey: 'a' }));
+    expect(screen.getByTestId('toast-count')).toHaveTextContent('6');
+    expect(screen.getByText('First key replaced')).toBeTruthy();
+  });
 });
 
 
