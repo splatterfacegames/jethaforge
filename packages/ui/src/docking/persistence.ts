@@ -1,4 +1,4 @@
-import type { PreferenceAdapter } from "../settings";
+import type { PreferenceAdapter, PreferenceWriteResult } from "../settings";
 import { normalizeLayout, type DockLayout } from "./model";
 
 function inspectStoredLayout(input: unknown, registered: readonly string[]): { valid: boolean; unknown: boolean } {
@@ -87,6 +87,21 @@ export interface DockLayoutLibrary { current: DockLayout; selected: string; layo
 export function layoutPreferenceNamespace(registration: DockingRegistration): string {
   const scope = registration.windowHost?.persistenceScope;
   return `${registration.appId}:layouts:${encodeURIComponent(registration.workspaceId ?? scope?.workspaceId ?? "default")}:${encodeURIComponent(registration.windowId ?? scope?.windowId ?? "main")}`;
+}
+export function dockingHintsPreferenceNamespace(registration: DockingRegistration): string {
+  return `${registration.appId}:docking-hints`;
+}
+export async function loadDockingHintsDismissed(registration: DockingRegistration): Promise<boolean> {
+  if (!registration.preferenceAdapter) return false;
+  try {
+    const read = await registration.preferenceAdapter.read(dockingHintsPreferenceNamespace(registration), 1);
+    return read.values.dismissed === true;
+  } catch { return false; }
+}
+export async function saveDockingHintsDismissed(registration: DockingRegistration): Promise<PreferenceWriteResult> {
+  if (!registration.preferenceAdapter) return { ok: true };
+  try { return await registration.preferenceAdapter.write(dockingHintsPreferenceNamespace(registration), 1, { dismissed: true }); }
+  catch (error) { return { ok: false, error: error instanceof Error ? error : new Error("Could not save docking hints.") }; }
 }
 type DockLayoutLoadContext = { panels: readonly string[]; fallback: DockLayout };
 type DockLayoutLoadContextProvider = () => DockLayoutLoadContext;

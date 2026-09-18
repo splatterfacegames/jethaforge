@@ -46,7 +46,7 @@ export function Workbench() {
 }
 ```
 
-The registrations and adapters in this example come from the consuming application. Register each editor as a stable panel ID; mark viewports with `viewport: true` for tap-Space maximization and hold-Space hotbox behavior. Menus, the palette and hotbox resolve the same action callbacks. Callbacks invoke application handlers with explicit targets and revisions.
+The registrations and adapters in this example come from the consuming application. Register each editor as a stable panel ID; mark viewports with `viewport: true` for tap-Space maximization and hold-Space hotbox behavior. Menus, the palette and hotbox resolve the same action callbacks. Callbacks invoke application handlers with explicit targets and revisions. Pass `dockingHints={false}` to `WorkspaceShell` to remove the docking onboarding hint from the layout bar.
 
 For applications with authentication screens or body-portaled dialogs, wrap the
 application in `ThemeProvider` from `/ui`. Pass the same `theme` and optional
