@@ -45,6 +45,8 @@ export interface WorkspaceShellProps {
   /** General registrations replace the six legacy named slots when supplied. */
   panels?: readonly DockPanel[];
   docking?: DockingRegistration;
+  /** Shows the docking onboarding hint in the layout bar. Default true. */
+  dockingHints?: boolean;
   onDockLayoutChange?: (layout: DockLayout) => void;
   dockCommand?: DockCommand;
   onDockCommandResult?: (result: DockCommandResult) => void;
@@ -129,6 +131,7 @@ export function WorkspaceShell({
   onLayoutChange,
   panels,
   docking,
+  dockingHints = true,
   onDockLayoutChange,
   dockCommand,
   onDockCommandResult,
@@ -229,7 +232,7 @@ export function WorkspaceShell({
           {settings ? <button type="button" className="atelier-icon-button" onClick={() => setSettingsOpen(true)} aria-label="Workspace settings"><Settings2 size={16} aria-hidden="true" /></button> : null}
         </Toolbar>
       </header>
-      <DockWorkspace panels={registeredPanels} defaultLayout={dockDefault} registration={docking} actions={effectiveActions} menus={menus} onLayoutChange={dockChanged} command={dockCommand} onCommandResult={onDockCommandResult} />
+      <DockWorkspace panels={registeredPanels} defaultLayout={dockDefault} registration={docking} actions={effectiveActions} hints={dockingHints} menus={menus} onLayoutChange={dockChanged} command={dockCommand} onCommandResult={onDockCommandResult} />
       <footer className="atelier-status" aria-label="Application status">
         {flattenStatusItems(status)
           .filter((child) => typeof child !== "string" || child.trim() !== "")

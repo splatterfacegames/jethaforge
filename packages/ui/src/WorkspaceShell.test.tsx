@@ -114,6 +114,18 @@ describe("WorkspaceShell", () => {
     }
   });
 
+  it("shows the docking onboarding hint by default", () => {
+    renderShell();
+    expect(screen.getByText("Drag tabs to dock · Space: maximize · Hold Space: menus")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dismiss docking hints" })).toBeInTheDocument();
+  });
+
+  it("omits the docking hint when dockingHints is false", () => {
+    renderShell({ dockingHints: false });
+    expect(screen.queryByText("Drag tabs to dock · Space: maximize · Hold Space: menus")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dismiss docking hints" })).not.toBeInTheDocument();
+  });
+
   it("forwards docking commands and results to the live workspace", async () => {
     const onDockCommandResult = vi.fn();
     const view = renderShell({

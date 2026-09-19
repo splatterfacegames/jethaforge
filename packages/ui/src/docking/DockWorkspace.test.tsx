@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DockWorkspace } from "./DockWorkspace";
 import { panelIds, type DockLayout } from "./model";
 import { createMemoryPreferenceAdapter } from "../settings";
-import { saveLayoutLibrary } from "./persistence";
+import { layoutPreferenceNamespace, saveLayoutLibrary } from "./persistence";
 
 const layout: DockLayout = { version: 1, root: { kind: "split", id: "split", axis: "horizontal", ratio: .5, first: { kind: "tabs", id: "a-tabs", panels: ["a"], active: "a" }, second: { kind: "tabs", id: "b-tabs", panels: ["b"], active: "b" } }, floating: [] };
 const singlePanelLayout: DockLayout = { version: 1, root: { kind: "tabs", id: "a-tabs", panels: ["a"], active: "a" }, floating: [] };
@@ -60,7 +60,7 @@ describe("DockWorkspace", () => {
 
   it("applies one initial command across root StrictMode persistence effect replay", async () => {
     const reads: Array<(value: { values: Record<string, string> }) => void> = [];
-    const preferenceAdapter = { read: vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => reads.push(resolve))), write: vi.fn(async () => ({ ok: true as const })) };
+    const preferenceAdapter = { read: vi.fn((namespace: string) => namespace.includes(":layouts:") ? new Promise<{ values: Record<string, string> }>((resolve) => reads.push(resolve)) : Promise.resolve({ values: {} })), write: vi.fn(async () => ({ ok: true as const })) };
     const onCommandResult = vi.fn();
     const panels = [{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }];
     render(<StrictMode><DockWorkspace panels={panels} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "strict-command", preferenceAdapter }} command={{ requestId: "strict-b", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} /></StrictMode>);
@@ -79,7 +79,7 @@ describe("DockWorkspace", () => {
 
   it("supersedes a removed-panel request and applies the new registration during a delayed load", async () => {
     const reads: Array<(value: { values: Record<string, string> }) => void> = [];
-    const preferenceAdapter = { read: vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => reads.push(resolve))), write: vi.fn(async () => ({ ok: true as const })) };
+    const preferenceAdapter = { read: vi.fn((namespace: string) => namespace.includes(":layouts:") ? new Promise<{ values: Record<string, string> }>((resolve) => reads.push(resolve)) : Promise.resolve({ values: {} })), write: vi.fn(async () => ({ ok: true as const })) };
     const onCommandResult = vi.fn();
     const initialPanels = [{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }];
     const view = render(<DockWorkspace panels={initialPanels} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "delayed-registration", preferenceAdapter }} command={{ requestId: "removed-b", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
@@ -134,7 +134,7 @@ describe("DockWorkspace", () => {
 
   it("normalizes a delayed stored layout with newly registered panels after the read", async () => {
     const reads: Array<(value: { values: Record<string, string> }) => void> = [];
-    const preferenceAdapter = { read: vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => reads.push(resolve))), write: vi.fn(async () => ({ ok: true as const })) };
+    const preferenceAdapter = { read: vi.fn((namespace: string) => namespace.includes(":layouts:") ? new Promise<{ values: Record<string, string> }>((resolve) => reads.push(resolve)) : Promise.resolve({ values: {} })), write: vi.fn(async () => ({ ok: true as const })) };
     const registration = { appId: "delayed-geometry", preferenceAdapter };
     const onCommandResult = vi.fn();
     const panelsA = [{ id: "a", title: "A", content: <span>a content</span> }];
@@ -187,7 +187,7 @@ describe("DockWorkspace", () => {
 
   it("supersedes an older pending command and lets the newest command win after storage load", async () => {
     let release!: (value: { values: Record<string, string> }) => void;
-    const read = vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => { release = resolve; }));
+    const read = vi.fn((namespace: string) => namespace.includes(":layouts:") ? new Promise<{ values: Record<string, string> }>((resolve) => { release = resolve; }) : Promise.resolve({ values: {} }));
     const preferenceAdapter = { read, write: vi.fn(async () => ({ ok: true as const })) };
     const onCommandResult = vi.fn();
     const view = render(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "delayed-command", preferenceAdapter }} command={{ requestId: "nav-old", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
@@ -202,7 +202,7 @@ describe("DockWorkspace", () => {
 
   it("supersedes a pending command before rejecting an invalid replacement", async () => {
     let release!: (value: { values: Record<string, string> }) => void;
-    const preferenceAdapter = { read: vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => { release = resolve; })), write: vi.fn(async () => ({ ok: true as const })) };
+    const preferenceAdapter = { read: vi.fn((namespace: string) => namespace.includes(":layouts:") ? new Promise<{ values: Record<string, string> }>((resolve) => { release = resolve; }) : Promise.resolve({ values: {} })), write: vi.fn(async () => ({ ok: true as const })) };
     const onCommandResult = vi.fn();
     const panels = [{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }];
     const view = render(<DockWorkspace panels={panels} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "delayed-invalid-replacement", preferenceAdapter }} command={{ requestId: "nav-old", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
@@ -219,7 +219,7 @@ describe("DockWorkspace", () => {
 
   it("does not carry a command observed in workspace A into workspace B", async () => {
     const pending: Array<(value: { values: Record<string, string> }) => void> = [];
-    const preferenceAdapter = { read: vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => pending.push(resolve))), write: vi.fn(async () => ({ ok: true as const })) };
+    const preferenceAdapter = { read: vi.fn((namespace: string) => namespace.includes(":layouts:") ? new Promise<{ values: Record<string, string> }>((resolve) => pending.push(resolve)) : Promise.resolve({ values: {} })), write: vi.fn(async () => ({ ok: true as const })) };
     const onCommandResult = vi.fn();
     const view = render(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "scope-a", preferenceAdapter }} command={{ requestId: "scope-command", kind: "activate", panelId: "b" }} onCommandResult={onCommandResult} />);
     await waitFor(() => expect(pending).toHaveLength(1));
@@ -282,7 +282,7 @@ describe("DockWorkspace", () => {
 
   it("fences a stale workspace load when the registration changes", async () => {
     const pending: Array<(value: { values: Record<string, string> }) => void> = [];
-    const preferenceAdapter = { read: vi.fn(() => new Promise<{ values: Record<string, string> }>((resolve) => pending.push(resolve))), write: vi.fn(async () => ({ ok: true as const })) };
+    const preferenceAdapter = { read: vi.fn((namespace: string) => namespace.includes(":layouts:") ? new Promise<{ values: Record<string, string> }>((resolve) => pending.push(resolve)) : Promise.resolve({ values: {} })), write: vi.fn(async () => ({ ok: true as const })) };
     const view = render(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "workspace-a", preferenceAdapter }} />);
     await waitFor(() => expect(pending).toHaveLength(1));
     view.rerender(<DockWorkspace panels={[{ id: "a", title: "A", content: <span>a content</span> }, { id: "b", title: "B", content: <span>b content</span> }]} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "workspace-b", preferenceAdapter }} />);
@@ -625,5 +625,61 @@ describe("DockWorkspace", () => {
     expect(surface).toContain("margin:3px");
     const canvasRule = css.match(/\.atelier-dock-canvas \{[^}]*\}/)?.[0] ?? "";
     expect(canvasRule).toContain("position:relative");
+  });
+});
+describe("docking hints", () => {
+  const hintText = "Drag tabs to dock · Space: maximize · Hold Space: menus";
+  it("shows the onboarding hint and its dismiss button by default", () => {
+    setup();
+    expect(screen.getByText(hintText)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dismiss docking hints" })).toBeInTheDocument();
+  });
+  it("omits the hint and the layouts copy when hints are disabled", () => {
+    setup({ hints: false });
+    expect(screen.queryByText(hintText)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dismiss docking hints" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Layouts" }));
+    expect(within(screen.getByRole("region", { name: "Saved layouts" })).queryByText(hintText)).not.toBeInTheDocument();
+  });
+  it("dismisses the hint for the session without an adapter and keeps it in Layouts", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss docking hints" }));
+    expect(screen.queryByText(hintText)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Layouts" }));
+    expect(within(screen.getByRole("region", { name: "Saved layouts" })).getByText(hintText)).toBeInTheDocument();
+  });
+  it("persists dismissal through the preference adapter across mounts", async () => {
+    const preferenceAdapter = createMemoryPreferenceAdapter();
+    const registration = { appId: "hints-app", preferenceAdapter };
+    const first = setup({ registration });
+    await act(async () => {});
+    expect(screen.getByText(hintText)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss docking hints" }));
+    await act(async () => {});
+    expect((await preferenceAdapter.read(layoutPreferenceNamespace(registration), 1)).values.dockingHintsDismissed).toBe(true);
+    first.unmount();
+    setup({ registration });
+    await act(async () => {});
+    expect(screen.queryByText(hintText)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dismiss docking hints" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Layouts" }));
+    expect(within(screen.getByRole("region", { name: "Saved layouts" })).getByText(hintText)).toBeInTheDocument();
+  });
+  it("stays hidden, including on first render, when dismissal is already stored", async () => {
+    const preferenceAdapter = { read: vi.fn(async () => ({ values: { dockingHintsDismissed: true } })), write: vi.fn(async () => ({ ok: true as const })) };
+    setup({ registration: { appId: "hints-stored", preferenceAdapter } });
+    expect(screen.queryByText(hintText)).not.toBeInTheDocument();
+    await act(async () => {});
+    expect(screen.queryByText(hintText)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dismiss docking hints" })).not.toBeInTheDocument();
+  });
+  it("surfaces a failed dismissal write while keeping the hint dismissed", async () => {
+    const preferenceAdapter = { read: vi.fn(async () => ({ values: {} })), write: vi.fn(async () => ({ ok: false as const, error: new Error("disk full") })) };
+    setup({ registration: { appId: "hints-fail", preferenceAdapter } });
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss docking hints" }));
+    await act(async () => {});
+    expect(screen.getByRole("alert")).toHaveTextContent("disk full");
+    expect(screen.queryByText(hintText)).not.toBeInTheDocument();
   });
 });
