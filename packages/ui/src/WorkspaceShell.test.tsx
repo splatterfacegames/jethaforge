@@ -268,6 +268,53 @@ describe("WorkspaceShell", () => {
 
     expect(Number(separator.getAttribute("aria-valuenow"))).toBeGreaterThan(initialWidth);
   });
+
+  it("wraps each top-level status child in its own item", () => {
+    renderShell({
+      status: <>
+        <span>Ready</span>
+        <span>Segment 1 of 3 · draft</span>
+        <span>JA → EN · 1/3</span>
+      </>,
+    });
+    const footer = screen.getByRole("contentinfo", { name: "Application status" });
+    const items = Array.from(footer.children);
+    expect(items).toHaveLength(3);
+    expect(items.map((item) => item.textContent)).toEqual(["Ready", "Segment 1 of 3 · draft", "JA → EN · 1/3"]);
+    for (const item of items) {
+      expect(item).toHaveClass("atelier-status__item");
+      expect(item.firstElementChild?.tagName).toBe("SPAN");
+    }
+  });
+
+  it("lays status items out with a separator between them", () => {
+    const view = renderShell({ status: <><span>Ready</span><span>JA → EN · 1/3</span></> });
+    const style = document.createElement("style");
+    style.textContent = headerCss + dockingCss;
+    view.container.append(style);
+    const footer = screen.getByRole("contentinfo", { name: "Application status" });
+    const [first, second] = footer.querySelectorAll(".atelier-status__item");
+    expect(getComputedStyle(footer).display).toBe("flex");
+    expect(getComputedStyle(first).paddingLeft).toMatch(/^(0px|0|)$/);
+    expect(getComputedStyle(second).paddingLeft).not.toMatch(/^(0px|0|)$/);
+    // jsdom expands `border-left` only when its color is not a var(); assert the rule text directly.
+    expect(headerCss).toContain(".atelier-status__item + .atelier-status__item");
+    expect(headerCss).toMatch(/\.atelier-status__item \+ \.atelier-status__item \{[^}]*border-left:1px solid/);
+  });
+
+  it("renders a single string status as exactly one item", () => {
+    renderShell({ status: "Ready" });
+    const footer = screen.getByRole("contentinfo", { name: "Application status" });
+    const items = footer.querySelectorAll(".atelier-status__item");
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveTextContent("Ready");
+  });
+
+  it("renders an empty labelled status footer when status is omitted", () => {
+    renderShell();
+    const footer = screen.getByRole("contentinfo", { name: "Application status" });
+    expect(footer.querySelectorAll(".atelier-status__item")).toHaveLength(0);
+  });
 });
 
 describe("workspace shortcut integration", () => {

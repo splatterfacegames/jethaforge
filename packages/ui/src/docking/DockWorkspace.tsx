@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { ActionPresentation } from "../CommandPalette";
 import { MenuBar, type MenuDefinition } from "../MenuBar";
 import { activatePanel, clampRect, computeGeometry, movePanel, normalizeLayout, resizeSplit, swapPanels, updateFloat, type DockLayout, type DockPlacement, type DockRect, type DockSeparator } from "./model";
-import { layoutPreferenceNamespace, loadDockingHintsDismissed, loadLayoutLibraryWithCurrentContext, saveDockingHintsDismissed, saveLayoutLibrary, type DockingRegistration, type DockLayoutLibrary, type DockPanelActivationRequest } from "./persistence";
+import { layoutPreferenceNamespace, loadLayoutLibraryWithCurrentContext, saveLayoutLibrary, type DockingRegistration, type DockLayoutLibrary, type DockPanelActivationRequest } from "./persistence";
 import { useSpaceHotbox } from "./useSpaceHotbox";
 import { PanelErrorBoundary } from "./PanelErrorBoundary";
 import "./docking.css";
@@ -43,7 +43,7 @@ const legacyMetric = (separator: DockSeparator) => {
   return { label: `Resize ${separator.node.axis === "horizontal" ? "columns" : "rows"}`, value: Math.round(ratio * 100), min: Math.round(separator.minRatio * 100), max: Math.round(separator.maxRatio * 100), fromValue: (value: number) => Math.max(separator.minRatio, Math.min(separator.maxRatio, value / 100)), direction: 1 };
 };
 const normalizeCurrentLibrary = (library: DockLayoutLibrary, ids: readonly string[], fallback: DockLayout): DockLayoutLibrary => ({ ...library, current: normalizeLayout(library.current, ids, fallback) });
-const dockingHintText = "Drag tabs to dock · Space: maximize · Hold Space: menus";
+const dockingHintText = (hasViewport: boolean) => hasViewport ? "Drag tabs to dock · Space: maximize · Hold Space: menus" : "Drag tabs to dock";
 
 export function DockWorkspace({ panels, defaultLayout, registration, actions, hints = true, menus = [], onLayoutChange, command, onCommandResult }: DockWorkspaceProps) {
   const ids = panels.map((panel) => panel.id);
@@ -68,6 +68,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [hintsDismissed, setHintsDismissed] = useState<boolean | null>(() => registration?.preferenceAdapter ? null : false);
+  const hintsDismissedRef = useRef(false);
   const windowHost = registration?.windowHost;
   const [ownership, setOwnership] = useState(() => ({ host: windowHost, ids: windowHost?.ownedPanelIds }));
   const ownershipIds = ownership.host === windowHost ? ownership.ids : windowHost?.ownedPanelIds;
@@ -75,6 +76,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
   const ownedIds = ids.filter((id) => ownershipIds ? ownershipIds.includes(id) : !detached.has(id));
   const ownedIdsKey = JSON.stringify(ownedIds);
   const owned = new Set(ownedIds);
+  const hasViewport = panels.some((panel) => panel.viewport && owned.has(panel.id));
   const persistenceScope = registration ? layoutPreferenceNamespace(registration) : "session";
   const loadIdentity = useMemo(() => ({}), [persistenceScope, registration?.version, registration?.preferenceAdapter]);
   const consumedActivation = useRef<DockPanelActivationRequest | undefined>(undefined);
@@ -97,11 +99,11 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
   const visibleLayout = normalizeLayout(layout, ownedIds);
   const geometry = computeGeometry(visibleLayout, panels, bounds);
   const hotbox = useSpaceHotbox({ viewportId: context && owned.has(context) ? context : null, point, delay: registration?.hotboxDelayMs, toggle: (id) => setMaximized((current) => current === id ? null : id) });
-  const persist = (next: DockLayoutLibrary) => {
+  const persist = (next: DockLayoutLibrary, failure = "Could not save layouts.") => {
     if (!registration) return;
     saveQueue.current = saveQueue.current.then(async () => {
-      const result = await saveLayoutLibrary(registration, next);
-      if (!result.ok) setError(result.error?.message ?? "Could not save layouts.");
+      const result = await saveLayoutLibrary(registration, next, hintsDismissedRef.current);
+      if (!result.ok) setError(result.error?.message ?? failure);
     });
   };
   const updateLibrary = (next: DockLayoutLibrary, layoutChanged = true) => {
@@ -116,8 +118,9 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
   const resetLayout = () => { updateLibrary({ ...snapshot.current, selected: "", current: initial }); setMaximized(null); };
   const showPreview = (next: DockLayout) => { previewRef.current = next; setPreview(next); };
   const dismissHints = () => {
+    hintsDismissedRef.current = true;
     setHintsDismissed(true);
-    if (registration) void saveDockingHintsDismissed(registration).then((result) => { if (!result.ok) setError(result.error?.message ?? "Could not save docking hints."); });
+    persist(snapshot.current, "Could not save docking hints.");
   };
   const showHint = hints && hintsDismissed === false;
   useEffect(() => {
@@ -137,20 +140,15 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
       if (!cancelled && initialization.current.generation === generation) {
         const loadedLibrary = normalizeCurrentLibrary(result.library, currentIds.current, currentInitial.current);
         initialization.current.loaded = true;
+        hintsDismissedRef.current = result.hintsDismissed;
+        setHintsDismissed(result.hintsDismissed);
         if (!dirty.current) { snapshot.current = loadedLibrary; setLibrary(loadedLibrary); if (result.error) setError(result.error.message); }
         setReadyTick((tick) => tick + 1);
       }
     });
-    else setReadyTick((tick) => tick + 1);
+    else { hintsDismissedRef.current = false; setHintsDismissed(false); setReadyTick((tick) => tick + 1); }
     return () => { cancelled = true; };
   }, [loadIdentity]);
-  useEffect(() => {
-    if (!registration?.preferenceAdapter) { setHintsDismissed(false); return; }
-    let cancelled = false;
-    setHintsDismissed(null);
-    void loadDockingHintsDismissed(registration).then((dismissed) => { if (!cancelled) setHintsDismissed(dismissed); });
-    return () => { cancelled = true; };
-  }, [registration?.appId, registration?.preferenceAdapter]);
   useEffect(() => {
     const request = registration?.panelActivation;
     if (!request) { consumedActivation.current = undefined; pendingActivation.current = undefined; return; }
@@ -340,7 +338,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
   return <section className="atelier-dock-workbench" aria-label="Docking workspace">
     <div className="atelier-layout-bar">
       <button type="button" aria-expanded={layoutsOpen} onClick={() => setLayoutsOpen((open) => !open)}>Layouts{library.selected ? ` · ${library.selected}` : ""}</button>
-      {showHint ? <span>{dockingHintText}<button type="button" aria-label="Dismiss docking hints" onClick={dismissHints}>×</button></span> : null}
+      {showHint ? <span>{dockingHintText(hasViewport)}<button type="button" aria-label="Dismiss docking hints" onClick={dismissHints}>×</button></span> : null}
       {maximized ? <button type="button" onClick={() => setMaximized(null)}>Restore layout</button> : null}
       {detaching ? <span role="status">Opening {registry.get(detaching)?.title} in a new window…</span> : null}
       {error ? <span role="alert">{error}<button type="button" aria-label="Dismiss layout error" onClick={() => setError("")}>×</button></span> : null}
@@ -352,7 +350,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
       <button type="button" disabled={!library.selected} onClick={() => { const name = checkedName(); if (!name) return; if (name !== library.selected && Object.hasOwn(library.layouts, name)) { setError("A layout already has that name."); return; } const layouts = { ...library.layouts }; const selected = layouts[library.selected]; delete layouts[library.selected]; layouts[name] = selected; updateLibrary({ ...snapshot.current, selected: name, layouts }, false); }}>Rename layout</button>
       <button type="button" disabled={!library.selected} onClick={() => { const layouts = { ...library.layouts }; delete layouts[library.selected]; updateLibrary({ ...snapshot.current, selected: "", layouts }, false); setLayoutName(""); }}>Delete layout</button>
       <button type="button" onClick={resetLayout}>Reset layout</button>
-      {hints && hintsDismissed === true ? <small>{dockingHintText}</small> : null}
+      {hints && hintsDismissed === true ? <small>{dockingHintText(hasViewport)}</small> : null}
       {!registration?.preferenceAdapter ? <small>Layouts stay in this session.</small> : null}
     </div> : null}
     <div className="atelier-dock-surface" ref={root} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelDrag} onPointerLeave={() => { if (!drag.current) setContext(null); }} onKeyDown={(event) => { if (event.key === "Escape") { cancelDrag(); if (movingPanel) { focusPanel(movingPanel); setMovingPanel(null); } } }}>
