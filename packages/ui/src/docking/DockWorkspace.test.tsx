@@ -7,14 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DockWorkspace } from "./DockWorkspace";
 import { panelIds, type DockLayout } from "./model";
 import { createMemoryPreferenceAdapter } from "../settings";
-<<<<<<< HEAD
-import { saveLayoutLibrary } from "./persistence";
-import { readFileSync } from "node:fs";
-
-const dockingCss = readFileSync("packages/ui/src/docking/docking.css", "utf8");
-=======
 import { layoutPreferenceNamespace, saveLayoutLibrary } from "./persistence";
->>>>>>> origin/main
+
+const dockingCss = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "docking.css"), "utf8");
 
 const layout: DockLayout = { version: 1, root: { kind: "split", id: "split", axis: "horizontal", ratio: .5, first: { kind: "tabs", id: "a-tabs", panels: ["a"], active: "a" }, second: { kind: "tabs", id: "b-tabs", panels: ["b"], active: "b" } }, floating: [] };
 const singlePanelLayout: DockLayout = { version: 1, root: { kind: "tabs", id: "a-tabs", panels: ["a"], active: "a" }, floating: [] };
@@ -590,7 +585,6 @@ describe("DockWorkspace", () => {
     act(() => publish(["b"]));
     expect(panelIds(changed.mock.lastCall![0])).toEqual(["b"]);
   });
-<<<<<<< HEAD
 
   it("insets the dock surface with a margin so the measured bounds exclude it", () => {
     const style = document.createElement("style");
@@ -607,7 +601,7 @@ describe("DockWorkspace", () => {
     expect(canvas).toBeDefined();
     expect(canvas!.style.margin).toBe("");
     style.remove();
-=======
+  });
   it("lays the canvas out to the measured surface and follows it when it grows or shrinks", async () => {
     vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { callbacks.push(callback); } observe() {} disconnect() {} });
     const rect = { width: 1400, height: 900 };
@@ -706,6 +700,5 @@ describe("docking hints", () => {
     await act(async () => {});
     expect(screen.getByRole("alert")).toHaveTextContent("disk full");
     expect(screen.queryByText(hintText)).not.toBeInTheDocument();
->>>>>>> origin/main
   });
 });
