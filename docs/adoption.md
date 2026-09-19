@@ -54,6 +54,8 @@ import '@jethac/tools-frontend-stack/ui/styles.css';
 
 `panels`, `actions`, `menus`, `settings`, `preferenceAdapter`, `host` and `currentLayout` are application registrations/state in this example. Stable panel IDs distinguish editor instances. Mark a viewport panel with `viewport: true`. Supply `docking.defaultLayout` for an application preset. The legacy six named shell slots also remain available. See [docking](docking-status.md), [settings/menus](settings-menus-status.md) and [viewport descriptors](viewports-status.md) for the actual types.
 
+The host must give `WorkspaceShell` a definite size, for example `html, body, #root { height: 100%; margin: 0; }` as in `examples/workbench/index.html`. Do not mount it inside a shrink-to-fit box: a row flex item without `flex-basis`/`width`, `inline-block`, a float, `position: absolute` without insets, or a flex/grid item centred with `place-items`. The dock measures its surface and lays panels out to fill it; a host that sizes the shell by content leaves the dock at 1200×720 and it cannot follow window growth.
+
 Menus and palette share `ActionPresentation` callbacks. An app callback captures explicit targets and expected revisions and invokes its semantic service; the shared UI does not synthesize domain commands from the DOM. Registered settings use the shared preference adapter for device/operator scope and the app's `onSave` handler for project/document scope.
 
 ## Bootstrap native windows
