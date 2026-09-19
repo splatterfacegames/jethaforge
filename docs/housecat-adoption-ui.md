@@ -17,8 +17,9 @@ Independent review caught shell-reset specificity overriding button contrast,
 React portal keyboard events reaching a parent settings dialog, and loading
 confirmations retaining escape routes. Regressions cover the corrected behavior.
 Toast actions wait until modal focus ownership ends, and dismissal timers pause
-while hovered or focused. Root and shell themes may differ without mismatching
-the native color scheme.
+while hovered or focused. Repeating notifications can pass `dedupeKey` so a
+repeat replaces the visible toast in place rather than stacking. Root and shell
+themes may differ without mismatching the native color scheme.
 
 ## Dialog naming
 

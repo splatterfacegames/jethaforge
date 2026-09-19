@@ -1,5 +1,5 @@
 import { Box, Search, Settings2 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Children, Fragment, isValidElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CommandPalette, type ActionPresentation } from "./CommandPalette";
 import { MenuBar, type MenuDefinition } from "./MenuBar";
 import { DockWorkspace, type DockCommand, type DockCommandResult, type DockPanel } from "./docking/DockWorkspace";
@@ -40,10 +40,13 @@ export interface WorkspaceShellProps {
   viewLabels?: Partial<{ primary: string; secondary: string }>;
   viewToolbars?: Partial<{ primary: ReactNode; secondary: ReactNode }>;
   headerTools?: ReactNode;
+  /** Each top-level child becomes one status item; the shell spaces items and draws a separator between them. A single string or node is one item. */
   status?: ReactNode;
   /** General registrations replace the six legacy named slots when supplied. */
   panels?: readonly DockPanel[];
   docking?: DockingRegistration;
+  /** Shows the docking onboarding hint in the layout bar. Default true. */
+  dockingHints?: boolean;
   onDockLayoutChange?: (layout: DockLayout) => void;
   dockCommand?: DockCommand;
   onDockCommandResult?: (result: DockCommandResult) => void;
@@ -85,6 +88,15 @@ function clampDock(name: keyof WorkspaceLayout, value: number) {
   return Math.min(maximum, Math.max(minimum, Math.round(Number.isFinite(value) ? value : defaultLayout[name])));
 }
 
+// Fragments render no node of their own, so their children count as sibling status items.
+function flattenStatusItems(status: ReactNode): ReactNode[] {
+  return Children.toArray(status).flatMap((child) =>
+    isValidElement(child) && child.type === Fragment
+      ? flattenStatusItems((child.props as { children?: ReactNode }).children)
+      : [child],
+  );
+}
+
 function restoredLayout(initialLayout?: Partial<WorkspaceLayout>): WorkspaceLayout {
   const requested = { ...defaultLayout, ...initialLayout };
   return {
@@ -119,6 +131,7 @@ export function WorkspaceShell({
   onLayoutChange,
   panels,
   docking,
+  dockingHints = true,
   onDockLayoutChange,
   dockCommand,
   onDockCommandResult,
@@ -219,8 +232,14 @@ export function WorkspaceShell({
           {settings ? <button type="button" className="atelier-icon-button" onClick={() => setSettingsOpen(true)} aria-label="Workspace settings"><Settings2 size={16} aria-hidden="true" /></button> : null}
         </Toolbar>
       </header>
-      <DockWorkspace panels={registeredPanels} defaultLayout={dockDefault} registration={docking} actions={effectiveActions} menus={menus} onLayoutChange={dockChanged} command={dockCommand} onCommandResult={onDockCommandResult} />
-      {status ? <footer className="atelier-status">{status}</footer> : <footer className="atelier-status" aria-label="Application status" />}
+      <DockWorkspace panels={registeredPanels} defaultLayout={dockDefault} registration={docking} actions={effectiveActions} hints={dockingHints} menus={menus} onLayoutChange={dockChanged} command={dockCommand} onCommandResult={onDockCommandResult} />
+      <footer className="atelier-status" aria-label="Application status">
+        {flattenStatusItems(status)
+          .filter((child) => typeof child !== "string" || child.trim() !== "")
+          .map((child, index) => (
+            <span className="atelier-status__item" key={index}>{child}</span>
+          ))}
+      </footer>
       <CommandPalette actions={effectiveActions} open={paletteOpen} onOpenChange={setPaletteOpen} />
       {settings ? <SettingsScreen registration={settings} open={activeSettingsOpen} onOpenChange={setSettingsOpen} /> : null}
     </main>
