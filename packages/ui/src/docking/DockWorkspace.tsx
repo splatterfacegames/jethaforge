@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { ActionPresentation } from "../CommandPalette";
 import { MenuBar, type MenuDefinition } from "../MenuBar";
 import { activatePanel, clampRect, computeGeometry, movePanel, normalizeLayout, resizeSplit, swapPanels, updateFloat, type DockLayout, type DockPlacement, type DockRect, type DockSeparator } from "./model";
-import { layoutPreferenceNamespace, loadDockingHintsDismissed, loadLayoutLibraryWithCurrentContext, saveDockingHintsDismissed, saveLayoutLibrary, type DockingRegistration, type DockLayoutLibrary, type DockPanelActivationRequest } from "./persistence";
+import { layoutPreferenceNamespace, loadLayoutLibraryWithCurrentContext, saveLayoutLibrary, type DockingRegistration, type DockLayoutLibrary, type DockPanelActivationRequest } from "./persistence";
 import { useSpaceHotbox } from "./useSpaceHotbox";
 import { PanelErrorBoundary } from "./PanelErrorBoundary";
 import "./docking.css";
@@ -68,6 +68,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [hintsDismissed, setHintsDismissed] = useState<boolean | null>(() => registration?.preferenceAdapter ? null : false);
+  const hintsDismissedRef = useRef(false);
   const windowHost = registration?.windowHost;
   const [ownership, setOwnership] = useState(() => ({ host: windowHost, ids: windowHost?.ownedPanelIds }));
   const ownershipIds = ownership.host === windowHost ? ownership.ids : windowHost?.ownedPanelIds;
@@ -97,11 +98,11 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
   const visibleLayout = normalizeLayout(layout, ownedIds);
   const geometry = computeGeometry(visibleLayout, panels, bounds);
   const hotbox = useSpaceHotbox({ viewportId: context && owned.has(context) ? context : null, point, delay: registration?.hotboxDelayMs, toggle: (id) => setMaximized((current) => current === id ? null : id) });
-  const persist = (next: DockLayoutLibrary) => {
+  const persist = (next: DockLayoutLibrary, failure = "Could not save layouts.") => {
     if (!registration) return;
     saveQueue.current = saveQueue.current.then(async () => {
-      const result = await saveLayoutLibrary(registration, next);
-      if (!result.ok) setError(result.error?.message ?? "Could not save layouts.");
+      const result = await saveLayoutLibrary(registration, next, hintsDismissedRef.current);
+      if (!result.ok) setError(result.error?.message ?? failure);
     });
   };
   const updateLibrary = (next: DockLayoutLibrary, layoutChanged = true) => {
@@ -116,8 +117,9 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
   const resetLayout = () => { updateLibrary({ ...snapshot.current, selected: "", current: initial }); setMaximized(null); };
   const showPreview = (next: DockLayout) => { previewRef.current = next; setPreview(next); };
   const dismissHints = () => {
+    hintsDismissedRef.current = true;
     setHintsDismissed(true);
-    if (registration) void saveDockingHintsDismissed(registration).then((result) => { if (!result.ok) setError(result.error?.message ?? "Could not save docking hints."); });
+    persist(snapshot.current, "Could not save docking hints.");
   };
   const showHint = hints && hintsDismissed === false;
   useEffect(() => {
@@ -137,20 +139,15 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
       if (!cancelled && initialization.current.generation === generation) {
         const loadedLibrary = normalizeCurrentLibrary(result.library, currentIds.current, currentInitial.current);
         initialization.current.loaded = true;
+        hintsDismissedRef.current = result.hintsDismissed;
+        setHintsDismissed(result.hintsDismissed);
         if (!dirty.current) { snapshot.current = loadedLibrary; setLibrary(loadedLibrary); if (result.error) setError(result.error.message); }
         setReadyTick((tick) => tick + 1);
       }
     });
-    else setReadyTick((tick) => tick + 1);
+    else { hintsDismissedRef.current = false; setHintsDismissed(false); setReadyTick((tick) => tick + 1); }
     return () => { cancelled = true; };
   }, [loadIdentity]);
-  useEffect(() => {
-    if (!registration?.preferenceAdapter) { setHintsDismissed(false); return; }
-    let cancelled = false;
-    setHintsDismissed(null);
-    void loadDockingHintsDismissed(registration).then((dismissed) => { if (!cancelled) setHintsDismissed(dismissed); });
-    return () => { cancelled = true; };
-  }, [registration?.appId, registration?.preferenceAdapter]);
   useEffect(() => {
     const request = registration?.panelActivation;
     if (!request) { consumedActivation.current = undefined; pendingActivation.current = undefined; return; }

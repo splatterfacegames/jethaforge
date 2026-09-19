@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DockWorkspace } from "./DockWorkspace";
 import { panelIds, type DockLayout } from "./model";
 import { createMemoryPreferenceAdapter } from "../settings";
-import { saveLayoutLibrary } from "./persistence";
+import { layoutPreferenceNamespace, saveLayoutLibrary } from "./persistence";
 
 const layout: DockLayout = { version: 1, root: { kind: "split", id: "split", axis: "horizontal", ratio: .5, first: { kind: "tabs", id: "a-tabs", panels: ["a"], active: "a" }, second: { kind: "tabs", id: "b-tabs", panels: ["b"], active: "b" } }, floating: [] };
 const singlePanelLayout: DockLayout = { version: 1, root: { kind: "tabs", id: "a-tabs", panels: ["a"], active: "a" }, floating: [] };
@@ -594,7 +594,7 @@ describe("docking hints", () => {
     expect(screen.getByText(hintText)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss docking hints" }));
     await act(async () => {});
-    expect((await preferenceAdapter.read("hints-app:docking-hints", 1)).values.dismissed).toBe(true);
+    expect((await preferenceAdapter.read(layoutPreferenceNamespace(registration), 1)).values.dockingHintsDismissed).toBe(true);
     first.unmount();
     setup({ registration });
     await act(async () => {});
@@ -604,7 +604,7 @@ describe("docking hints", () => {
     expect(within(screen.getByRole("region", { name: "Saved layouts" })).getByText(hintText)).toBeInTheDocument();
   });
   it("stays hidden, including on first render, when dismissal is already stored", async () => {
-    const preferenceAdapter = { read: vi.fn(async () => ({ values: { dismissed: true } })), write: vi.fn(async () => ({ ok: true as const })) };
+    const preferenceAdapter = { read: vi.fn(async () => ({ values: { dockingHintsDismissed: true } })), write: vi.fn(async () => ({ ok: true as const })) };
     setup({ registration: { appId: "hints-stored", preferenceAdapter } });
     expect(screen.queryByText(hintText)).not.toBeInTheDocument();
     await act(async () => {});
