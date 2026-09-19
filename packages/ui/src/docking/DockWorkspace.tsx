@@ -43,7 +43,7 @@ const legacyMetric = (separator: DockSeparator) => {
   return { label: `Resize ${separator.node.axis === "horizontal" ? "columns" : "rows"}`, value: Math.round(ratio * 100), min: Math.round(separator.minRatio * 100), max: Math.round(separator.maxRatio * 100), fromValue: (value: number) => Math.max(separator.minRatio, Math.min(separator.maxRatio, value / 100)), direction: 1 };
 };
 const normalizeCurrentLibrary = (library: DockLayoutLibrary, ids: readonly string[], fallback: DockLayout): DockLayoutLibrary => ({ ...library, current: normalizeLayout(library.current, ids, fallback) });
-const dockingHintText = "Drag tabs to dock · Space: maximize · Hold Space: menus";
+const dockingHintText = (hasViewport: boolean) => hasViewport ? "Drag tabs to dock · Space: maximize · Hold Space: menus" : "Drag tabs to dock";
 
 export function DockWorkspace({ panels, defaultLayout, registration, actions, hints = true, menus = [], onLayoutChange, command, onCommandResult }: DockWorkspaceProps) {
   const ids = panels.map((panel) => panel.id);
@@ -76,6 +76,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
   const ownedIds = ids.filter((id) => ownershipIds ? ownershipIds.includes(id) : !detached.has(id));
   const ownedIdsKey = JSON.stringify(ownedIds);
   const owned = new Set(ownedIds);
+  const hasViewport = panels.some((panel) => panel.viewport && owned.has(panel.id));
   const persistenceScope = registration ? layoutPreferenceNamespace(registration) : "session";
   const loadIdentity = useMemo(() => ({}), [persistenceScope, registration?.version, registration?.preferenceAdapter]);
   const consumedActivation = useRef<DockPanelActivationRequest | undefined>(undefined);
@@ -337,7 +338,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
   return <section className="atelier-dock-workbench" aria-label="Docking workspace">
     <div className="atelier-layout-bar">
       <button type="button" aria-expanded={layoutsOpen} onClick={() => setLayoutsOpen((open) => !open)}>Layouts{library.selected ? ` · ${library.selected}` : ""}</button>
-      {showHint ? <span>{dockingHintText}<button type="button" aria-label="Dismiss docking hints" onClick={dismissHints}>×</button></span> : null}
+      {showHint ? <span>{dockingHintText(hasViewport)}<button type="button" aria-label="Dismiss docking hints" onClick={dismissHints}>×</button></span> : null}
       {maximized ? <button type="button" onClick={() => setMaximized(null)}>Restore layout</button> : null}
       {detaching ? <span role="status">Opening {registry.get(detaching)?.title} in a new window…</span> : null}
       {error ? <span role="alert">{error}<button type="button" aria-label="Dismiss layout error" onClick={() => setError("")}>×</button></span> : null}
@@ -349,7 +350,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, hi
       <button type="button" disabled={!library.selected} onClick={() => { const name = checkedName(); if (!name) return; if (name !== library.selected && Object.hasOwn(library.layouts, name)) { setError("A layout already has that name."); return; } const layouts = { ...library.layouts }; const selected = layouts[library.selected]; delete layouts[library.selected]; layouts[name] = selected; updateLibrary({ ...snapshot.current, selected: name, layouts }, false); }}>Rename layout</button>
       <button type="button" disabled={!library.selected} onClick={() => { const layouts = { ...library.layouts }; delete layouts[library.selected]; updateLibrary({ ...snapshot.current, selected: "", layouts }, false); setLayoutName(""); }}>Delete layout</button>
       <button type="button" onClick={resetLayout}>Reset layout</button>
-      {hints && hintsDismissed === true ? <small>{dockingHintText}</small> : null}
+      {hints && hintsDismissed === true ? <small>{dockingHintText(hasViewport)}</small> : null}
       {!registration?.preferenceAdapter ? <small>Layouts stay in this session.</small> : null}
     </div> : null}
     <div className="atelier-dock-surface" ref={root} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelDrag} onPointerLeave={() => { if (!drag.current) setContext(null); }} onKeyDown={(event) => { if (event.key === "Escape") { cancelDrag(); if (movingPanel) { focusPanel(movingPanel); setMovingPanel(null); } } }}>
