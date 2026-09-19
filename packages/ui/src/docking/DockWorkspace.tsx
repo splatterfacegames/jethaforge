@@ -71,6 +71,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
   const ownedIds = ids.filter((id) => ownershipIds ? ownershipIds.includes(id) : !detached.has(id));
   const ownedIdsKey = JSON.stringify(ownedIds);
   const owned = new Set(ownedIds);
+  const hasViewport = panels.some((panel) => panel.viewport && owned.has(panel.id));
   const persistenceScope = registration ? layoutPreferenceNamespace(registration) : "session";
   const loadIdentity = useMemo(() => ({}), [persistenceScope, registration?.version, registration?.preferenceAdapter]);
   const consumedActivation = useRef<DockPanelActivationRequest | undefined>(undefined);
@@ -324,7 +325,7 @@ export function DockWorkspace({ panels, defaultLayout, registration, actions, me
   return <section className="atelier-dock-workbench" aria-label="Docking workspace">
     <div className="atelier-layout-bar">
       <button type="button" aria-expanded={layoutsOpen} onClick={() => setLayoutsOpen((open) => !open)}>Layouts{library.selected ? ` · ${library.selected}` : ""}</button>
-      <span>Drag tabs to dock · Space: maximize · Hold Space: menus</span>
+      <span>{hasViewport ? "Drag tabs to dock · Space: maximize · Hold Space: menus" : "Drag tabs to dock"}</span>
       {maximized ? <button type="button" onClick={() => setMaximized(null)}>Restore layout</button> : null}
       {detaching ? <span role="status">Opening {registry.get(detaching)?.title} in a new window…</span> : null}
       {error ? <span role="alert">{error}<button type="button" aria-label="Dismiss layout error" onClick={() => setError("")}>×</button></span> : null}

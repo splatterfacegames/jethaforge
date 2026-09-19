@@ -342,6 +342,21 @@ describe("DockWorkspace", () => {
     fireEvent.keyDown(document, { code: "Space", key: " " }); fireEvent.keyUp(document, { code: "Space", key: " " });
     expect(canvas).toHaveAttribute("data-maximized", "false");
   });
+  it("advertises Space shortcuts only while an owned viewport panel is registered", async () => {
+    let publish!: (ids: readonly string[]) => void;
+    const windowHost = { ownedPanelIds: ["a", "b"], detachPanel: async () => {}, subscribeOwnedPanels: (listener: typeof publish) => { publish = listener; return () => {}; } };
+    const panels = [{ id: "a", title: "Canvas", viewport: true, content: <span>a content</span> }, { id: "b", title: "Inspector", content: <span>b content</span> }];
+    const view = render(<DockWorkspace panels={panels} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "hint-ownership", windowHost }} />);
+    await act(async () => {});
+    expect(screen.getByText("Drag tabs to dock · Space: maximize · Hold Space: menus")).toBeInTheDocument();
+    act(() => publish(["b"]));
+    expect(screen.getByText("Drag tabs to dock")).toBeInTheDocument();
+    expect(screen.queryByText(/Space: maximize|Hold Space/)).not.toBeInTheDocument();
+    view.rerender(<DockWorkspace panels={panels.filter((panel) => panel.id === "b")} defaultLayout={tabbedLayout} actions={[]} registration={{ appId: "hint-ownership", windowHost }} />);
+    act(() => publish(["a", "b"]));
+    expect(screen.getByText("Drag tabs to dock")).toBeInTheDocument();
+    expect(screen.queryByText(/Space: maximize|Hold Space/)).not.toBeInTheDocument();
+  });
   it("offers keyboard operable float/redock and keeps content identity", () => {
     const { canvas } = setup();
     const input = screen.getByRole("textbox");
