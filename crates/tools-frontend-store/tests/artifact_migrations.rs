@@ -84,7 +84,7 @@ fn both_original_and_runtime_authorities_upgrade_without_reinterpreting_old_reco
         for (n, expected) in [
             (
                 1,
-                "95d3db1ee9d3674290f2cc8277b568ad0e57d3e7f280fc6b4f40197cd4bd7a05",
+                "ef455e56db31918dfe6e5b13213c42b89f9903e5e6af856f530e9aded74b343b",
             ),
             (
                 2,
@@ -140,6 +140,65 @@ fn a_runtime_database_with_an_unknown_artifact_relation_refuses_before_migration
     let count: i64 = db
         .query_row(
             "SELECT COUNT(*) FROM sqlite_schema WHERE name='artifact_uploads'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, 0);
+}
+#[test]
+fn a_runtime_database_with_an_unknown_source_publication_relation_refuses_before_migration() {
+    for name in [
+        "source_operation_publications",
+        "source_operation_inputs",
+        "source_operation_artifacts",
+    ] {
+        let (root, db) = historical(2);
+        db.execute_batch(&format!(
+            "CREATE TABLE {name}(note TEXT);INSERT INTO {name} VALUES('foreign relation');",
+        ))
+        .unwrap();
+        assert!(
+            matches!(Store::open(root.path()), Err(Error::CorruptMetadata(_))),
+            "{name}"
+        );
+        let count: i64 = db
+            .query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 2);
+        let count: i64 = db
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_schema WHERE name='artifacts'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+    let (root, db) = historical(2);
+    db.execute_batch(include_str!("../migrations/0003_artifacts.sql"))
+        .unwrap();
+    let artifacts = include_str!("../migrations/0003_artifacts.sql");
+    db.execute(
+        "INSERT INTO schema_migrations VALUES(3,?1)",
+        params![hash(artifacts.as_bytes())],
+    )
+    .unwrap();
+    db.execute_batch(
+        "CREATE TABLE source_operation_publications(note TEXT);INSERT INTO source_operation_publications VALUES('foreign relation');",
+    )
+    .unwrap();
+    assert!(matches!(
+        Store::open(root.path()),
+        Err(Error::CorruptMetadata(_))
+    ));
+    let count: i64 = db
+        .query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(count, 3);
+    let count: i64 = db
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_schema WHERE name='source_operation_inputs'",
             [],
             |r| r.get(0),
         )

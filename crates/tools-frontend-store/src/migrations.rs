@@ -120,20 +120,37 @@ fn preflight(connection: &Connection) -> Result<()> {
     }
     // A nonempty unversioned database must be the complete recognized baseline.
     let current = applied.last().copied().unwrap_or(1);
-    if current < 3 {
-        for (_, name, _) in &objects {
-            if [
+    // Reserved names for every migration not yet recorded. Foreign objects
+    // colliding with them must be refused here, not by a mid-apply DDL error.
+    for (version, names) in [
+        (
+            3,
+            [
                 "artifacts",
                 "artifact_sources",
                 "artifact_uploads",
                 "artifact_chunks",
                 "job_attempt_outputs",
             ]
-            .contains(&name.as_str())
-            {
-                return Err(unsupported(format!(
-                    "artifact migration name {name} already belongs to an unknown schema object"
-                )));
+            .as_slice(),
+        ),
+        (
+            4,
+            [
+                "source_operation_publications",
+                "source_operation_inputs",
+                "source_operation_artifacts",
+            ]
+            .as_slice(),
+        ),
+    ] {
+        if current < version {
+            for (_, name, _) in &objects {
+                if names.contains(&name.as_str()) {
+                    return Err(unsupported(format!(
+                        "artifact migration name {name} already belongs to an unknown schema object"
+                    )));
+                }
             }
         }
     }
