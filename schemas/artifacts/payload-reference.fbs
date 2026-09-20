@@ -1,0 +1,20 @@
+include "runtime/artifacts.fbs";
+
+namespace ToolsFrontend.Artifacts.V1;
+
+attribute "payload_catalog";
+attribute "payload_kind";
+
+// Metadata-only reference to an artifact payload. The complete tuple resolves a
+// trusted retained reader before the referenced bytes are examined; artifact.blob
+// supplies the separate exact serialized byte digest/count. Payload bytes never
+// appear inside this record.
+table ArtifactPayloadReference (payload_catalog:"tools.artifact-payloads/v1",payload_kind:"artifact.payload-reference/v1") {
+  artifact:ToolsFrontend.Runtime.V1.ArtifactDescriptor (required,id:0);
+  catalog_revision:string (required,id:1);
+  kind:string (required,id:2);
+  descriptor_sha256:string (required,id:3);
+  root:string (required,id:4);
+}
+root_type ArtifactPayloadReference;
+file_identifier "TFP1";

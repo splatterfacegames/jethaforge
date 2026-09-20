@@ -109,6 +109,30 @@ impl Codec<'_> {
     pub fn validate_operation(&self, bytes: &[u8]) -> Result<Value, String> {
         self.decode_json("OperationRequest", bytes)
     }
+    /// Strict raw verification of one buffer against this codec's descriptor:
+    /// root identifier, enum membership and bounded traversal without building
+    /// the projected table graph. A momentary check, not a durable capability.
+    pub fn verify_root(&self, root: &str, bytes: &[u8]) -> Result<(), String> {
+        self.verify_root_with_budget(
+            root,
+            bytes,
+            &DecodeLimits::default(),
+            &mut DecodeBudget::default(),
+            0,
+        )
+    }
+    /// One cumulative budget can span several independent raw roots and aliases.
+    /// Limits, initial depth and an already-exhausted budget are rejected at entry.
+    pub fn verify_root_with_budget(
+        &self,
+        root: &str,
+        bytes: &[u8],
+        limits: &DecodeLimits,
+        budget: &mut DecodeBudget,
+        initial_depth: usize,
+    ) -> Result<(), String> {
+        crate::preflight::verify_strict(self.metadata, root, bytes, limits, budget, initial_depth)
+    }
     fn check_envelope(&self, v: &Value) -> Result<(), String> {
         if v["schema"] != "app.operation-request/v1" || v["protocol_version"] != "1" {
             return Err("PROTOCOL_INCOMPATIBLE".into());

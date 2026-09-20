@@ -1,0 +1,476 @@
+{
+  "$defs": {
+    "Matrix4d": {
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "type": "object"
+    },
+    "MeshArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/MeshData"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "type": "object"
+    },
+    "MeshData": {
+      "additionalProperties": false,
+      "properties": {
+        "face_ids": {
+          "items": {
+            "description": "Exact 64-bit decimal integer; runtime enforces range.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "positions": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "triangles": {
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "vertex_ids": {
+          "items": {
+            "description": "Exact 64-bit decimal integer; runtime enforces range.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "positions",
+        "triangles",
+        "vertex_ids",
+        "face_ids"
+      ],
+      "type": "object"
+    },
+    "MeshDiagnostic": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OptionalU64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "detail"
+      ],
+      "type": "object"
+    },
+    "MeshProfileRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "max_triangles": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "max_vertices": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "max_work": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "position_tolerance": {
+          "type": "number"
+        },
+        "relative_tolerance": {
+          "type": "number"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "MeshTopology": {
+      "additionalProperties": false,
+      "properties": {
+        "face_ids": {
+          "items": {
+            "description": "Exact 64-bit decimal integer; runtime enforces range.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "triangles": {
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "vertex_ids": {
+          "items": {
+            "description": "Exact 64-bit decimal integer; runtime enforces range.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "vertex_ids",
+        "triangles",
+        "face_ids"
+      ],
+      "type": "object"
+    },
+    "MeshValidationRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "boundary_edges": {
+          "items": {
+            "description": "Exact 64-bit decimal integer; runtime enforces range.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "components": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "diagnostics": {
+          "items": {
+            "$ref": "#/$defs/MeshDiagnostic"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "edge_manifold": {
+          "enum": [
+            "NotChecked",
+            "Pass",
+            "Fail",
+            0,
+            1,
+            2
+          ]
+        },
+        "finite": {
+          "enum": [
+            "NotChecked",
+            "Pass",
+            "Fail",
+            0,
+            1,
+            2
+          ]
+        },
+        "nondegenerate": {
+          "enum": [
+            "NotChecked",
+            "Pass",
+            "Fail",
+            0,
+            1,
+            2
+          ]
+        },
+        "oriented": {
+          "enum": [
+            "NotChecked",
+            "Pass",
+            "Fail",
+            0,
+            1,
+            2
+          ]
+        },
+        "self_intersection_free": {
+          "enum": [
+            "NotChecked",
+            "Pass",
+            "Fail",
+            0,
+            1,
+            2
+          ]
+        },
+        "vertex_manifold": {
+          "enum": [
+            "NotChecked",
+            "Pass",
+            "Fail",
+            0,
+            1,
+            2
+          ]
+        }
+      },
+      "required": [
+        "boundary_edges",
+        "diagnostics"
+      ],
+      "type": "object"
+    },
+    "OptionalJointIndex": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "OptionalU64": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "Point3d": {
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "type": "object"
+    },
+    "PoseArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/PoseData"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "type": "object"
+    },
+    "PoseData": {
+      "additionalProperties": false,
+      "properties": {
+        "local": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "morph_weights": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "local",
+        "morph_weights"
+      ],
+      "type": "object"
+    },
+    "RigArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/RigData"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "type": "object"
+    },
+    "RigData": {
+      "additionalProperties": false,
+      "properties": {
+        "inverse_bind": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "joints": {
+          "items": {
+            "$ref": "#/$defs/RigJoint"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "joints",
+        "inverse_bind"
+      ],
+      "type": "object"
+    },
+    "RigJoint": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OptionalJointIndex"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rest_local": {
+          "$ref": "#/$defs/Matrix4d"
+        }
+      },
+      "required": [
+        "id",
+        "rest_local"
+      ],
+      "type": "object"
+    },
+    "SkinArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/SkinData"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "type": "object"
+    },
+    "SkinData": {
+      "additionalProperties": false,
+      "properties": {
+        "joint_indices": {
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "vertex_offsets": {
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "weights": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "vertex_offsets",
+        "joint_indices",
+        "weights"
+      ],
+      "type": "object"
+    },
+    "SkinSpaceData": {
+      "additionalProperties": false,
+      "properties": {
+        "mesh_to_world": {
+          "$ref": "#/$defs/Matrix4d"
+        },
+        "rig_to_world": {
+          "$ref": "#/$defs/Matrix4d"
+        }
+      },
+      "required": [
+        "rig_to_world",
+        "mesh_to_world"
+      ],
+      "type": "object"
+    },
+    "TopologyArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/MeshTopology"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

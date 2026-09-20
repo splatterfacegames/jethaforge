@@ -1,0 +1,1673 @@
+{
+  "objects": [
+    {
+      "name": "App.Geometry.V1.Matrix4d",
+      "fields": [
+        {
+          "name": "values",
+          "type": {
+            "base_type": "Vector",
+            "element": "Double",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.MeshArtifact",
+      "fields": [
+        {
+          "name": "data",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 2,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "attributes": [
+        {
+          "key": "payload_catalog",
+          "value": "tools.geometry/v1"
+        },
+        {
+          "key": "payload_kind",
+          "value": "geometry.mesh/v1"
+        }
+      ],
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.MeshData",
+      "fields": [
+        {
+          "name": "face_ids",
+          "type": {
+            "base_type": "Vector",
+            "element": "ULong",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 3,
+          "offset": 10,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "3"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "positions",
+          "type": {
+            "base_type": "Vector",
+            "element": "Double",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "triangles",
+          "type": {
+            "base_type": "Vector",
+            "element": "UInt",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 4
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "vertex_ids",
+          "type": {
+            "base_type": "Vector",
+            "element": "ULong",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.MeshDiagnostic",
+      "fields": [
+        {
+          "name": "code",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "detail",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "target",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 8,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.MeshProfileRecord",
+      "fields": [
+        {
+          "name": "max_triangles",
+          "type": {
+            "base_type": "ULong",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 3,
+          "offset": 10,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "3"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "max_vertices",
+          "type": {
+            "base_type": "ULong",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "max_work",
+          "type": {
+            "base_type": "ULong",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 4,
+          "offset": 12,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "4"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "position_tolerance",
+          "type": {
+            "base_type": "Double",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "relative_tolerance",
+          "type": {
+            "base_type": "Double",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.MeshTopology",
+      "fields": [
+        {
+          "name": "face_ids",
+          "type": {
+            "base_type": "Vector",
+            "element": "ULong",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "triangles",
+          "type": {
+            "base_type": "Vector",
+            "element": "UInt",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 4
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "vertex_ids",
+          "type": {
+            "base_type": "Vector",
+            "element": "ULong",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.MeshValidationRecord",
+      "fields": [
+        {
+          "name": "boundary_edges",
+          "type": {
+            "base_type": "Vector",
+            "element": "ULong",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 7,
+          "offset": 18,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "7"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "components",
+          "type": {
+            "base_type": "ULong",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 6,
+          "offset": 16,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "6"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "diagnostics",
+          "type": {
+            "base_type": "Vector",
+            "element": "Obj",
+            "index": 3,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 4
+          },
+          "id": 8,
+          "offset": 20,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "8"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "edge_manifold",
+          "type": {
+            "base_type": "UByte",
+            "element": "None",
+            "index": 0,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "finite",
+          "type": {
+            "base_type": "UByte",
+            "element": "None",
+            "index": 0,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "nondegenerate",
+          "type": {
+            "base_type": "UByte",
+            "element": "None",
+            "index": 0,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "oriented",
+          "type": {
+            "base_type": "UByte",
+            "element": "None",
+            "index": 0,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          },
+          "id": 4,
+          "offset": 12,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "4"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "self_intersection_free",
+          "type": {
+            "base_type": "UByte",
+            "element": "None",
+            "index": 0,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          },
+          "id": 5,
+          "offset": 14,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "5"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "vertex_manifold",
+          "type": {
+            "base_type": "UByte",
+            "element": "None",
+            "index": 0,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          },
+          "id": 3,
+          "offset": 10,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "3"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.OptionalJointIndex",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "base_type": "UInt",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.OptionalU64",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "base_type": "ULong",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.Point3d",
+      "fields": [
+        {
+          "name": "values",
+          "type": {
+            "base_type": "Vector",
+            "element": "Double",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.PoseArtifact",
+      "fields": [
+        {
+          "name": "data",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 11,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "attributes": [
+        {
+          "key": "payload_catalog",
+          "value": "tools.geometry/v1"
+        },
+        {
+          "key": "payload_kind",
+          "value": "geometry.pose/v1"
+        }
+      ],
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.PoseData",
+      "fields": [
+        {
+          "name": "local",
+          "type": {
+            "base_type": "Vector",
+            "element": "Double",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "morph_weights",
+          "type": {
+            "base_type": "Vector",
+            "element": "Double",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.RigArtifact",
+      "fields": [
+        {
+          "name": "data",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 13,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "attributes": [
+        {
+          "key": "payload_catalog",
+          "value": "tools.geometry/v1"
+        },
+        {
+          "key": "payload_kind",
+          "value": "geometry.rig/v1"
+        }
+      ],
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.RigData",
+      "fields": [
+        {
+          "name": "inverse_bind",
+          "type": {
+            "base_type": "Vector",
+            "element": "Double",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "joints",
+          "type": {
+            "base_type": "Vector",
+            "element": "Obj",
+            "index": 14,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 4
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.RigJoint",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "parent",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 7,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "rest_local",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 0,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.SkinArtifact",
+      "fields": [
+        {
+          "name": "data",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 16,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "attributes": [
+        {
+          "key": "payload_catalog",
+          "value": "tools.geometry/v1"
+        },
+        {
+          "key": "payload_kind",
+          "value": "geometry.skin/v1"
+        }
+      ],
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.SkinData",
+      "fields": [
+        {
+          "name": "joint_indices",
+          "type": {
+            "base_type": "Vector",
+            "element": "UInt",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 4
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "vertex_offsets",
+          "type": {
+            "base_type": "Vector",
+            "element": "UInt",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 4
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "weights",
+          "type": {
+            "base_type": "Vector",
+            "element": "Double",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.SkinSpaceData",
+      "fields": [
+        {
+          "name": "mesh_to_world",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 0,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "rig_to_world",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 0,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//geometry.fbs"
+    },
+    {
+      "name": "App.Geometry.V1.TopologyArtifact",
+      "fields": [
+        {
+          "name": "data",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 5,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "attributes": [
+        {
+          "key": "payload_catalog",
+          "value": "tools.geometry/v1"
+        },
+        {
+          "key": "payload_kind",
+          "value": "geometry.topology/v1"
+        }
+      ],
+      "declaration_file": "//geometry.fbs"
+    }
+  ],
+  "enums": [
+    {
+      "name": "App.Geometry.V1.Check",
+      "values": [
+        {
+          "name": "NotChecked",
+          "value": 0,
+          "union_type": {
+            "base_type": "None",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          }
+        },
+        {
+          "name": "Pass",
+          "value": 1,
+          "union_type": {
+            "base_type": "None",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          }
+        },
+        {
+          "name": "Fail",
+          "value": 2,
+          "union_type": {
+            "base_type": "None",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          }
+        }
+      ],
+      "is_union": false,
+      "underlying_type": {
+        "base_type": "UByte",
+        "element": "None",
+        "index": 0,
+        "fixed_length": 0,
+        "base_size": 1,
+        "element_size": 1
+      },
+      "declaration_file": "//geometry.fbs"
+    }
+  ],
+  "file_ident": "TGM1",
+  "file_ext": "",
+  "root_table": {
+    "name": "App.Geometry.V1.MeshArtifact",
+    "fields": [
+      {
+        "name": "data",
+        "type": {
+          "base_type": "Obj",
+          "element": "None",
+          "index": 2,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 0,
+        "offset": 4,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": true,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "0"
+          },
+          {
+            "key": "required",
+            "value": "0"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      }
+    ],
+    "is_struct": false,
+    "minalign": 1,
+    "bytesize": 0,
+    "attributes": [
+      {
+        "key": "payload_catalog",
+        "value": "tools.geometry/v1"
+      },
+      {
+        "key": "payload_kind",
+        "value": "geometry.mesh/v1"
+      }
+    ],
+    "declaration_file": "//geometry.fbs"
+  },
+  "services": [
+
+  ],
+  "advanced_features": 0,
+  "fbs_files": [
+    {
+      "filename": "//geometry.fbs",
+      "included_filenames": [
+
+      ]
+    }
+  ]
+}

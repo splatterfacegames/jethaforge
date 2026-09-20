@@ -1,6 +1,8 @@
 """Descriptor-driven JSON projection; generated classes supply wire builders."""
 import copy, importlib, math, re, struct
 import flatbuffers
+from . import raw as _raw
+from .payload import RawPayloadDispatch, RegisteredRawCodec
 
 class Codec:
     def __init__(self, metadata, *, max_bytes=16777216, max_depth=64, max_string_bytes=16777216, string_limits=None):
@@ -77,6 +79,15 @@ class Codec:
         return data
     def inspect_operation(self,data):
         return self.decode_json("OperationRequest",data,False)
+    def verify_root(self,root,data):
+        """Strict raw verification of one buffer against this codec's descriptor:
+        root identifier, enum membership and bounded traversal without building
+        the projected table graph. A momentary check, not a durable capability."""
+        _raw.verify(self.metadata,root,data)
+    def verify_root_with_budget(self,root,data,limits=None,budget=None,initial_depth=0):
+        """One cumulative budget can span several independent raw roots and aliases.
+        Limits, initial depth and an already-exhausted budget are rejected at entry."""
+        _raw.verify(self.metadata,root,data,limits,budget,initial_depth)
     def decode_json(self,root,data,expand=True,*,budget=None,initial_depth=0):
         if len(data)<4 or len(data)>self.max_bytes: raise ValueError('Invalid buffer size')
         if budget is None: budget={'tables':0,'apparent_bytes':0}

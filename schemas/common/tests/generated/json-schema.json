@@ -1,0 +1,163 @@
+{
+  "$defs": {
+    "FixtureChild": {
+      "additionalProperties": false,
+      "properties": {
+        "flag": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": "number"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "RawFixture": {
+      "additionalProperties": false,
+      "properties": {
+        "child": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FixtureChild"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "children": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/FixtureChild"
+              },
+              "maxItems": 1000000,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "id": {
+          "description": "Exact 64-bit decimal integer; runtime enforces range.",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "ids": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "Exact 64-bit decimal integer; runtime enforces range.",
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              "maxItems": 1000000,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reading": {
+          "type": "number"
+        },
+        "required_name": {
+          "type": "string"
+        },
+        "required_samples": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        },
+        "samples": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 1000000,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "Unset",
+            "Ready",
+            "Settled",
+            0,
+            1,
+            2
+          ]
+        },
+        "states": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "Unset",
+                  "Ready",
+                  "Settled",
+                  0,
+                  1,
+                  2
+                ]
+              },
+              "maxItems": 1000000,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "required_samples",
+        "required_name"
+      ],
+      "type": "object"
+    },
+    "RawFixtureSibling": {
+      "additionalProperties": false,
+      "properties": {
+        "reading": {
+          "type": "number"
+        },
+        "required_samples": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 1000000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "required_samples"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

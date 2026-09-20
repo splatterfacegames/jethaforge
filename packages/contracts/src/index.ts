@@ -1,4 +1,6 @@
 export * from './projection';
+export * from './raw';
+export * from './payload';
 export * from './generated/app/control/v1/resource-ref';
 export * from './generated/app/control/v1/operation-request';
 export * from './generated/app/control/v1/operation-status';

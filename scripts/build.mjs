@@ -21,6 +21,8 @@ await build({
         'ui/index': resolve(root, 'packages/ui/src/index.ts'),
         'contracts/index': resolve(root, 'packages/contracts/src/index.ts'),
         'runtime-contracts/index': resolve(root, 'packages/runtime-contracts/src/index.ts'),
+        'artifact-contracts/index': resolve(root, 'packages/artifact-contracts/src/index.ts'),
+        'geometry-contracts/index': resolve(root, 'packages/geometry-contracts/src/index.ts'),
         'viewports/index': resolve(root, 'packages/viewports/src/index.ts'),
         'client/index': resolve(root, 'packages/client/src/index.ts'),
         'host/index': resolve(root, 'packages/host/src/index.ts'),
@@ -30,7 +32,7 @@ await build({
       cssFileName: 'ui/styles',
     },
     rollupOptions: {
-      external: (id) => ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'lucide-react', 'flatbuffers', 'three'].includes(id) || id.startsWith('three/'),
+      external: (id) => ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'lucide-react', 'flatbuffers', 'three'].includes(id) || id.startsWith('three/') || id.startsWith('@jethac/tools-frontend-stack'),
     },
   },
 });

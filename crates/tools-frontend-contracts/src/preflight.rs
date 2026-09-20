@@ -47,6 +47,7 @@ struct Reader<'a> {
     metadata: &'a Value,
     limits: &'a DecodeLimits,
     budget: &'a mut DecodeBudget,
+    strict: bool,
 }
 impl Reader<'_> {
     fn bytes(&self, p: usize, n: usize) -> Result<&[u8], String> {
@@ -178,6 +179,9 @@ impl Reader<'_> {
                 if field["required"] == true {
                     return Err("Required field absent".into());
                 }
+                if self.strict {
+                    self.enum_default(field)?;
+                }
                 continue;
             }
             let t = &field["type"];
@@ -216,15 +220,162 @@ impl Reader<'_> {
                                 depth + 1,
                             )?,
                             "String" => self.string(at, field_name)?,
-                            _ => self.scalar(element, at)?,
+                            _ => {
+                                self.scalar(element, at)?;
+                                self.enum_member(t, element, at)?;
+                            }
                         }
                     }
                 }
-                _ => self.scalar(base, at)?,
+                _ => {
+                    self.scalar(base, at)?;
+                    self.enum_member(t, base, at)?;
+                }
             }
         }
         Ok(())
     }
+    /// Reflected enum membership, when the field type indexes an enum descriptor.
+    /// Obj/Vector indexes reference the object table instead and never match here.
+    fn enum_member(&self, t: &Value, base: &str, p: usize) -> Result<(), String> {
+        if !self.strict {
+            return Ok(());
+        }
+        if !matches!(
+            base,
+            "Byte" | "UByte" | "Short" | "UShort" | "Int" | "UInt" | "Long" | "ULong"
+        ) {
+            return Ok(());
+        }
+        let index = t["index"].as_i64().unwrap_or(-1);
+        if index < 0 {
+            return Ok(());
+        }
+        let values = &self.metadata["enums"][index.to_string()]["values"];
+        let values = match values.as_object() {
+            Some(values) => values,
+            None => return Ok(()),
+        };
+        let raw = self.bytes(p, Self::width(base)?)?;
+        let value = match base {
+            "Byte" => raw[0] as i8 as i128,
+            "UByte" => raw[0] as i128,
+            "Short" => i16::from_le_bytes(raw.try_into().unwrap()) as i128,
+            "UShort" => u16::from_le_bytes(raw.try_into().unwrap()) as i128,
+            "Int" => i32::from_le_bytes(raw.try_into().unwrap()) as i128,
+            "UInt" => u32::from_le_bytes(raw.try_into().unwrap()) as i128,
+            "Long" => i64::from_le_bytes(raw.try_into().unwrap()) as i128,
+            _ => u64::from_le_bytes(raw.try_into().unwrap()) as i128,
+        };
+        if values.values().any(|v| {
+            v.as_i64().map(|n| n as i128) == Some(value)
+                || v.as_u64().map(|n| n as i128) == Some(value)
+        }) {
+            Ok(())
+        } else {
+            Err("Unknown enum value".into())
+        }
+    }
+    /// Absent enum scalar: the reflected default must still be a member.
+    fn enum_default(&self, field: &Value) -> Result<(), String> {
+        let t = &field["type"];
+        let base = t["base_type"].as_str().unwrap_or("");
+        if !matches!(
+            base,
+            "Byte" | "UByte" | "Short" | "UShort" | "Int" | "UInt" | "Long" | "ULong"
+        ) {
+            return Ok(());
+        }
+        let index = t["index"].as_i64().unwrap_or(-1);
+        if index < 0 {
+            return Ok(());
+        }
+        let values = match self.metadata["enums"][index.to_string()]["values"].as_object() {
+            Some(values) => values,
+            None => return Ok(()),
+        };
+        let value = field["default_integer"].as_i64().unwrap_or(0) as i128;
+        if values.values().any(|v| v.as_i64().map(|n| n as i128) == Some(value)) {
+            Ok(())
+        } else {
+            Err("Unknown enum value".into())
+        }
+    }
+}
+/// Checked presence probe used by presence-preserving typed readers; performs its
+/// own vtable/field bounds so it is safe on untrusted bytes before verification.
+#[allow(clippy::manual_is_multiple_of)]
+pub fn table_field_present(bytes: &[u8], table_offset: usize, field_id: u16) -> Result<bool, String> {
+    let table = bytes
+        .get(table_offset..table_offset.checked_add(4).ok_or("Buffer bounds violation")?)
+        .ok_or("Buffer bounds violation")?;
+    if table_offset % 4 != 0 {
+        return Err("Misaligned field".into());
+    }
+    let signed = i32::from_le_bytes(table.try_into().unwrap());
+    let vtable = usize::try_from(table_offset as i64 - signed as i64)
+        .map_err(|_| "Invalid vtable")?;
+    if vtable % 2 != 0 || vtable.checked_add(4).ok_or("Buffer bounds violation")? > bytes.len() {
+        return Err("Invalid vtable".into());
+    }
+    let size = u16::from_le_bytes(bytes[vtable..vtable + 2].try_into().unwrap()) as usize;
+    let object_size = u16::from_le_bytes(bytes[vtable + 2..vtable + 4].try_into().unwrap()) as usize;
+    if size < 4 || size % 2 != 0 || object_size < 4 {
+        return Err("Invalid vtable".into());
+    }
+    bytes
+        .get(vtable..vtable.checked_add(size).ok_or("Buffer bounds violation")?)
+        .ok_or("Buffer bounds violation")?;
+    bytes
+        .get(table_offset..table_offset.checked_add(object_size).ok_or("Buffer bounds violation")?)
+        .ok_or("Buffer bounds violation")?;
+    let slot = 4 + field_id as usize * 2;
+    if slot >= size {
+        return Ok(false);
+    }
+    let at = vtable + slot;
+    Ok(u16::from_le_bytes(bytes[at..at + 2].try_into().unwrap()) != 0)
+}
+fn verify_impl(
+    metadata: &Value,
+    root: &str,
+    bytes: &[u8],
+    limits: &DecodeLimits,
+    budget: &mut DecodeBudget,
+    depth: usize,
+    strict: bool,
+) -> Result<(), String> {
+    limits.validate()?;
+    if strict {
+        if depth >= limits.max_depth {
+            return Err("Maximum nesting depth exceeded".into());
+        }
+        if budget.tables > limits.max_tables || budget.apparent_bytes > limits.max_apparent_bytes {
+            return Err("Decode budget already exhausted".into());
+        }
+    }
+    if bytes.len() < 4 || bytes.len() > limits.max_bytes || bytes.len() > 16 * 1024 * 1024 {
+        return Err("Invalid buffer size".into());
+    }
+    if strict {
+        if metadata["objects"][root].as_object().is_none() {
+            return Err("Unknown root".into());
+        }
+        if let Some(identifier) = metadata["identifiers"][root].as_str() {
+            if bytes.len() < 8 || &bytes[4..8] != identifier.as_bytes() {
+                return Err("Invalid root identifier".into());
+            }
+        }
+    }
+    let mut reader = Reader {
+        bytes,
+        metadata,
+        limits,
+        budget,
+        strict,
+    };
+    let root_position = reader.offset(0)?;
+    reader.table(root, root_position, depth)
 }
 pub(crate) fn verify(
     metadata: &Value,
@@ -234,16 +385,18 @@ pub(crate) fn verify(
     budget: &mut DecodeBudget,
     depth: usize,
 ) -> Result<(), String> {
-    limits.validate()?;
-    if bytes.len() < 4 || bytes.len() > limits.max_bytes || bytes.len() > 16 * 1024 * 1024 {
-        return Err("Invalid buffer size".into());
-    }
-    let mut reader = Reader {
-        bytes,
-        metadata,
-        limits,
-        budget,
-    };
-    let root_position = reader.offset(0)?;
-    reader.table(root, root_position, depth)
+    verify_impl(metadata, root, bytes, limits, budget, depth, false)
+}
+/// Strict raw verification: adds the reflected root identifier, enum membership on
+/// present and default scalar fields and vector elements, and entry validation of
+/// depth and an already-exhausted budget to the bounded descriptor traversal.
+pub(crate) fn verify_strict(
+    metadata: &Value,
+    root: &str,
+    bytes: &[u8],
+    limits: &DecodeLimits,
+    budget: &mut DecodeBudget,
+    depth: usize,
+) -> Result<(), String> {
+    verify_impl(metadata, root, bytes, limits, budget, depth, true)
 }

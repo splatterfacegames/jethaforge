@@ -1,0 +1,913 @@
+{
+  "objects": [
+    {
+      "name": "App.Fixture.V1.FixtureChild",
+      "fields": [
+        {
+          "name": "flag",
+          "type": {
+            "base_type": "Bool",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "value",
+          "type": {
+            "base_type": "Double",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "declaration_file": "//raw-fixture.fbs"
+    },
+    {
+      "name": "App.Fixture.V1.RawFixture",
+      "fields": [
+        {
+          "name": "child",
+          "type": {
+            "base_type": "Obj",
+            "element": "None",
+            "index": 0,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 7,
+          "offset": 18,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "7"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "children",
+          "type": {
+            "base_type": "Vector",
+            "element": "Obj",
+            "index": 0,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 4
+          },
+          "id": 8,
+          "offset": 20,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "8"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "flag",
+          "type": {
+            "base_type": "Bool",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          },
+          "id": 4,
+          "offset": 12,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "4"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "id",
+          "type": {
+            "base_type": "ULong",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 2,
+          "offset": 8,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "2"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "ids",
+          "type": {
+            "base_type": "Vector",
+            "element": "ULong",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 3,
+          "offset": 10,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "3"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "name",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 9,
+          "offset": 22,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "9"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "reading",
+          "type": {
+            "base_type": "Double",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "required_name",
+          "type": {
+            "base_type": "String",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 11,
+          "offset": 26,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "11"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "required_samples",
+          "type": {
+            "base_type": "Vector",
+            "element": "Double",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 10,
+          "offset": 24,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "10"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "samples",
+          "type": {
+            "base_type": "Vector",
+            "element": "Double",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "state",
+          "type": {
+            "base_type": "UByte",
+            "element": "None",
+            "index": 0,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          },
+          "id": 5,
+          "offset": 14,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "5"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "states",
+          "type": {
+            "base_type": "Vector",
+            "element": "UByte",
+            "index": 0,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 1
+          },
+          "id": 6,
+          "offset": 16,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "6"
+            }
+          ],
+          "optional": true,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "attributes": [
+        {
+          "key": "payload_catalog",
+          "value": "tools.fixtures/v1"
+        },
+        {
+          "key": "payload_kind",
+          "value": "fixture.raw/v1"
+        }
+      ],
+      "declaration_file": "//raw-fixture.fbs"
+    },
+    {
+      "name": "App.Fixture.V1.RawFixtureSibling",
+      "fields": [
+        {
+          "name": "reading",
+          "type": {
+            "base_type": "Double",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 8,
+            "element_size": 1
+          },
+          "id": 0,
+          "offset": 4,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": false,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        },
+        {
+          "name": "required_samples",
+          "type": {
+            "base_type": "Vector",
+            "element": "Double",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 4,
+            "element_size": 8
+          },
+          "id": 1,
+          "offset": 6,
+          "default_integer": 0,
+          "default_real": 0.0,
+          "deprecated": false,
+          "required": true,
+          "key": false,
+          "attributes": [
+            {
+              "key": "id",
+              "value": "1"
+            },
+            {
+              "key": "required",
+              "value": "0"
+            }
+          ],
+          "optional": false,
+          "padding": 0,
+          "offset64": false
+        }
+      ],
+      "is_struct": false,
+      "minalign": 1,
+      "bytesize": 0,
+      "attributes": [
+        {
+          "key": "payload_catalog",
+          "value": "tools.fixtures/v1"
+        },
+        {
+          "key": "payload_kind",
+          "value": "fixture.sibling/v1"
+        }
+      ],
+      "declaration_file": "//raw-fixture.fbs"
+    }
+  ],
+  "enums": [
+    {
+      "name": "App.Fixture.V1.FixtureCheck",
+      "values": [
+        {
+          "name": "Unset",
+          "value": 0,
+          "union_type": {
+            "base_type": "None",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          }
+        },
+        {
+          "name": "Ready",
+          "value": 1,
+          "union_type": {
+            "base_type": "None",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          }
+        },
+        {
+          "name": "Settled",
+          "value": 2,
+          "union_type": {
+            "base_type": "None",
+            "element": "None",
+            "index": -1,
+            "fixed_length": 0,
+            "base_size": 1,
+            "element_size": 1
+          }
+        }
+      ],
+      "is_union": false,
+      "underlying_type": {
+        "base_type": "UByte",
+        "element": "None",
+        "index": 0,
+        "fixed_length": 0,
+        "base_size": 1,
+        "element_size": 1
+      },
+      "declaration_file": "//raw-fixture.fbs"
+    }
+  ],
+  "file_ident": "TFX1",
+  "file_ext": "",
+  "root_table": {
+    "name": "App.Fixture.V1.RawFixture",
+    "fields": [
+      {
+        "name": "child",
+        "type": {
+          "base_type": "Obj",
+          "element": "None",
+          "index": 0,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 7,
+        "offset": 18,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "7"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "children",
+        "type": {
+          "base_type": "Vector",
+          "element": "Obj",
+          "index": 0,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 4
+        },
+        "id": 8,
+        "offset": 20,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "8"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "flag",
+        "type": {
+          "base_type": "Bool",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 1,
+          "element_size": 1
+        },
+        "id": 4,
+        "offset": 12,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "4"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "id",
+        "type": {
+          "base_type": "ULong",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 8,
+          "element_size": 1
+        },
+        "id": 2,
+        "offset": 8,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "2"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "ids",
+        "type": {
+          "base_type": "Vector",
+          "element": "ULong",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 8
+        },
+        "id": 3,
+        "offset": 10,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "3"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "name",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 9,
+        "offset": 22,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "9"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "reading",
+        "type": {
+          "base_type": "Double",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 8,
+          "element_size": 1
+        },
+        "id": 0,
+        "offset": 4,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "0"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "required_name",
+        "type": {
+          "base_type": "String",
+          "element": "None",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 11,
+        "offset": 26,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": true,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "11"
+          },
+          {
+            "key": "required",
+            "value": "0"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "required_samples",
+        "type": {
+          "base_type": "Vector",
+          "element": "Double",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 8
+        },
+        "id": 10,
+        "offset": 24,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": true,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "10"
+          },
+          {
+            "key": "required",
+            "value": "0"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "samples",
+        "type": {
+          "base_type": "Vector",
+          "element": "Double",
+          "index": -1,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 8
+        },
+        "id": 1,
+        "offset": 6,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "1"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "state",
+        "type": {
+          "base_type": "UByte",
+          "element": "None",
+          "index": 0,
+          "fixed_length": 0,
+          "base_size": 1,
+          "element_size": 1
+        },
+        "id": 5,
+        "offset": 14,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "5"
+          }
+        ],
+        "optional": false,
+        "padding": 0,
+        "offset64": false
+      },
+      {
+        "name": "states",
+        "type": {
+          "base_type": "Vector",
+          "element": "UByte",
+          "index": 0,
+          "fixed_length": 0,
+          "base_size": 4,
+          "element_size": 1
+        },
+        "id": 6,
+        "offset": 16,
+        "default_integer": 0,
+        "default_real": 0.0,
+        "deprecated": false,
+        "required": false,
+        "key": false,
+        "attributes": [
+          {
+            "key": "id",
+            "value": "6"
+          }
+        ],
+        "optional": true,
+        "padding": 0,
+        "offset64": false
+      }
+    ],
+    "is_struct": false,
+    "minalign": 1,
+    "bytesize": 0,
+    "attributes": [
+      {
+        "key": "payload_catalog",
+        "value": "tools.fixtures/v1"
+      },
+      {
+        "key": "payload_kind",
+        "value": "fixture.raw/v1"
+      }
+    ],
+    "declaration_file": "//raw-fixture.fbs"
+  },
+  "services": [
+
+  ],
+  "advanced_features": 0,
+  "fbs_files": [
+    {
+      "filename": "//raw-fixture.fbs",
+      "included_filenames": [
+
+      ]
+    }
+  ]
+}

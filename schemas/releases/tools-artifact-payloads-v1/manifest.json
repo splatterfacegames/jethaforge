@@ -1,0 +1,51 @@
+{
+  "release": "tools.artifact-payloads/v1",
+  "files": {
+    "crates/tools-frontend-artifact-contracts/Cargo.toml": "20febcf7cda2d4f2a5e0739545d8009c0a7cf5483b786c65519159233d30b839",
+    "crates/tools-frontend-artifact-contracts/src/generated/field_ids.rs": "3ec266b5d63e5f184c73b34e45993bb88e88c8056dbfb535bd4e1a61cec2fc85",
+    "crates/tools-frontend-artifact-contracts/src/generated/payload-reference_generated.rs": "6851eaea9073886d4e2be99e03ca46b1f7ecbb534214cc25d86f8d7a4e8fca61",
+    "crates/tools-frontend-artifact-contracts/src/generated/projection_generated.rs": "5439776922d29f5f4784f7dafe82a01f50af86d36e09317acfc48dd9d4c2f48d",
+    "crates/tools-frontend-artifact-contracts/src/lib.rs": "a92537d4f799a4a7381c7b2665b09acd77d94f6f35ed205beb4b1967bc60b73d",
+    "crates/tools-frontend-artifact-contracts/tests/reference.rs": "0ccfd16ab2b1dd4a7d541568dbec0ac30046d09bd9dd9b26cc06a43dc15ffefc",
+    "packages/artifact-contracts/package.json": "3afb18202600ed33604f832856f2fa5c760ba00cf804052473755e8a6721b04a",
+    "packages/artifact-contracts/python/tests/test_reference.py": "eb128fefacc5e1e07bba531d4d50e533cf97c519239b64f158622ff4d6f8d7d1",
+    "packages/artifact-contracts/python/tools_frontend_artifact_contracts/__init__.py": "d60642f6e184f23aa7ebc78d108b156202407f006ff1ee00d10a792d123b32e4",
+    "packages/artifact-contracts/python/tools_frontend_artifact_contracts/generated/ToolsFrontend/Artifacts/V1/ArtifactPayloadReference.py": "64fde283d72b7f54f51bccfae201bca3c42ad443a04ad031199496083e57f4cf",
+    "packages/artifact-contracts/python/tools_frontend_artifact_contracts/generated/ToolsFrontend/Artifacts/V1/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "packages/artifact-contracts/python/tools_frontend_artifact_contracts/generated/ToolsFrontend/Artifacts/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "packages/artifact-contracts/python/tools_frontend_artifact_contracts/generated/ToolsFrontend/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "packages/artifact-contracts/python/tools_frontend_artifact_contracts/generated/field_ids.py": "5e5d955f73674eaaf1f5abe82d58c3bfa610e4154223ce4d523b6f79f102b7b3",
+    "packages/artifact-contracts/python/tools_frontend_artifact_contracts/generated/metadata.json": "a1064bacd8137a507edb97759cb3fec0f7766598d36b82dce32310309bd9574c",
+    "packages/artifact-contracts/python/tools_frontend_artifact_contracts/generated/payloads.json": "9d8fb4b56712659837999e788a9fbb7a4f9fad6f832f96e1790cbd645d396116",
+    "packages/artifact-contracts/src/generated/bindings.ts": "6acbe48733902bad90b7a74cb43ca8828f726fd28dfb00de82af8ca9b0c65f62",
+    "packages/artifact-contracts/src/generated/field-ids.ts": "dce6c4c64a129b0dc187c913b79e36f8b0fb3ea366d1e6b64b31daa404c123f2",
+    "packages/artifact-contracts/src/generated/metadata.ts": "8a9d1549697b6c06722cd8c18e016da86d6fa317851859cd31ed39fbf620a1bb",
+    "packages/artifact-contracts/src/generated/payloads.ts": "b88d6d8cae3839d55e0f4b8dac315b6725768b4966a544a4fabdf66aaa54268a",
+    "packages/artifact-contracts/src/generated/registry.ts": "fc1d915effb095a1f88393c7cabbfaca29dcfe1e483864e17607181abea8117e",
+    "packages/artifact-contracts/src/generated/tools-frontend/artifacts/v1/artifact-payload-reference.ts": "0fe153419bff095f9be12a6ed9e87450211340502e86e604f6d3d1f758dea9e4",
+    "packages/artifact-contracts/src/index.ts": "e86ca778b4204e9856c2ad7c22bc35554b3d2b3cefb715f3e38801c55e60a12c",
+    "packages/artifact-contracts/src/read.ts": "933c30dbfe5ee790a8affeabb83a8b452ca94df7b50d434338c7167c04d0b8db",
+    "packages/artifact-contracts/src/reference.test.ts": "b56804dc36d57ced923c2bf4b319a4e3868f86cfa5131b6d9850586a9f355a1a",
+    "schemas/artifacts/generate.py": "0c4e7bd28a2efaa259fd76333aad38bcead648528092bb8cedba1823ca38723f",
+    "schemas/artifacts/generated/catalog.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "schemas/artifacts/generated/field-ids.json": "82cc7591ce647bc8c1458477796ccf0c83e1ca462d425851c9602a26f107d7f3",
+    "schemas/artifacts/generated/json-schema.json": "3323beff67fa8078c133bbc9af1969e083c7576efdcbe0f44bcc5c7b491e562e",
+    "schemas/artifacts/generated/payload-reference.bfbs": "5f4e69547f57d812d262fa04786e8833e9c1d25ab0bd253b3b135d094cee67af",
+    "schemas/artifacts/generated/payload-reference.json": "ea2328eb7376950dc64deb5d5759c41e3f481b02e46ae0303a6e32409b646128",
+    "schemas/artifacts/generated/payloads.json": "9d8fb4b56712659837999e788a9fbb7a4f9fad6f832f96e1790cbd645d396116",
+    "schemas/artifacts/generated/projection.json": "a1064bacd8137a507edb97759cb3fec0f7766598d36b82dce32310309bd9574c",
+    "schemas/artifacts/payload-reference.fbs": "baed96450b4c962e8f4d187dc40e3dfab14aab34a1ea0e1ccf088aaabba9a1f4"
+  },
+  "dependencies": {
+    "flatbuffers-npm": "25.9.23",
+    "flatbuffers-python": "25.12.19",
+    "flatbuffers-rust": "25.12.19",
+    "serde_json-rust": "1.0.151"
+  },
+  "dependencies_note": "Resolved external codec package versions at capture.",
+  "roots": [
+    "schemas/artifacts/",
+    "crates/tools-frontend-artifact-contracts/",
+    "packages/artifact-contracts/"
+  ]
+}
