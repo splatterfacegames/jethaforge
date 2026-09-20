@@ -70,6 +70,8 @@ jobs:
           -p tools-frontend-mesh
           -p tools-frontend-runtime-contracts
           -p tools-frontend-store
+          -p tools-frontend-artifact-contracts
+          -p tools-frontend-geometry-contracts
 
   rust-stable:
     name: Rust stable
@@ -125,3 +127,7 @@ jobs:
       - run: python -m unittest discover -s packages/documents/python/tests -p 'test_documents.py' -v
         env:
           PYTHONPATH: packages/documents/python
+      - run: python -m unittest discover -s packages/contracts/python/tests -p 'test_*.py' -v
+      - run: python -m unittest discover -s packages/artifact-contracts/python/tests -p 'test_*.py' -v
+      - run: python -m unittest discover -s packages/geometry-contracts/python/tests -p 'test_*.py' -v
+      - run: python tests/generator_test.py

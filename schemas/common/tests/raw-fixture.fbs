@@ -1,0 +1,36 @@
+// Deliberately small raw-verification fixture schema: exact f64/u64 bit
+// preservation, enum membership, bools, required versus optional presence and
+// nested tables for cumulative-budget tests. Not a published contract.
+namespace App.Fixture.V1;
+
+attribute "payload_catalog";
+attribute "payload_kind";
+
+enum FixtureCheck:ubyte { Unset = 0, Ready = 1, Settled = 2 }
+
+table FixtureChild {
+  value:double (id:0);
+  flag:bool (id:1);
+}
+table RawFixture (payload_catalog:"tools.fixtures/v1",payload_kind:"fixture.raw/v1") {
+  reading:double (id:0);
+  samples:[double] (id:1);
+  id:ulong (id:2);
+  ids:[ulong] (id:3);
+  flag:bool (id:4);
+  state:FixtureCheck (id:5);
+  states:[FixtureCheck] (id:6);
+  child:FixtureChild (id:7);
+  children:[FixtureChild] (id:8);
+  name:string (id:9);
+  required_samples:[double] (required,id:10);
+  required_name:string (required,id:11);
+}
+// Same shape minus the identifier: a compatible buffer must not be selected
+// implicitly by a different complete binding tuple.
+table RawFixtureSibling (payload_catalog:"tools.fixtures/v1",payload_kind:"fixture.sibling/v1") {
+  reading:double (id:0);
+  required_samples:[double] (required,id:1);
+}
+root_type RawFixture;
+file_identifier "TFX1";

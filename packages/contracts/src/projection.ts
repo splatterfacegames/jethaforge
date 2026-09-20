@@ -1,12 +1,14 @@
 import * as flatbuffers from 'flatbuffers';
+import { verifyBuffer } from './raw';
 // Generic runtime policy. Table shapes, field presence, units and bindings come from BFBS.
 export interface DecodeBudget { tables: number; apparentBytes: number }
-export interface DecodeLimits { maxBytes?: number; maxDepth?: number; maxStringBytes?: number; stringLimits?: Readonly<Record<string, number>> }
+export interface DecodeLimits { maxBytes?: number; maxDepth?: number; maxStringBytes?: number; maxTables?: number; maxApparentBytes?: number; stringLimits?: Readonly<Record<string, number>> }
 export function createCodec(metadata: any, limits: DecodeLimits = {}) {
  const maxBytes=limits.maxBytes??16777216,maxDepth=limits.maxDepth??64;
  const maxStringBytes=limits.maxStringBytes??16777216,stringLimits={...limits.stringLimits};
  if(!Number.isInteger(maxBytes)||maxBytes<8||maxBytes>16777216||!Number.isInteger(maxDepth)||maxDepth<1||maxDepth>64)throw new Error('Invalid codec limits');
  if(!Number.isInteger(maxStringBytes)||maxStringBytes<1||maxStringBytes>16777216||Object.values(stringLimits).some(n=>!Number.isInteger(n)||n<1||n>16777216))throw new Error('Invalid string limits');
+ if((limits.maxTables!==undefined&&(!Number.isInteger(limits.maxTables)||limits.maxTables<1||limits.maxTables>100000))||(limits.maxApparentBytes!==undefined&&(!Number.isInteger(limits.maxApparentBytes)||limits.maxApparentBytes<1||limits.maxApparentBytes>67108864)))throw new Error('Invalid resource limits');
  metadata=JSON.parse(JSON.stringify(metadata));
  const freeze=(value:any):any=>{if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value)}return value};freeze(metadata);
  const fail=(message:string):never=>{throw new Error(message)};
@@ -103,5 +105,8 @@ export function createCodec(metadata: any, limits: DecodeLimits = {}) {
   if(root==='OperationRequest'){envelope(value);if(!expand)return value;value.parameters=decodeJson(binding(value),Uint8Array.from(value.parameters),true,budget,initialDepth+1)}
   return value;
  };
- return {metadata,encodeJson,decodeJson,inspectOperation:(bytes:Uint8Array)=>decodeJson('OperationRequest',bytes,false),catalog:metadata.catalog,descriptorDigest:metadata.descriptor_sha256};
+ // Strict raw verification shares the descriptor but never projects a table graph.
+ const verifyRoot=(root:string,bytes:Uint8Array):void=>{verifyBuffer(metadata,root,bytes,undefined,undefined,0)};
+ const verifyRootWithBudget=(root:string,bytes:Uint8Array,rawLimits:DecodeLimits,budget:DecodeBudget,initialDepth:number):void=>{verifyBuffer(metadata,root,bytes,rawLimits,budget,initialDepth)};
+ return {metadata,encodeJson,decodeJson,verifyRoot,verifyRootWithBudget,inspectOperation:(bytes:Uint8Array)=>decodeJson('OperationRequest',bytes,false),catalog:metadata.catalog,descriptorDigest:metadata.descriptor_sha256};
 }

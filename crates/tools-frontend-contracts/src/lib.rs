@@ -3,11 +3,13 @@
 pub mod control_generated;
 pub use control_generated::app::control::v1::*;
 mod preflight;
-pub use preflight::{DecodeLimits,DecodeBudget};
+pub use preflight::{DecodeLimits,DecodeBudget,table_field_present};
 mod projection;
 pub use projection::Codec;
 mod catalog;
 pub use catalog::{CatalogDispatch,RegisteredCodec};
+mod payload;
+pub use payload::{PayloadBinding,RawPayloadDispatch,RegisteredRawCodec,VerifyRootFn};
 #[path = "generated/projection_generated.rs"]
 #[allow(clippy::all)]
 mod projection_generated;

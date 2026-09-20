@@ -1,0 +1,94 @@
+namespace App.Geometry.V1;
+
+attribute "payload_catalog";
+attribute "payload_kind";
+
+// Wire transport for Float64 geometry. Positions and translations use one
+// caller-declared length unit; these records do not invent metres. Column-major
+// matrices act on column vectors.
+enum Check:ubyte { NotChecked = 0, Pass = 1, Fail = 2 }
+
+table OptionalJointIndex { value:uint (id:0); }
+table OptionalU64 { value:ulong (id:0); }
+table Point3d { values:[double] (required,id:0); }
+table Matrix4d { values:[double] (required,id:0); }
+
+table MeshData {
+  positions:[double] (required,id:0);
+  triangles:[uint] (required,id:1);
+  vertex_ids:[ulong] (required,id:2);
+  face_ids:[ulong] (required,id:3);
+}
+table MeshTopology {
+  vertex_ids:[ulong] (required,id:0);
+  triangles:[uint] (required,id:1);
+  face_ids:[ulong] (required,id:2);
+}
+table RigJoint {
+  id:string (required,id:0);
+  parent:OptionalJointIndex (id:1);
+  rest_local:Matrix4d (required,id:2);
+}
+table RigData {
+  joints:[RigJoint] (required,id:0);
+  inverse_bind:[double] (required,id:1);
+}
+// CSR skin weights: vertex i owns joint_indices[vertex_offsets[i]..vertex_offsets[i+1]]
+// and weights over the same span. Every influence is carried; no top-N cap,
+// sorting or normalization happens at this boundary.
+table SkinData {
+  vertex_offsets:[uint] (required,id:0);
+  joint_indices:[uint] (required,id:1);
+  weights:[double] (required,id:2);
+}
+// Absolute replacement locals in rig order; morph_weights apply to caller-held
+// full mesh-local delta arrays before inverse bind/skin.
+table PoseData {
+  local:[double] (required,id:0);
+  morph_weights:[double] (required,id:1);
+}
+table SkinSpaceData {
+  rig_to_world:Matrix4d (required,id:0);
+  mesh_to_world:Matrix4d (required,id:1);
+}
+table MeshProfileRecord {
+  position_tolerance:double (id:0);
+  relative_tolerance:double (id:1);
+  max_vertices:ulong (id:2);
+  max_triangles:ulong (id:3);
+  max_work:ulong (id:4);
+}
+table MeshDiagnostic {
+  code:string (required,id:0);
+  target:OptionalU64 (id:1);
+  detail:string (required,id:2);
+}
+table MeshValidationRecord {
+  finite:Check (id:0);
+  nondegenerate:Check (id:1);
+  edge_manifold:Check (id:2);
+  vertex_manifold:Check (id:3);
+  oriented:Check (id:4);
+  self_intersection_free:Check (id:5);
+  components:ulong (id:6);
+  boundary_edges:[ulong] (required,id:7);
+  diagnostics:[MeshDiagnostic] (required,id:8);
+}
+
+table MeshArtifact (payload_catalog:"tools.geometry/v1",payload_kind:"geometry.mesh/v1") {
+  data:MeshData (required,id:0);
+}
+table TopologyArtifact (payload_catalog:"tools.geometry/v1",payload_kind:"geometry.topology/v1") {
+  data:MeshTopology (required,id:0);
+}
+table RigArtifact (payload_catalog:"tools.geometry/v1",payload_kind:"geometry.rig/v1") {
+  data:RigData (required,id:0);
+}
+table SkinArtifact (payload_catalog:"tools.geometry/v1",payload_kind:"geometry.skin/v1") {
+  data:SkinData (required,id:0);
+}
+table PoseArtifact (payload_catalog:"tools.geometry/v1",payload_kind:"geometry.pose/v1") {
+  data:PoseData (required,id:0);
+}
+root_type MeshArtifact;
+file_identifier "TGM1";
