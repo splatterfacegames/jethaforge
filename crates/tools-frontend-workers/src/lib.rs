@@ -37,3 +37,5 @@ pub use session::{
     AttachError, DirectChildExit, IoStatus, PayloadBindingKey, PreparedWorker, SessionIdentity,
     StderrSnapshot, TerminalKind, WorkerObservation, WorkerRegistration, WorkerSession,
 };
+pub mod supervise;
+pub use supervise::{SupervisedProcess, TreeState, WorkerCommand, WorkerSupervisor};

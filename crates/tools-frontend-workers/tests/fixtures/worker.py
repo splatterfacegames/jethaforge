@@ -208,6 +208,30 @@ CAPABILITIES = frozenset({'progress', 'cooperative_cancel'})
 FENCE_KEYS = ('namespace', 'job_id', 'attempt_id', 'generation', 'controller_epoch', 'launch_id')
 
 
+def spawn_supervised_descendant():
+    # Stays inside containment: no setsid/setpgid escape and no breakaway
+    # creation flags. Identified by (pid, creation/start time) so the test can
+    # check teardown without ever matching a recycled pid. The finite lifetime
+    # bounds any leak if a host-side regression leaves it behind.
+    child = subprocess.Popen(
+        [sys.executable, '-c', 'import time; time.sleep(300)'],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        close_fds=True, env=os.environ | {'PYTHONDONTWRITEBYTECODE': '1'},
+    )
+    if os.name == 'nt':
+        token = WindowsProcesses().creation_time(int(child._handle))
+    else:
+        stat = Path(f'/proc/{child.pid}/stat').read_text().rsplit(') ', 1)[1].split()
+        token = int(stat[19])
+    temporary = CONTROL / 'supervised.pid.tmp'
+    with temporary.open('xb') as record:
+        record.write(f'{child.pid} {token}\n'.encode('ascii'))
+        record.flush()
+        os.fsync(record.fileno())
+    temporary.replace(CONTROL / 'supervised.pid')
+    return child
+
+
 def engine(context, parameters):
     if MODE == 'sdk_cancel':
         while not context.cancelled():
@@ -215,6 +239,9 @@ def engine(context, parameters):
         context.raise_if_cancelled()
     elif MODE == 'sdk_ignore_cancel':
         time.sleep(60)
+    elif MODE == 'sdk_descendant':
+        spawn_supervised_descendant()
+        time.sleep(300)  # Never polls `context.cancelled()`.
     elif MODE == 'sdk_nonpolling':
         deadline = time.monotonic() + 1.5
         completed = 0
@@ -429,7 +456,7 @@ def run_manual():
 
 
 SDK_MODES = frozenset({'sdk_progress', 'sdk_nonpolling', 'sdk_cancel', 'sdk_ignore_cancel',
-                       'sdk_stderr', 'sdk_delayed_ready', 'sdk_input_output'})
+                       'sdk_stderr', 'sdk_delayed_ready', 'sdk_input_output', 'sdk_descendant'})
 MANUAL_MODES = frozenset({'fragmented', 'fast_exit', 'nonzero_after_completed', 'duplicate_terminal',
                           'truncated_after_completed', 'oversized', 'truncated', 'garbage', 'wrong_nonce',
                           'wrong_session', 'wrong_fence', 'replayed_sequence', 'wrong_reply', 'nonfinite',

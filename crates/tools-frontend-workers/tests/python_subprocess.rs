@@ -12,8 +12,9 @@ use tools_frontend_runtime_contracts::{
     BoundPayloadT, ExecutorBindingT, JobBudgetT, RuntimeCodec, WorkerStartT, runtime_codec,
 };
 use tools_frontend_workers::{
-    AttachError, PayloadBindingKey, PreparedWorker, SessionIdentity, TerminalKind, WorkerLimits,
-    WorkerObservation, WorkerRegistration, WorkerSession,
+    AttachError, PayloadBindingKey, PreparedWorker, SessionIdentity, TerminalKind, TreeState,
+    WorkerCommand, WorkerLimits, WorkerObservation, WorkerRegistration, WorkerSession,
+    WorkerSupervisor,
 };
 
 static SERIAL: Mutex<()> = Mutex::new(());
@@ -104,16 +105,15 @@ fn try_prepared_with(
     PreparedWorker::new(identity, registration, start, codec)
 }
 
-fn command(mode: &str, directory: &TempDir) -> Command {
+fn spec(mode: &str, directory: &TempDir) -> WorkerCommand {
     let inputs = directory.path().join("inputs");
     let outputs = directory.path().join("outputs");
     let control = directory.path().join("control");
     fs::create_dir_all(&inputs).unwrap();
     fs::create_dir_all(&outputs).unwrap();
     fs::create_dir_all(&control).unwrap();
-    let mut command = Command::new(python());
-    command
-        .arg("-u")
+    let mut spec = WorkerCommand::new(python());
+    spec.arg("-u")
         .arg("-B")
         .arg(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/worker.py"))
         .arg(mode)
@@ -122,7 +122,24 @@ fn command(mode: &str, directory: &TempDir) -> Command {
         .arg(outputs)
         .arg(control)
         .env("PYTHONDONTWRITEBYTECODE", "1")
-        .env_remove("PYTHONPATH")
+        .env_remove("PYTHONPATH");
+    spec
+}
+fn command(mode: &str, directory: &TempDir) -> Command {
+    let spec = spec(mode, directory);
+    let mut command = Command::new(&spec.program);
+    command.args(&spec.args);
+    for (key, value) in &spec.envs {
+        match value {
+            Some(value) => {
+                command.env(key, value);
+            }
+            None => {
+                command.env_remove(key);
+            }
+        }
+    }
+    command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -144,6 +161,19 @@ impl Harness {
         let codec = Arc::new(runtime_codec());
         let prepared = prepared(&codec, wall_ms);
         Self::attach(mode, limits, directory, codec, prepared)
+    }
+    /// Same fixture under containment: `cancel`/`stop` reach descendants and
+    /// `StreamEnd`'s `tree_state` is verified, not merely reported.
+    fn launch_supervised(mode: &str, limits: WorkerLimits, wall_ms: u64) -> Self {
+        let directory = TempDir::new().unwrap();
+        let codec = Arc::new(runtime_codec());
+        let prepared = prepared(&codec, wall_ms);
+        let spec = spec(mode, &directory);
+        let process = WorkerSupervisor::new().launch(&spec).unwrap();
+        Self {
+            session: WorkerSession::attach_supervised(process, prepared, limits, codec).unwrap(),
+            directory,
+        }
     }
     fn attach(
         mode: &str,
@@ -271,7 +301,106 @@ impl Drop for Harness {
                 "identified fixture descendant cleanup failed"
             );
         }
+        if let Some((pid, token)) = supervised_pid(&self.directory) {
+            // The supervisor must already have torn this down; kill defensively
+            // so a regression can never leak a 5-minute fixture process.
+            let _ = kill_identified(pid, token);
+        }
     }
+}
+
+fn stream_end(events: &[WorkerObservation]) -> tools_frontend_workers::IoStatus {
+    events
+        .iter()
+        .find_map(|event| match event {
+            WorkerObservation::StreamEnd(io) => Some(io.clone()),
+            _ => None,
+        })
+        .expect("StreamEnd")
+}
+fn supervised_pid(directory: &TempDir) -> Option<(u32, u64)> {
+    let content = fs::read_to_string(directory.path().join("control/supervised.pid")).ok()?;
+    let mut fields = content.split_whitespace();
+    Some((fields.next()?.parse().ok()?, fields.next()?.parse().ok()?))
+}
+fn wait_supervised_pid(directory: &TempDir) -> (u32, u64) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if let Some(identity) = supervised_pid(directory) {
+            return identity;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("worker did not publish its supervised descendant identity")
+}
+/// True only while the *identified* descendant is still running — the
+/// recorded creation token guards against pid reuse ever passing the check.
+#[cfg(unix)]
+fn identity_alive(pid: u32, token: u64) -> bool {
+    let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+        return false;
+    };
+    let Some((_, rest)) = stat.rsplit_once(") ") else {
+        return false;
+    };
+    rest.split_whitespace()
+        .nth(19)
+        .and_then(|field| field.parse::<u64>().ok())
+        == Some(token)
+}
+#[cfg(windows)]
+fn identity_alive(pid: u32, token: u64) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
+        PROCESS_SYNCHRONIZE,
+    };
+    unsafe {
+        let handle = OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+            0,
+            pid,
+        );
+        if handle.is_null() {
+            return false;
+        }
+        let mut times: [FILETIME; 4] = std::mem::zeroed();
+        let alive = GetProcessTimes(handle, &mut times[0], &mut times[1], &mut times[2], &mut times[3]) != 0
+            && ((times[0].dwHighDateTime as u64) << 32 | times[0].dwLowDateTime as u64) == token
+            && WaitForSingleObject(handle, 0) == 258; // WAIT_TIMEOUT: still running.
+        CloseHandle(handle);
+        alive
+    }
+}
+/// Kill only the identified descendant; never signal a recycled pid.
+fn kill_identified(pid: u32, token: u64) -> bool {
+    if !identity_alive(pid, token) {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        let _ = Command::new("kill")
+            .arg("-9")
+            .arg(pid.to_string())
+            .status();
+    }
+    #[cfg(windows)]
+    {
+        let _ = Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/F", "/T"])
+            .status();
+    }
+    true
+}
+fn wait_dead(pid: u32, token: u64, maximum: Duration) -> bool {
+    let deadline = Instant::now() + maximum;
+    while Instant::now() < deadline {
+        if !identity_alive(pid, token) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    !identity_alive(pid, token)
 }
 
 fn add_input(start: &mut WorkerStartT, namespace: &str, data: &[u8]) {
@@ -662,12 +791,12 @@ fn failed_preflight_returns_original_live_child() {
         ..WorkerLimits::default()
     };
     match WorkerSession::attach(child, launched, prepared, limits, codec) {
-        Err(AttachError::Preflight { error, mut child }) => {
+        Err(AttachError::Preflight { error, mut process }) => {
             assert_eq!(error.code, "WORKER_LIMITS_INVALID");
-            assert_eq!(child.id(), pid);
-            assert!(child.try_wait().unwrap().is_none());
-            child.kill().unwrap();
-            child.wait().unwrap();
+            assert_eq!(process.id(), pid);
+            assert!(process.try_wait().unwrap().is_none());
+            process.kill().unwrap();
+            process.wait().unwrap();
         }
         other => panic!("unexpected attach result: {}", other.is_ok()),
     }
@@ -687,4 +816,64 @@ fn descendant_held_pipe_is_reported_detached_and_fixture_descendant_is_cleaned()
     assert!(failure(&events, "WORKER_DRAIN_TIMEOUT"), "{events:?}");
     assert!(events.iter().any(|v|matches!(v,WorkerObservation::StreamEnd(status) if status.detached_threads>0 && !status.stdout_complete)),"{events:?}");
     drop(worker); // Harness waits on the identified descendant's real process handle.
+}
+
+#[test]
+fn supervised_cancel_kills_descendant_and_reports_verified_tree() {
+    let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let limits = WorkerLimits {
+        cancel_grace_ms: 150,
+        drain_timeout_ms: 2_000,
+        ..WorkerLimits::default()
+    };
+    let mut worker = Harness::launch_supervised("sdk_descendant", limits, 5000);
+    worker.ready();
+    let (pid, token) = wait_supervised_pid(&worker.directory);
+    assert!(identity_alive(pid, token), "descendant was not running");
+    worker.session.cancel("cancel-op").unwrap();
+    let events = worker.observations(Duration::from_secs(15));
+    assert!(failure(&events, "WORKER_CANCEL_LIMIT"), "{events:?}");
+    assert!(
+        events
+            .iter()
+            .any(|v| matches!(v, WorkerObservation::DirectChildExit(_))),
+        "{events:?}"
+    );
+    let io = stream_end(&events);
+    assert_eq!(io.tree_state, TreeState::Empty, "{io:?}");
+    assert!(
+        wait_dead(pid, token, Duration::from_secs(10)),
+        "contained descendant survived tree termination"
+    );
+}
+
+#[test]
+fn supervised_direct_stop_kills_descendant_before_stream_end() {
+    let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut worker = Harness::launch_supervised(
+        "sdk_descendant",
+        WorkerLimits::default(),
+        5000,
+    );
+    worker.ready();
+    let (pid, token) = wait_supervised_pid(&worker.directory);
+    worker.session.request_direct_child_stop().unwrap();
+    let events = worker.observations(Duration::from_secs(15));
+    let io = stream_end(&events);
+    assert_eq!(io.tree_state, TreeState::Empty, "{io:?}");
+    assert!(
+        wait_dead(pid, token, Duration::from_secs(10)),
+        "contained descendant survived direct stop"
+    );
+}
+
+#[test]
+fn unsupervised_stream_end_reports_tree_state_unknown() {
+    let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut worker = Harness::launch("sdk_progress", WorkerLimits::default(), 5000);
+    worker.ready();
+    let events = worker.observations(Duration::from_secs(15));
+    assert!(candidate(&events, TerminalKind::Completed), "{events:?}");
+    // Never fabricated: a bare child cannot prove anything about descendants.
+    assert_eq!(stream_end(&events).tree_state, TreeState::Unknown);
 }

@@ -4,11 +4,12 @@ use crate::{
     framing::{read_frame, write_frame},
     limits::*,
 };
+use crate::supervise::{SupervisedProcess, TreeState};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeSet, VecDeque},
-    io::{Read, Write},
-    process::{Child, ExitStatus},
+    io::{self, Read, Write},
+    process::{Child, ChildStderr, ChildStdin, ChildStdout, ExitStatus},
     sync::{Arc, Condvar, Mutex, MutexGuard},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -209,6 +210,11 @@ pub struct IoStatus {
     pub writer_complete: bool,
     pub joined_threads: usize,
     pub detached_threads: usize,
+    /// Descendant teardown evidence at stream end: `Unknown` for unsupervised
+    /// children, `Empty` only when the supervisor verified it, `Residual`
+    /// when the bounded drain expired first. This is the bit the host maps
+    /// onto `TerminationEvidence::process_tree_empty`.
+    pub tree_state: TreeState,
 }
 #[derive(Clone)]
 pub enum WorkerObservation {
@@ -245,9 +251,9 @@ pub struct StderrSnapshot {
     pub complete: bool,
 }
 #[derive(Debug)]
-pub enum AttachError {
+pub enum AttachError<P = Child> {
     /// No pipe was taken and no process operation occurred; caller retains ownership.
-    Preflight { error: WorkerError, child: Child },
+    Preflight { error: WorkerError, process: P },
     /// Setup failed after ownership transfer. Stop/drain is bounded, never containment.
     Setup {
         error: WorkerError,
@@ -255,27 +261,82 @@ pub enum AttachError {
         io: IoStatus,
     },
 }
-impl std::fmt::Display for AttachError {
+impl<P> std::fmt::Display for AttachError<P> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Preflight { error, .. } | Self::Setup { error, .. } => write!(f, "{error}"),
         }
     }
 }
-impl std::error::Error for AttachError {}
+impl<P: std::fmt::Debug> std::error::Error for AttachError<P> {}
 
-// Future native launch owns its process and pipe handles through this boundary.
-// The adapter below deliberately promises nothing about descendants.
-trait OwnedProcess: Send {
-    fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>>;
-    fn direct_stop(&mut self) -> std::io::Result<()>;
+// The session owns its process and pipe handles through this boundary. A
+// supervised launch promises contained, observable descendants; a bare Child
+// deliberately promises nothing.
+pub(crate) trait OwnedProcess: Send {
+    fn has_pipes(&self) -> bool;
+    fn take_stdin(&mut self) -> Option<ChildStdin>;
+    fn take_stdout(&mut self) -> Option<ChildStdout>;
+    fn take_stderr(&mut self) -> Option<ChildStderr>;
+    fn try_wait(&mut self) -> io::Result<Option<ExitStatus>>;
+    /// Stop what this handle is responsible for: the whole containment for a
+    /// supervised process, only the direct child for a bare Child.
+    fn direct_stop(&mut self) -> io::Result<()>;
+    /// Whether descendants are contained so their teardown is observable.
+    fn supervised(&self) -> bool {
+        false
+    }
+    /// Cheap teardown probe, only meaningful when `supervised()` is true. The
+    /// default returns `true` — an unsupervised child has nothing verifiable
+    /// to wait on — and `TreeState` still reports `Unknown` for it.
+    fn tree_empty(&mut self) -> bool {
+        true
+    }
 }
 impl OwnedProcess for Child {
-    fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>> {
+    fn has_pipes(&self) -> bool {
+        self.stdin.is_some() && self.stdout.is_some() && self.stderr.is_some()
+    }
+    fn take_stdin(&mut self) -> Option<ChildStdin> {
+        self.stdin.take()
+    }
+    fn take_stdout(&mut self) -> Option<ChildStdout> {
+        self.stdout.take()
+    }
+    fn take_stderr(&mut self) -> Option<ChildStderr> {
+        self.stderr.take()
+    }
+    fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
         Child::try_wait(self)
     }
-    fn direct_stop(&mut self) -> std::io::Result<()> {
+    fn direct_stop(&mut self) -> io::Result<()> {
         self.kill()
+    }
+}
+impl OwnedProcess for SupervisedProcess {
+    fn has_pipes(&self) -> bool {
+        true // Supervision always spawns with all three pipes.
+    }
+    fn take_stdin(&mut self) -> Option<ChildStdin> {
+        SupervisedProcess::take_stdin(self)
+    }
+    fn take_stdout(&mut self) -> Option<ChildStdout> {
+        SupervisedProcess::take_stdout(self)
+    }
+    fn take_stderr(&mut self) -> Option<ChildStderr> {
+        SupervisedProcess::take_stderr(self)
+    }
+    fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+        SupervisedProcess::try_wait(self)
+    }
+    fn direct_stop(&mut self) -> io::Result<()> {
+        self.stop_tree()
+    }
+    fn supervised(&self) -> bool {
+        true
+    }
+    fn tree_empty(&mut self) -> bool {
+        SupervisedProcess::tree_empty(self)
     }
 }
 type Reader = Box<dyn Read + Send>;
@@ -379,12 +440,36 @@ pub struct WorkerSession {
 }
 impl WorkerSession {
     pub fn attach(
-        mut child: Child,
+        child: Child,
         launched_at: Instant,
         prepared: PreparedWorker,
         limits: WorkerLimits,
         codec: Arc<RuntimeCodec>,
-    ) -> std::result::Result<Self, AttachError> {
+    ) -> std::result::Result<Self, AttachError<Child>> {
+        Self::attach_owned(child, launched_at, prepared, limits, codec)
+    }
+    /// Attach a contained process: `stop` kills the whole tree, and the final
+    /// [`IoStatus::tree_state`] records whether teardown was verified before
+    /// the captured pipes drained.
+    pub fn attach_supervised(
+        process: SupervisedProcess,
+        prepared: PreparedWorker,
+        limits: WorkerLimits,
+        codec: Arc<RuntimeCodec>,
+    ) -> std::result::Result<Self, AttachError<SupervisedProcess>> {
+        let launched_at = process.launched_at();
+        Self::attach_owned(process, launched_at, prepared, limits, codec)
+    }
+    fn attach_owned<P>(
+        mut process: P,
+        launched_at: Instant,
+        prepared: PreparedWorker,
+        limits: WorkerLimits,
+        codec: Arc<RuntimeCodec>,
+    ) -> std::result::Result<Self, AttachError<P>>
+    where
+        P: OwnedProcess + 'static,
+    {
         let hello = prepared.hello(&limits);
         let preflight = (|| {
             limits.validate()?;
@@ -392,10 +477,7 @@ impl WorkerSession {
                 launched_at <= Instant::now(),
                 "WORKER_CONFIGURATION_INVALID",
             )?;
-            require(
-                child.stdin.is_some() && child.stdout.is_some() && child.stderr.is_some(),
-                "WORKER_PIPES_REQUIRED",
-            )?;
+            require(process.has_pipes(), "WORKER_PIPES_REQUIRED")?;
             let wire = encode_frame(
                 &codec,
                 &prepared,
@@ -424,7 +506,7 @@ impl WorkerSession {
         })();
         let hello_wire = match preflight {
             Ok(v) => v,
-            Err(error) => return Err(AttachError::Preflight { error, child }),
+            Err(error) => return Err(AttachError::Preflight { error, process }),
         };
         let shared = Arc::new(Shared::new(&limits));
         // Park all threads before transferring any pipes/process. Thread creation
@@ -451,7 +533,7 @@ impl WorkerSession {
             Err(e) => {
                 return Err(AttachError::Preflight {
                     error: error("WORKER_SETUP_FAILED", e.to_string()),
-                    child,
+                    process,
                 });
             }
         }
@@ -469,7 +551,7 @@ impl WorkerSession {
                 drop(read_tx);
                 return Err(AttachError::Preflight {
                     error: error("WORKER_SETUP_FAILED", e.to_string()),
-                    child,
+                    process,
                 });
             }
         }
@@ -488,7 +570,7 @@ impl WorkerSession {
                 drop(err_tx);
                 return Err(AttachError::Preflight {
                     error: error("WORKER_SETUP_FAILED", e.to_string()),
-                    child,
+                    process,
                 });
             }
         }
@@ -509,7 +591,7 @@ impl WorkerSession {
                 drop(write_tx);
                 return Err(AttachError::Preflight {
                     error: error("WORKER_SETUP_FAILED", e.to_string()),
-                    child,
+                    process,
                 });
             }
         };
@@ -517,16 +599,14 @@ impl WorkerSession {
         shared
             .enqueue(hello_wire)
             .expect("preflight frame and empty queue");
-        read_tx
-            .send(Box::new(child.stdout.take().unwrap()))
-            .expect("parked reader");
-        err_tx
-            .send(Box::new(child.stderr.take().unwrap()))
-            .expect("parked stderr");
-        write_tx
-            .send(Box::new(child.stdin.take().unwrap()))
-            .expect("parked writer");
-        if let Err(failed) = monitor_tx.send((Box::new(child), threads)) {
+        let stdout: Reader = Box::new(process.take_stdout().unwrap());
+        let stderr: Reader = Box::new(process.take_stderr().unwrap());
+        let stdin: Writer = Box::new(process.take_stdin().unwrap());
+        read_tx.send(stdout).expect("parked reader");
+        err_tx.send(stderr).expect("parked stderr");
+        write_tx.send(stdin).expect("parked writer");
+        let process: Box<dyn OwnedProcess> = Box::new(process);
+        if let Err(failed) = monitor_tx.send((process, threads)) {
             let (mut process, threads) = failed.0;
             let _ = process.direct_stop();
             let (direct_exit, io) = bounded_setup_drain(&mut *process, threads, &shared, &limits);
@@ -972,7 +1052,16 @@ fn exit_value(exit: ExitStatus) -> DirectChildExit {
         success: exit.success(),
     }
 }
-fn finish_io(threads: Vec<JoinHandle<()>>, shared: &Shared) -> IoStatus {
+fn tree_state(process: &mut dyn OwnedProcess, tree_empty: bool) -> TreeState {
+    if !process.supervised() {
+        TreeState::Unknown
+    } else if tree_empty {
+        TreeState::Empty
+    } else {
+        TreeState::Residual
+    }
+}
+fn finish_io(threads: Vec<JoinHandle<()>>, shared: &Shared, tree: TreeState) -> IoStatus {
     let mut joined = 0;
     let mut detached = 0;
     for thread in threads {
@@ -990,6 +1079,7 @@ fn finish_io(threads: Vec<JoinHandle<()>>, shared: &Shared) -> IoStatus {
         writer_complete: s.writer_done,
         joined_threads: joined,
         detached_threads: detached,
+        tree_state: tree,
     }
 }
 fn bounded_setup_drain(
@@ -1005,16 +1095,20 @@ fn bounded_setup_drain(
         shared.wake.notify_all();
     }
     let mut exit = None;
+    let mut tree_empty = false;
     while Instant::now() < deadline {
         if let Ok(Some(status)) = process.try_wait() {
             exit = Some(exit_value(status));
         }
-        if threads.iter().all(JoinHandle::is_finished) {
+        if exit.is_some() && !tree_empty {
+            tree_empty = process.tree_empty();
+        }
+        if threads.iter().all(JoinHandle::is_finished) && (exit.is_none() || tree_empty) {
             break;
         }
         thread::sleep(ms(2));
     }
-    (exit, finish_io(threads, shared))
+    (exit, finish_io(threads, shared, tree_state(process, tree_empty)))
 }
 
 fn monitor_loop(
@@ -1033,6 +1127,7 @@ fn monitor_loop(
     let mut exited = false;
     let mut stop_sent = false;
     let mut drain = None;
+    let mut tree_empty = false;
     let mut finalizing = false;
     let mut terminal_exit_deadline = None;
     let mut started = None;
@@ -1289,6 +1384,11 @@ fn monitor_loop(
                 ),
             );
         }
+        // A supervised session does not finish cleanly while containment
+        // still reports live members; the drain deadline bounds the wait.
+        if exited && !tree_empty {
+            tree_empty = process.tree_empty();
+        }
         if (failure || stop) && !exited && !stop_sent {
             let stop_requested_at = Instant::now();
             let result = process.direct_stop();
@@ -1320,7 +1420,7 @@ fn monitor_loop(
             );
             break;
         }
-        if exited && all_done {
+        if exited && all_done && tree_empty {
             if input_resolved(&lock(&shared.state)) {
                 if !terminal && !failure {
                     fail(
@@ -1348,7 +1448,7 @@ fn monitor_loop(
             .wait_timeout(s, ms(5))
             .unwrap_or_else(|e| e.into_inner());
     }
-    let io = finish_io(threads, &shared);
+    let io = finish_io(threads, &shared, tree_state(&mut *process, tree_empty));
     let mut s = lock(&shared.state);
     s.ended = true;
     s.writer_closed = true;
@@ -1480,6 +1580,18 @@ mod tests {
         trailing_error: bool,
     }
     impl OwnedProcess for ExitRace {
+        fn has_pipes(&self) -> bool {
+            true
+        }
+        fn take_stdin(&mut self) -> Option<ChildStdin> {
+            None
+        }
+        fn take_stdout(&mut self) -> Option<ChildStdout> {
+            None
+        }
+        fn take_stderr(&mut self) -> Option<ChildStderr> {
+            None
+        }
         fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>> {
             self.poll += 1;
             let mut s = lock(&self.shared.state);

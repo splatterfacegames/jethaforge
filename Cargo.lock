@@ -3257,10 +3257,12 @@ name = "tools-frontend-workers"
 version = "0.1.0"
 dependencies = [
  "flatbuffers",
+ "libc",
  "serde_json",
  "sha2 0.11.0",
  "tempfile",
  "tools-frontend-runtime-contracts",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
