@@ -1,5 +1,7 @@
 //! Durable authority for already validated FlatBuffer snapshots. Domain validation,
 //! typed semantic identity, authorization and wire projections belong to adapters.
+pub mod artifacts;
+pub use artifacts::*;
 mod jobs;
 mod migrations;
 mod operation_tx;
@@ -121,6 +123,7 @@ impl From<rusqlite::Error> for Error {
 pub struct Store {
     root: PathBuf,
     connection: Connection,
+    artifact_limits: ArtifactLimits,
 }
 impl Store {
     /// Opens an explicit local authority root. No receipts, revisions or events are evicted.
@@ -135,7 +138,11 @@ impl Store {
         connection.busy_timeout(Duration::from_secs(30))?;
         // The rollback journal avoids a WAL setup race on simultaneous first opens.
         migrations::apply(&mut connection)?;
-        Ok(Self { root, connection })
+        Ok(Self {
+            root,
+            connection,
+            artifact_limits: ArtifactLimits::default(),
+        })
     }
 
     /// Atomically compares identity, checks revision and commits a validated snapshot.
@@ -222,10 +229,12 @@ impl Store {
     /// Stores immutable derived bytes without changing authored source. Artifact
     /// descriptors, provenance, manifests and authenticated retrieval are adapter work.
     pub fn publish_artifact(&self, bytes: &[u8]) -> Result<String> {
-        publish_blob(&self.root.join("blobs/artifact"), bytes)
+        Ok(self
+            .publish_artifact_stream(&mut &bytes[..], bytes.len() as u64, None)?
+            .sha256)
     }
     pub fn read_artifact(&self, digest: &str) -> Result<Vec<u8>> {
-        read_blob(&self.root.join("blobs/artifact"), digest)
+        self.artifact_io()?.open_verified(digest, None)?.read_all()
     }
 }
 
