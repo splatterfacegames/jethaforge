@@ -40,6 +40,13 @@ jobs:
             libxdo-dev \
             wget
       - run: npm ci
+      - name: Install Rust toolchain manager
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup toolchain install stable --profile minimal
       # Self-hosted runners don't source profile files, so the provisioned
       # toolchain's bin dir isn't on PATH. Covers the conventional locations.
       - name: Add cargo bin to PATH
@@ -58,6 +65,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Rust toolchain manager
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          fi
       - name: Add cargo bin to PATH
         run: |
           for d in "$HOME/.cargo/bin" /usr/local/cargo/bin ${CARGO_HOME:+$CARGO_HOME/bin}; do
@@ -98,6 +110,11 @@ jobs:
             libwebkit2gtk-4.1-dev \
             libxdo-dev \
             wget
+      - name: Install Rust toolchain manager
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          fi
       # tools-frontend-workers' subprocess tests hard-fail without an installed
       # SDK package and a flatbuffers-capable python; build both here.
       - name: Provision worker test environment
