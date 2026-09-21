@@ -253,7 +253,9 @@ pub struct StderrSnapshot {
 #[derive(Debug)]
 pub enum AttachError<P = Child> {
     /// No pipe was taken and no process operation occurred; caller retains ownership.
-    Preflight { error: WorkerError, process: P },
+    /// The process is boxed so a heavy contained process cannot bloat the Err
+    /// variant on the hot Result.
+    Preflight { error: WorkerError, process: Box<P> },
     /// Setup failed after ownership transfer. Stop/drain is bounded, never containment.
     Setup {
         error: WorkerError,
@@ -506,7 +508,12 @@ impl WorkerSession {
         })();
         let hello_wire = match preflight {
             Ok(v) => v,
-            Err(error) => return Err(AttachError::Preflight { error, process }),
+            Err(error) => {
+                return Err(AttachError::Preflight {
+                    error,
+                    process: Box::new(process),
+                });
+            }
         };
         let shared = Arc::new(Shared::new(&limits));
         // Park all threads before transferring any pipes/process. Thread creation
@@ -533,7 +540,7 @@ impl WorkerSession {
             Err(e) => {
                 return Err(AttachError::Preflight {
                     error: error("WORKER_SETUP_FAILED", e.to_string()),
-                    process,
+                    process: Box::new(process),
                 });
             }
         }
@@ -551,7 +558,7 @@ impl WorkerSession {
                 drop(read_tx);
                 return Err(AttachError::Preflight {
                     error: error("WORKER_SETUP_FAILED", e.to_string()),
-                    process,
+                    process: Box::new(process),
                 });
             }
         }
@@ -570,7 +577,7 @@ impl WorkerSession {
                 drop(err_tx);
                 return Err(AttachError::Preflight {
                     error: error("WORKER_SETUP_FAILED", e.to_string()),
-                    process,
+                    process: Box::new(process),
                 });
             }
         }
@@ -591,7 +598,7 @@ impl WorkerSession {
                 drop(write_tx);
                 return Err(AttachError::Preflight {
                     error: error("WORKER_SETUP_FAILED", e.to_string()),
-                    process,
+                    process: Box::new(process),
                 });
             }
         };
