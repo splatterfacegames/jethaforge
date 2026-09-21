@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LinearFilter, LinearMipmapLinearFilter, PerspectiveCamera, Raycaster, RepeatWrapping, Vector2 } from 'three';
+import { InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Raycaster, RepeatWrapping, Vector2 } from 'three';
 import { MeshScene, validateMesh } from './scene3d';
 
 const triangle = () => ({ entityId: 'panel', revision: 7, positions: new Float32Array([-1, -1, 0, 1, -1, 0, 0, 1, 0]) });
@@ -37,6 +37,7 @@ describe('3D render input ownership', () => {
     expect(() => validateMesh({ ...triangle(), indices: new Uint16Array([0, 1, 3]) })).toThrow();
     expect(() => validateMesh({ ...triangle(), normals: new Float32Array([0, 0, 1]) })).toThrow();
     expect(() => validateMesh({ ...triangle(), transform: { scale: [1, Infinity, 1] } })).toThrow();
+    expect(() => validateMesh({ ...triangle(), instances: [{ position: [0, 0, NaN] }] })).toThrow();
     const scene = new MeshScene();
     expect(() => scene.update([triangle(), triangle()])).toThrow();
     expect(scene.group.children).toHaveLength(0);
@@ -130,6 +131,39 @@ describe('3D render input ownership', () => {
     expect((mesh.material as import('three').MeshStandardMaterial).emissive.getHex()).not.toBe(0);
     scene.setSelection([]);
     expect((mesh.material as import('three').MeshStandardMaterial).emissive.getHex()).toBe(0);
+    scene.dispose();
+  });
+  it('renders instance transforms in one InstancedMesh and replaces changed counts', () => {
+    const scene = new MeshScene();
+    scene.update([{
+      ...triangle(),
+      instances: [
+        { position: [1, 2, 3], rotation: [0, Math.PI / 2, 0], scale: [2, 3, 4] },
+        { position: [-1, 0, 0] },
+      ],
+    }]);
+    const mesh = scene.group.children[0];
+    expect(mesh).toBeInstanceOf(InstancedMesh);
+    const instances = mesh as InstancedMesh;
+    expect(instances.count).toBe(2);
+    const matrix = instances.getMatrixAt(0, new Matrix4());
+    expect(matrix.elements[12]).toBeCloseTo(1);
+    expect(matrix.elements[13]).toBeCloseTo(2);
+    expect(matrix.elements[14]).toBeCloseTo(3);
+    expect(matrix.elements[0]).toBeCloseTo(0);
+    expect(matrix.elements[5]).toBeCloseTo(3);
+    expect(matrix.elements[10]).toBeCloseTo(0);
+    expect(instances.instanceMatrix.version).toBeGreaterThan(0);
+    const geometryDisposed = vi.fn();
+    const materialDisposed = vi.fn();
+    instances.geometry.addEventListener('dispose', geometryDisposed);
+    const material = Array.isArray(instances.material) ? instances.material[0] : instances.material;
+    material.addEventListener('dispose', materialDisposed);
+    scene.update([{ ...triangle(), instances: [{ position: [4, 0, 0] }] }]);
+    expect(scene.group.children[0]).toBeInstanceOf(InstancedMesh);
+    expect((scene.group.children[0] as InstancedMesh).count).toBe(1);
+    expect(geometryDisposed).toHaveBeenCalledTimes(1);
+    expect(materialDisposed).toHaveBeenCalledTimes(1);
     scene.dispose();
   });
   it('preserves the old scene if any replacement input is invalid', () => {
