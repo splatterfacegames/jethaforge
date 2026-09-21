@@ -355,6 +355,14 @@ fn persist_immutable(temporary: tempfile::NamedTempFile, target: &Path) -> std::
     // keep clears FILE_ATTRIBUTE_TEMPORARY. No REPLACE_EXISTING flag is set:
     // concurrent publishers can only discover an existing immutable destination.
     let (file, source) = temporary.keep().map_err(|e| e.error)?;
+    let synced = file.sync_all();
+    // Verified readers share only read access, so the write-capable handle
+    // must be closed before the name lands — a racing open must never meet it.
+    drop(file);
+    if let Err(error) = synced {
+        let _ = fs::remove_file(source);
+        return Err(error);
+    }
     let from: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
     let to: Vec<u16> = target.as_os_str().encode_wide().chain(Some(0)).collect();
     // SAFETY: both paths are owned, NUL-terminated UTF-16 buffers, alive for this
@@ -362,9 +370,8 @@ fn persist_immutable(temporary: tempfile::NamedTempFile, target: &Path) -> std::
     let moved = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_WRITE_THROUGH) };
     if moved == 0 {
         let error = std::io::Error::last_os_error();
-        drop(file);
         let _ = fs::remove_file(source);
         return Err(error);
     }
-    file.sync_all()
+    Ok(())
 }
