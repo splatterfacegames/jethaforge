@@ -23,7 +23,7 @@ export function validateMesh(mesh: MeshDescriptor): void {
   if (typeof mesh.color === 'number' && (!Number.isInteger(mesh.color) || mesh.color < 0 || mesh.color > 0xffffff)) fail('numeric color must be an RGB integer');
   if (mesh.instances) {
     for (const instance of mesh.instances) {
-      for (const vector of Object.values(instance)) if (vector && (vector.length !== 3 || vector.some(value => !Number.isFinite(value)))) fail('instances must contain three finite values');
+      for (const vector of [instance.position, instance.rotation, instance.scale]) if (vector && (vector.length !== 3 || vector.some((value: number) => !Number.isFinite(value)))) fail('instances must contain three finite values');
     }
   }
 }

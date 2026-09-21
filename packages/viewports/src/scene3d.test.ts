@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { InstancedMesh, LinearFilter, LinearMipmapLinearFilter, PerspectiveCamera, Raycaster, RepeatWrapping, Vector2 } from 'three';
+import { InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Raycaster, RepeatWrapping, Vector2 } from 'three';
 import { MeshScene, validateMesh } from './scene3d';
 
 const triangle = () => ({ entityId: 'panel', revision: 7, positions: new Float32Array([-1, -1, 0, 1, -1, 0, 0, 1, 0]) });
@@ -146,18 +146,19 @@ describe('3D render input ownership', () => {
     expect(mesh).toBeInstanceOf(InstancedMesh);
     const instances = mesh as InstancedMesh;
     expect(instances.count).toBe(2);
-    const matrix = instances.getMatrixAt(0, new import('three').Matrix4());
+    const matrix = instances.getMatrixAt(0, new Matrix4());
     expect(matrix.elements[12]).toBeCloseTo(1);
     expect(matrix.elements[13]).toBeCloseTo(2);
     expect(matrix.elements[14]).toBeCloseTo(3);
     expect(matrix.elements[0]).toBeCloseTo(0);
     expect(matrix.elements[5]).toBeCloseTo(3);
     expect(matrix.elements[10]).toBeCloseTo(0);
-    expect(instances.instanceMatrix.needsUpdate).toBe(true);
+    expect(instances.instanceMatrix.version).toBeGreaterThan(0);
     const geometryDisposed = vi.fn();
     const materialDisposed = vi.fn();
     instances.geometry.addEventListener('dispose', geometryDisposed);
-    instances.material.addEventListener('dispose', materialDisposed);
+    const material = Array.isArray(instances.material) ? instances.material[0] : instances.material;
+    material.addEventListener('dispose', materialDisposed);
     scene.update([{ ...triangle(), instances: [{ position: [4, 0, 0] }] }]);
     expect(scene.group.children[0]).toBeInstanceOf(InstancedMesh);
     expect((scene.group.children[0] as InstancedMesh).count).toBe(1);
