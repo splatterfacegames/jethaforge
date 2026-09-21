@@ -21,7 +21,11 @@
     "packages/workers/python/**/*.py",
     "packages/workers/python/**/*.json",
     "README.md",
-    "docs"
+    "docs",
+    "packages/artifact-contracts/python/**/*.py",
+    "packages/artifact-contracts/python/**/*.json",
+    "packages/geometry-contracts/python/**/*.py",
+    "packages/geometry-contracts/python/**/*.json"
   ],
   "exports": {
     "./contracts/generator": "./scripts/contracts/generator.py",
@@ -35,6 +39,20 @@
     },
     "./runtime-contracts/metadata": "./schemas/runtime/generated/projection.json",
     "./runtime-contracts/python": "./packages/workers/python/tools_frontend_worker/generated/codec.py",
+    "./artifact-contracts": {
+      "types": "./dist/types/artifact-contracts/src/index.d.ts",
+      "import": "./dist/artifact-contracts/index.js"
+    },
+    "./artifact-contracts/schema": "./schemas/artifacts/payload-reference.fbs",
+    "./artifact-contracts/metadata": "./schemas/artifacts/generated/projection.json",
+    "./artifact-contracts/python": "./packages/artifact-contracts/python/tools_frontend_artifact_contracts/__init__.py",
+    "./geometry-contracts": {
+      "types": "./dist/types/geometry-contracts/src/index.d.ts",
+      "import": "./dist/geometry-contracts/index.js"
+    },
+    "./geometry-contracts/schema": "./schemas/geometry/geometry.fbs",
+    "./geometry-contracts/metadata": "./schemas/geometry/generated/projection.json",
+    "./geometry-contracts/python": "./packages/geometry-contracts/python/tools_frontend_geometry_contracts/__init__.py",
     "./workers/python": "./packages/workers/python/tools_frontend_worker/__init__.py",
     "./documents/python": "./packages/documents/python/tools_frontend_documents/__init__.py",
     "./documents/runtime-manifest": "./packages/documents/python/runtime-manifest.json",

@@ -1,0 +1,7 @@
+{
+  "mesh": { "file": "mesh.bin", "root": "MeshArtifact", "bytes": 200, "digest": "fnv1a64:e64bcfb37b740643" },
+  "topology": { "file": "topology.bin", "root": "TopologyArtifact", "bytes": 112, "digest": "fnv1a64:9a957cf3981fb59a" },
+  "rig": { "file": "rig.bin", "root": "RigArtifact", "bytes": 680, "digest": "fnv1a64:2d7fba321f7d40da" },
+  "skin": { "file": "skin.bin", "root": "SkinArtifact", "bytes": 120, "digest": "fnv1a64:bb1e8cb4c1c56138" },
+  "pose": { "file": "pose.bin", "root": "PoseArtifact", "bytes": 328, "digest": "fnv1a64:4f05088d1b8b7706" }
+}

@@ -1,0 +1,27 @@
+{
+  "release": "raw-codec/v1",
+  "files": {
+    "crates/tools-frontend-contracts/src/releases/raw_v1/mod.rs": "96b65d5c7c9a548230d1d21a99c2b15a4028f3376af63c452e157d589a38c25a",
+    "crates/tools-frontend-contracts/src/releases/raw_v1/payload.rs": "186bccafa67163ff96e612ed8d9f9174c19d9075395363c14b105250d29374af",
+    "crates/tools-frontend-contracts/src/releases/raw_v1/verifier.rs": "5074e2c4cfba4641fdf4d969a2ff3e73865c5f7c6368f7cbff5d5d3e83c5c84b",
+    "packages/contracts/python/tools_frontend_contracts/releases/raw_v1.py": "09a20f806b045435b46b8d3975a9a60b225f6b25b21536392976ef0f41093a37",
+    "packages/contracts/src/releases/raw_v1.ts": "4da8d6cf1597f8404cf8c6de77e213faca82038fc7a4ed25c561e5977db027f6"
+  },
+  "dependencies": {
+    "flatbuffers-npm": "25.9.23",
+    "flatbuffers-python": "25.12.19",
+    "flatbuffers-rust": "25.12.19",
+    "serde_json-rust": "1.0.151"
+  },
+  "dependencies_note": "Resolved external codec package versions at capture.",
+  "relocations": [
+    "Captured copies of the strict raw traversal, presence probe, budget accounting and complete-tuple dispatch; each module declares its own internal limit/budget forms and converts the stable public arguments at the entrypoints.",
+    "Rust mod.rs only declares the two frozen child modules and reexports their types.",
+    "Python is a single self-contained module: no generated imports, no sys.modules mutation."
+  ],
+  "roots": [
+    "crates/tools-frontend-contracts/src/releases/raw_v1/",
+    "packages/contracts/src/releases/raw_v1.ts",
+    "packages/contracts/python/tools_frontend_contracts/releases/raw_v1.py"
+  ]
+}

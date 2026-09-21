@@ -70,6 +70,8 @@ jobs:
           -p tools-frontend-mesh
           -p tools-frontend-runtime-contracts
           -p tools-frontend-store
+          -p tools-frontend-artifact-contracts
+          -p tools-frontend-geometry-contracts
 
   rust-stable:
     name: Rust stable
@@ -77,6 +79,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.15.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
       - if: runner.environment == 'github-hosted'
         run: |
           sudo apt-get update
@@ -90,6 +98,18 @@ jobs:
             libwebkit2gtk-4.1-dev \
             libxdo-dev \
             wget
+      # tools-frontend-workers' subprocess tests hard-fail without an installed
+      # SDK package and a flatbuffers-capable python; build both here.
+      - name: Provision worker test environment
+        run: |
+          npm ci
+          npm pack --pack-destination "$RUNNER_TEMP" --silent
+          pkg="$RUNNER_TEMP/tfs-sdk"
+          mkdir -p "$pkg"
+          tar -xzf "$RUNNER_TEMP"/*.tgz -C "$pkg"
+          echo "TOOLS_FRONTEND_WORKER_PACKAGE=$pkg/package" >> "$GITHUB_ENV"
+          python -m pip install -r scripts/contracts/requirements.txt
+          echo "TOOLS_FRONTEND_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
       - name: Add cargo bin to PATH
         run: |
           for d in "$HOME/.cargo/bin" /usr/local/cargo/bin ${CARGO_HOME:+$CARGO_HOME/bin}; do
@@ -125,3 +145,7 @@ jobs:
       - run: python -m unittest discover -s packages/documents/python/tests -p 'test_documents.py' -v
         env:
           PYTHONPATH: packages/documents/python
+      - run: python -m unittest discover -s packages/contracts/python/tests -p 'test_*.py' -v
+      - run: python -m unittest discover -s packages/artifact-contracts/python/tests -p 'test_*.py' -v
+      - run: python -m unittest discover -s packages/geometry-contracts/python/tests -p 'test_*.py' -v
+      - run: python tests/generator_test.py
