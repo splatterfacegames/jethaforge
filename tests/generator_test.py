@@ -91,6 +91,33 @@ class NegativeGeneration(unittest.TestCase):
             self.assert_unchanged(out)
 
 
+class ForeignInclude(unittest.TestCase):
+    """An external namespace pulled in by include rewrites every reference."""
+
+    def test_include_alias_barrel_resolves_to_published_export(self):
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            schema = directory / 'app.fbs'
+            schema.write_text('include "control.fbs";\n'
+                'namespace Atelier.V1;\n'
+                'table P { r:App.Control.V1.ResourceRef; }\nroot_type P;\n')
+            out = directory / 'out'
+            generate_bundle(schema, out / 'rust', out / 'ts', out / 'python',
+                            out / 'descriptors',
+                            includes=[ROOT / 'schemas/common'],
+                            external_namespaces={'App.Control.V1': {
+                                'metadata': ROOT / 'schemas/generated/projection.json',
+                                'export': '@jethac/tools-frontend-stack/contracts'}})
+            # The including namespace's flatc barrel carries the include alias
+            # ('export * as V1 from "./control/v1.js"') and is deleted with every
+            # other namespace barrel; the published export lands in bindings.ts.
+            bindings = (out / 'ts/bindings.ts').read_text()
+            self.assertIn('export * from "@jethac/tools-frontend-stack/contracts"',
+                          bindings)
+            for generated in (out / 'ts').rglob('*.ts'):
+                self.assertNotIn('./control/v1', generated.read_text())
+
+
 class ArtifactBundle(unittest.TestCase):
     """The generated artifact-reference bundle binds the frozen runtime descriptor."""
 
