@@ -9,6 +9,8 @@ import { panelIds, type DockLayout } from "./model";
 import { createMemoryPreferenceAdapter } from "../settings";
 import { layoutPreferenceNamespace, saveLayoutLibrary } from "./persistence";
 
+const dockingCss = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "docking.css"), "utf8");
+
 const layout: DockLayout = { version: 1, root: { kind: "split", id: "split", axis: "horizontal", ratio: .5, first: { kind: "tabs", id: "a-tabs", panels: ["a"], active: "a" }, second: { kind: "tabs", id: "b-tabs", panels: ["b"], active: "b" } }, floating: [] };
 const singlePanelLayout: DockLayout = { version: 1, root: { kind: "tabs", id: "a-tabs", panels: ["a"], active: "a" }, floating: [] };
 const tabbedLayout: DockLayout = { version: 1, root: { kind: "tabs", id: "tabs", panels: ["a", "b"], active: "a" }, floating: [] };
@@ -582,6 +584,23 @@ describe("DockWorkspace", () => {
     expect(panelIds(changed.mock.lastCall![0])).toEqual(["a"]);
     act(() => publish(["b"]));
     expect(panelIds(changed.mock.lastCall![0])).toEqual(["b"]);
+  });
+
+  it("insets the dock surface with a margin so the measured bounds exclude it", () => {
+    const style = document.createElement("style");
+    style.textContent = dockingCss;
+    document.body.append(style);
+    // jsdom does no layout, so inspect the sheet directly. The inset is a margin on the
+    // scroller so the bounds DockWorkspace measures already exclude it and the canvas cannot overflow at exact fit.
+    const rules = Array.from(style.sheet!.cssRules);
+    const surface = rules.find((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.selectorText === ".atelier-dock-surface");
+    const canvas = rules.find((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.selectorText === ".atelier-dock-canvas");
+    expect(surface).toBeDefined();
+    expect(surface!.style.margin).toBe("3px");
+    expect(surface!.style.padding).toBe("");
+    expect(canvas).toBeDefined();
+    expect(canvas!.style.margin).toBe("");
+    style.remove();
   });
   it("lays the canvas out to the measured surface and follows it when it grows or shrinks", async () => {
     vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { callbacks.push(callback); } observe() {} disconnect() {} });
