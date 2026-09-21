@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, RepeatWrapping, RGBAFormat, Raycaster } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, Euler, Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RepeatWrapping, RGBAFormat, Raycaster, Vector3 } from 'three';
 import type { MeshDescriptor, Pick3D, TextureSource } from './types';
 
 export function validateMesh(mesh: MeshDescriptor): void {
@@ -21,8 +21,13 @@ export function validateMesh(mesh: MeshDescriptor): void {
   for (const vector of Object.values(mesh.transform ?? {})) if (vector && (vector.length !== 3 || vector.some(value => !Number.isFinite(value)))) fail('transform must contain three finite values');
   if (mesh.opacity !== undefined && (!Number.isFinite(mesh.opacity) || mesh.opacity < 0 || mesh.opacity > 1)) fail('opacity must be between zero and one');
   if (typeof mesh.color === 'number' && (!Number.isInteger(mesh.color) || mesh.color < 0 || mesh.color > 0xffffff)) fail('numeric color must be an RGB integer');
+  if (mesh.instances) {
+    for (const instance of mesh.instances) {
+      for (const vector of Object.values(instance)) if (vector && (vector.length !== 3 || vector.some(value => !Number.isFinite(value)))) fail('instances must contain three finite values');
+    }
+  }
 }
-type RenderMesh = Mesh<BufferGeometry, MeshStandardMaterial>;
+type RenderMesh = Mesh<BufferGeometry, MeshStandardMaterial> | InstancedMesh<BufferGeometry, MeshStandardMaterial>;
 function release(mesh: RenderMesh): void { mesh.material.map?.dispose(); mesh.material.normalMap?.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); }
 /** DataTexture for a bound map: flipY stays false — v=0 addresses the top
  *  row (glTF UV origin). Owned by the material, disposed in `release`. */
@@ -55,7 +60,8 @@ export class MeshScene {
       for (const descriptor of descriptors) {
         const geometry = new BufferGeometry();
         const material = new MeshStandardMaterial({ color: descriptor.color ?? 0x9daec1, side: DoubleSide, roughness: 0.75, metalness: 0.05, opacity: descriptor.opacity ?? 1, transparent: (descriptor.opacity ?? 1) < 1, wireframe: descriptor.wireframe ?? false, alphaTest: descriptor.alphaTest ?? 0 });
-        const mesh = new Mesh(geometry, material); staged.push(mesh);
+        const mesh = descriptor.instances ? new InstancedMesh(geometry, material, descriptor.instances.length) : new Mesh(geometry, material);
+        staged.push(mesh);
         geometry.setAttribute('position', new BufferAttribute(descriptor.positions.slice(), 3));
         if (descriptor.indices) geometry.setIndex(new BufferAttribute(descriptor.indices.slice(), 1));
         if (descriptor.normals) geometry.setAttribute('normal', new BufferAttribute(descriptor.normals.slice(), 3));
@@ -69,6 +75,23 @@ export class MeshScene {
         if (descriptor.transform?.position) mesh.position.fromArray(descriptor.transform.position);
         if (descriptor.transform?.rotation) mesh.rotation.set(...descriptor.transform.rotation);
         if (descriptor.transform?.scale) mesh.scale.fromArray(descriptor.transform.scale);
+        if (descriptor.instances && mesh instanceof InstancedMesh) {
+          const matrix = new Matrix4();
+          const quaternion = new Quaternion();
+          const position = new Vector3();
+          const rotation = new Euler();
+          const scale = new Vector3();
+          for (const [index, instance] of descriptor.instances.entries()) {
+            position.fromArray(instance.position ?? [0, 0, 0]);
+            rotation.set(...(instance.rotation ?? [0, 0, 0]));
+            scale.fromArray(instance.scale ?? [1, 1, 1]);
+            quaternion.setFromEuler(rotation);
+            matrix.compose(position, quaternion, scale);
+            mesh.setMatrixAt(index, matrix);
+          }
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.computeBoundingSphere();
+        }
       }
     } catch (error) { staged.forEach(release); throw error; }
     for (const child of this.group.children) release(child as RenderMesh);
