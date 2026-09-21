@@ -91,6 +91,33 @@ class NegativeGeneration(unittest.TestCase):
             self.assert_unchanged(out)
 
 
+class ExternalBundle(unittest.TestCase):
+    """Included namespaces declared external resolve through their published export."""
+
+    def test_dead_namespace_barrel_does_not_fail_resolution(self):
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            include = directory / 'control.fbs'
+            include.write_text('namespace App.Control.V1;\ntable K { x:double; }\nroot_type K;\n')
+            schema = directory / 'use.fbs'
+            schema.write_text('include "control.fbs";\nnamespace Use.V1;\n'
+                              'table R { a:double; }\nroot_type R;\n')
+            metadata = directory / 'dependency.json'
+            metadata.write_text(json.dumps({'identifiers': {'K': 'TFC1'}}))
+            out = directory / 'out'
+            result = generate_bundle(
+                schema, out / 'rust', out / 'ts', out / 'python', out / 'descriptors',
+                includes=[directory],
+                external_namespaces={'App.Control.V1': {
+                    'metadata': str(metadata), 'export': '@external/control'}})
+            self.assertIn('R', result['objects'])
+            # flatc's namespace barrel re-exports the aliased include under the
+            # local stem; it is deleted, not resolved.
+            self.assertFalse((out / 'ts/use/v1.ts').exists())
+            self.assertTrue((out / 'ts/use/v1/r.ts').exists())
+            self.assertEqual(result['identifiers']['K'], 'TFC1')
+
+
 class ArtifactBundle(unittest.TestCase):
     """The generated artifact-reference bundle binds the frozen runtime descriptor."""
 
