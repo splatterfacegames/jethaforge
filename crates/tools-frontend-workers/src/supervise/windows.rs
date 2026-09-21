@@ -203,16 +203,19 @@ impl Contained {
             return true;
         }
         // NumberOfAssignedProcesses is authoritative even when the returned
-        // id list is truncated by the caller's buffer.
-        let mut buffer =
-            [0u8; std::mem::size_of::<JOBOBJECT_BASIC_PROCESS_ID_LIST>() + 64 * std::mem::size_of::<usize>()];
+        // id list is truncated by the caller's buffer. A usize buffer keeps
+        // the reinterpreted header correctly aligned.
+        let mut buffer = [0usize;
+            std::mem::size_of::<JOBOBJECT_BASIC_PROCESS_ID_LIST>()
+                / std::mem::size_of::<usize>()
+                + 64];
         let mut returned = 0u32;
         let ok = unsafe {
             QueryInformationJobObject(
                 self.job.as_raw_handle() as HANDLE,
                 JobObjectBasicProcessIdList,
                 buffer.as_mut_ptr().cast(),
-                buffer.len() as u32,
+                std::mem::size_of_val(&buffer) as u32,
                 &mut returned,
             )
         };
