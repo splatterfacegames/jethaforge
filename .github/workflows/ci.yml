@@ -55,7 +55,15 @@ jobs:
             if [ -d "$d" ]; then echo "$d" >> "$GITHUB_PATH"; fi
           done
       - run: cargo +stable build --locked -p tools-frontend-host-tauri --example host_codec_roundtrip
+      # packages/host/src/cross-language.test.ts spawns a plain `cargo run` for
+      # the same example. Without a pin it gets rustup's DEFAULT toolchain, and
+      # on the self-hosted runner that is 1.85.0 (the MSRV job installs it), so
+      # it either fails the dependencies' rust-version check or rebuilds the
+      # whole workspace on a second toolchain inside the test's 300 s timeout.
+      # Pin it to the toolchain the step above built with, so it reuses that build.
       - run: npm test
+        env:
+          RUSTUP_TOOLCHAIN: stable
       - run: npm run typecheck
       - run: npm run build
 
