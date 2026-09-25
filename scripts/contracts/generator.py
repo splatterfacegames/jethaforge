@@ -84,6 +84,9 @@ def _resolve_ts_imports(ts,external_namespaces):
     # namespace path ('export * as V1 from "./control/v1.js"').
     external_tails={tuple(_kebab(p) for p in ns.split('.')[1:]):ns for ns in external}
     for generated in ts.rglob('*.ts'):
+        # flatc namespace barrels re-export included namespaces under the local
+        # include stem; they are unlinked below when a namespace is external.
+        if external and (generated.parent/generated.stem).is_dir():continue
         text=generated.read_text(encoding='utf-8')
         def rewrite(match):
             spec=match.group(1)
