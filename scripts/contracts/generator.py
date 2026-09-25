@@ -79,6 +79,10 @@ def _resolve_ts_imports(ts,external_namespaces):
     """Rewrite flatc's relative include imports to the declared published exports."""
     external=external_namespaces or {}
     external_dirs={_kebab_namespace(ns):ns for ns in external}
+    # flatc re-exports an included namespace's barrel from the including
+    # namespace's barrel as '<ns minus root segment>/<leaf>.js', not the full
+    # namespace path ('export * as V1 from "./control/v1.js"').
+    external_tails={tuple(_kebab(p) for p in ns.split('.')[1:]):ns for ns in external}
     for generated in ts.rglob('*.ts'):
         # flatc namespace barrels re-export included namespaces under the local
         # include stem; they are unlinked below when a namespace is external.
@@ -101,6 +105,14 @@ def _resolve_ts_imports(ts,external_namespaces):
             # barrel reference whose sibling arrives from another bundle call.
             if (ts/directory).is_dir():return match.group(0)
             namespace=external_dirs.get(directory)
+            if namespace is None:
+                stem=target.rsplit('/',1)[1].removesuffix('.js')
+                parents=directory.split('/')
+                for tail,ns in external_tails.items():
+                    body,leaf=tail[:-1],tail[-1]
+                    if stem==leaf and (not body or parents[-len(body):]==list(body)):
+                        namespace=ns
+                        break
             if namespace is None:raise ValueError(f'Unresolved foreign import {spec} in {generated.relative_to(ts)}')
             return f'from "{external[namespace]["export"]}"'
         text=re.sub(r'from\s+["\']([^"\']+)["\']',rewrite,text)
