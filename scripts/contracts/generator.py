@@ -80,6 +80,9 @@ def _resolve_ts_imports(ts,external_namespaces):
     external=external_namespaces or {}
     external_dirs={_kebab_namespace(ns):ns for ns in external}
     for generated in ts.rglob('*.ts'):
+        # flatc namespace barrels re-export included namespaces under the local
+        # include stem; they are unlinked below when a namespace is external.
+        if external and (generated.parent/generated.stem).is_dir():continue
         text=generated.read_text(encoding='utf-8')
         def rewrite(match):
             spec=match.group(1)
