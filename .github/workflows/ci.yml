@@ -40,6 +40,13 @@ jobs:
             libxdo-dev \
             wget
       - run: npm ci
+      - name: Install Rust toolchain manager
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup toolchain install stable --profile minimal
       # Self-hosted runners don't source profile files, so the provisioned
       # toolchain's bin dir isn't on PATH. Covers the conventional locations.
       - name: Add cargo bin to PATH
@@ -48,7 +55,15 @@ jobs:
             if [ -d "$d" ]; then echo "$d" >> "$GITHUB_PATH"; fi
           done
       - run: cargo +stable build --locked -p tools-frontend-host-tauri --example host_codec_roundtrip
+      # packages/host/src/cross-language.test.ts spawns a plain `cargo run` for
+      # the same example. Without a pin it gets rustup's DEFAULT toolchain, and
+      # on the self-hosted runner that is 1.85.0 (the MSRV job installs it), so
+      # it either fails the dependencies' rust-version check or rebuilds the
+      # whole workspace on a second toolchain inside the test's 300 s timeout.
+      # Pin it to the toolchain the step above built with, so it reuses that build.
       - run: npm test
+        env:
+          RUSTUP_TOOLCHAIN: stable
       - run: npm run typecheck
       - run: npm run build
 
@@ -58,6 +73,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Rust toolchain manager
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          fi
       - name: Add cargo bin to PATH
         run: |
           for d in "$HOME/.cargo/bin" /usr/local/cargo/bin ${CARGO_HOME:+$CARGO_HOME/bin}; do
@@ -98,6 +118,11 @@ jobs:
             libwebkit2gtk-4.1-dev \
             libxdo-dev \
             wget
+      - name: Install Rust toolchain manager
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          fi
       # tools-frontend-workers' subprocess tests hard-fail without an installed
       # SDK package and a flatbuffers-capable python; build both here.
       - name: Provision worker test environment

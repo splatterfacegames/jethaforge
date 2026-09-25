@@ -6,6 +6,11 @@ export interface Point2D { x: number; y: number }
 export interface Bounds2D { minX: number; minY: number; maxX: number; maxY: number }
 export interface Camera2D { x: number; y: number; zoom: number }
 export type Vector3Tuple = readonly [number, number, number];
+export interface MeshInstance {
+  position?: Vector3Tuple;
+  rotation?: Vector3Tuple;
+  scale?: Vector3Tuple;
+}
 /** RGBA8 pixels for a mesh color map, row-major with the top row first.
  *  `v = 0` addresses the top row (glTF UV origin). */
 export interface TextureSource {
@@ -41,6 +46,8 @@ export interface MeshDescriptor extends EntityReference {
   visible?: boolean;
   wireframe?: boolean;
   transform?: { position?: Vector3Tuple; rotation?: Vector3Tuple; scale?: Vector3Tuple };
+  /** Per-instance local transforms rendered from the same prototype geometry. */
+  instances?: readonly MeshInstance[];
 }
 export interface Pick3D extends EntityReference { point: [number, number, number]; faceIndex: number | null }
 export type CameraMode = 'perspective' | 'orthographic';
