@@ -21,6 +21,7 @@
 //! [`shell_window!`].
 
 pub mod commands;
+pub mod docking;
 pub mod preferences;
 pub mod runtime;
 pub mod settings;
