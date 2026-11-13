@@ -10,6 +10,7 @@ use serde::Deserialize;
 use slint::ComponentHandle;
 use tools_frontend_slint::settings::{SettingField, SettingKind as FieldKind, SettingScope, SettingsCategory, SettingsDraft, SettingsRegistration};
 use tools_frontend_slint::toasts::{ToastAction, ToastKind as Kind, ToastOptions};
+use tools_frontend_slint::docking::{create_named_slot_layout, DockPanelSpec, NamedSlotWidths};
 use tools_frontend_slint::{Action, Commands, Menu, MenuItem, ShellWindow, ThemeName};
 
 slint::include_modules!();
@@ -59,6 +60,21 @@ fn main() {
     toasts.show("Autosave is on.", ToastOptions::kind(Kind::Info).duration(None).dismissible(false));
     let settings = tools_frontend_slint::install_settings(&window, sample_settings(), SettingsDraft::new());
     settings.open();
+    // WorkspaceShell's six named slots and their minimum sizes.
+    let _dock = tools_frontend_slint::install_dock(
+        &window,
+        vec![
+            DockPanelSpec::new("library", "Library").min_size(Some(176.0), None),
+            DockPanelSpec::new("view-3d", "Primary view").viewport().min_size(Some(240.0), Some(180.0)),
+            DockPanelSpec::new("view-2d", "Secondary view").viewport().min_size(Some(240.0), Some(180.0)),
+            DockPanelSpec::new("objects", "Objects").min_size(Some(220.0), None),
+            DockPanelSpec::new("inspector", "Inspector").min_size(Some(220.0), None),
+            DockPanelSpec::new("bottom", "Activity").min_size(None, Some(92.0)),
+        ],
+        create_named_slot_layout(NamedSlotWidths::default()),
+        None,
+        tools_frontend_slint::DockHooks::default(),
+    );
     let jobs = Rc::new(RefCell::new(jobs));
     let weak = window.as_weak();
     // One job per tick: apply, let the window resize and paint, then snapshot.

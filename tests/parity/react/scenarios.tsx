@@ -10,6 +10,7 @@ import { ConfirmModal, Modal } from "../../../packages/ui/src/Modal";
 import { SettingsScreen } from "../../../packages/ui/src/SettingsScreen";
 import { createMemoryPreferenceAdapter, type SettingsRegistration } from "../../../packages/ui/src/settings";
 import { ToastProvider, toast } from "../../../packages/ui/src/Toast";
+import { WorkspaceShell } from "../../../packages/ui/src/WorkspaceShell";
 
 export const scenarios: Record<string, ComponentType> = {
   panel: () => (
@@ -218,3 +219,21 @@ export const sampleSettings: SettingsRegistration = {
   ],
 };
 scenarios.settings = () => <SettingsScreen registration={sampleSettings} open onOpenChange={noop} />;
+
+// The docking workspace: WorkspaceShell with its six named slots and default
+// layout. Matches the DockScenario in ../slint-render/ui/harness.slint.
+scenarios.docking = () => (
+  <WorkspaceShell
+    theme={new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light"}
+    title="Atelier"
+    actions={sampleActions}
+    menus={sampleMenus}
+    library={<div>Library items</div>}
+    view3d={<div />}
+    view2d={<div />}
+    objects={<div>3 objects</div>}
+    inspector={<div>Nothing selected</div>}
+    bottom={<div>No activity</div>}
+    status={<>Ready</>}
+  />
+);

@@ -67,6 +67,66 @@ pub trait ShellWindow: slint::ComponentHandle + 'static {
     /// Fills `ShellSettings`. Use [`install_settings`] rather than calling it.
     fn publish_settings(&self, view: &settings::SettingsView);
     fn on_settings_event(&self, handler: Box<dyn Fn(settings::SettingsEvent)>);
+    /// Fills `ShellDock`. Use [`install_dock`] rather than calling it.
+    fn publish_dock(&self, view: &docking::DockView);
+    fn on_dock_event(&self, handler: Box<dyn Fn(docking::DockEvent)>);
+}
+
+/// Opens a native window for a panel at a window-relative point.
+pub type DetachHook = Rc<dyn Fn(&str, (f64, f64)) -> Result<(), String>>;
+/// Receives the visible layout after a change.
+pub type LayoutHook = Rc<dyn Fn(&docking::DockLayout)>;
+
+/// Host hooks for a docking workspace.
+#[derive(Clone, Default)]
+pub struct DockHooks {
+    /// Opens a new native window for a panel dragged out of the window or
+    /// sent there with "Move to new window" (see the multi-window host).
+    pub detach: Option<DetachHook>,
+    /// The visible layout changed (`onLayoutChange`).
+    pub layout_changed: Option<LayoutHook>,
+}
+
+struct WindowDockSink<W: ShellWindow> {
+    window: slint::Weak<W>,
+    hooks: DockHooks,
+}
+
+impl<W: ShellWindow> docking::DockSink for WindowDockSink<W> {
+    fn publish(&self, view: &docking::DockView) {
+        if let Some(window) = self.window.upgrade() {
+            window.publish_dock(view);
+        }
+    }
+    fn detach(&self, panel_id: &str, window_position: (f64, f64)) -> Option<Result<(), String>> {
+        self.hooks.detach.as_ref().map(|detach| detach(panel_id, window_position))
+    }
+    fn overlay_open(&self) -> bool {
+        self.window.upgrade().is_some_and(|window| window.modal_depth() > 0)
+    }
+    fn layout_changed(&self, layout: &docking::DockLayout) {
+        if let Some(changed) = &self.hooks.layout_changed {
+            changed(layout);
+        }
+    }
+}
+
+/// Creates the docking workspace of `window`: `panels` are the registered
+/// panels (their content is declared as `DockSlot`s), `default_layout` the
+/// layout to start from and `registration` where named layouts persist.
+pub fn install_dock<W: ShellWindow>(
+    window: &W,
+    panels: Vec<docking::DockPanelSpec>,
+    default_layout: docking::DockLayout,
+    registration: Option<docking::DockingRegistration>,
+    hooks: DockHooks,
+) -> docking::DockController {
+    let detach = hooks.detach.is_some();
+    let controller = docking::DockController::new(panels, default_layout, registration, WindowDockSink { window: window.as_weak(), hooks });
+    controller.set_detach_supported(detach);
+    let handler = controller.clone();
+    window.on_dock_event(Box::new(move |event| handler.handle(event)));
+    controller
 }
 
 /// Creates the toast store of `window` and connects it to the toast layer.
@@ -377,6 +437,114 @@ macro_rules! shell_window {
                 let h = handler.clone();
                 global.on_cancel(move || h(SettingsEvent::Cancel));
                 global.on_reset(move || handler(SettingsEvent::Reset));
+            }
+
+            fn publish_dock(&self, view: &$crate::docking::DockView) {
+                use $crate::slint::{ComponentHandle as _, ModelRc, VecModel};
+                let px = |value: f64| value as f32;
+                let options = |items: &[(String, String)]| {
+                    ModelRc::new(VecModel::from(items.iter().map(|(value, label)| SelectOption { value: value.as_str().into(), label: label.as_str().into(), enabled: true }).collect::<Vec<_>>()))
+                };
+                let global = self.global::<ShellDock>();
+                let panels: Vec<DockPanelView> = view
+                    .panels
+                    .iter()
+                    .map(|panel| DockPanelView {
+                        id: panel.id.as_str().into(),
+                        title: panel.title.as_str().into(),
+                        viewport: panel.viewport,
+                        x: px(panel.rect.x),
+                        y: px(panel.rect.y),
+                        width: px(panel.rect.width),
+                        height: px(panel.rect.height),
+                        visible: panel.visible,
+                        floating: panel.floating,
+                        maximized: panel.maximized,
+                        z: panel.z,
+                        group_id: panel.group_id.as_str().into(),
+                        tabs: ModelRc::new(VecModel::from(panel.tabs.iter().map(|tab| DockTab { id: tab.id.as_str().into(), title: tab.title.as_str().into(), active: tab.active }).collect::<Vec<_>>())),
+                        failed: panel.failed,
+                        moving: panel.moving,
+                    })
+                    .collect();
+                global.set_panels(ModelRc::new(VecModel::from(panels)));
+                let separators: Vec<DockSeparatorView> = view
+                    .separators
+                    .iter()
+                    .map(|separator| DockSeparatorView {
+                        id: separator.id.as_str().into(),
+                        horizontal: separator.horizontal,
+                        x: px(separator.rect.x),
+                        y: px(separator.rect.y),
+                        width: px(separator.rect.width),
+                        height: px(separator.rect.height),
+                        label: separator.label.as_str().into(),
+                        value: separator.value as f32,
+                        min: separator.min as f32,
+                        max: separator.max as f32,
+                    })
+                    .collect();
+                global.set_separators(ModelRc::new(VecModel::from(separators)));
+                global.set_canvas_width(px(view.canvas.width));
+                global.set_canvas_height(px(view.canvas.height));
+                global.set_maximized(view.maximized);
+                global.set_drop_visible(view.drop.is_some());
+                if let Some(drop) = &view.drop {
+                    global.set_drop_x(px(drop.rect.x));
+                    global.set_drop_y(px(drop.rect.y));
+                    global.set_drop_width(px(drop.rect.width));
+                    global.set_drop_height(px(drop.rect.height));
+                    global.set_drop_placement(drop.placement.as_str().into());
+                    global.set_drop_label(drop.label.as_str().into());
+                }
+                global.set_layouts_open(view.layouts_open);
+                global.set_selected_layout(view.selected_layout.as_str().into());
+                global.set_layout_options(options(&view.layout_names.iter().map(|name| (name.clone(), name.clone())).collect::<Vec<_>>()));
+                if global.get_layout_name() != view.layout_name.as_str() {
+                    global.set_layout_name(view.layout_name.as_str().into());
+                }
+                global.set_persistent(view.persistent);
+                global.set_hint(view.hint.as_str().into());
+                global.set_dismissed_hint(view.dismissed_hint.as_str().into());
+                global.set_error(view.error.as_str().into());
+                global.set_notice(view.notice.as_str().into());
+                global.set_detaching(view.detaching.as_str().into());
+                let (moving_id, moving_title) = view.moving.clone().unwrap_or_default();
+                global.set_moving_id(moving_id.into());
+                global.set_moving_title(moving_title.into());
+                global.set_move_targets(options(&view.move_targets));
+                global.set_move_target(view.move_target.as_str().into());
+                global.set_can_detach(view.can_detach);
+                global.set_hotbox_visible(view.hotbox.is_some());
+                if let Some((x, y)) = view.hotbox {
+                    global.set_hotbox_x(px(x));
+                    global.set_hotbox_y(px(y));
+                }
+            }
+
+            fn on_dock_event(&self, handler: ::std::boxed::Box<dyn Fn($crate::docking::DockEvent)>) {
+                use $crate::slint::{ComponentHandle as _, Model as _};
+                let handler = ::std::rc::Rc::new(handler);
+                let global = self.global::<ShellDock>();
+                global.on_panel(|panels, id| panels.iter().find(|panel| panel.id == id).unwrap_or_default());
+                let h = handler.clone();
+                global.on_event(move |kind, id, x, y| {
+                    if let Some(event) = $crate::docking::DockEvent::from_parts(&kind, &id, f64::from(x), f64::from(y)) {
+                        h(event);
+                    }
+                });
+                // The surface reported its size before this handler existed.
+                global.set_size_request(global.get_size_request() + 1);
+                global.on_resized(move |width, height, window_x, window_y, window_width, window_height| {
+                    handler($crate::docking::DockEvent::Resized {
+                        width: f64::from(width),
+                        height: f64::from(height),
+                        window_x: f64::from(window_x),
+                        window_y: f64::from(window_y),
+                        window_width: f64::from(window_width),
+                        window_height: f64::from(window_height),
+                    })
+                });
             }
         }
     };

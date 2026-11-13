@@ -14,8 +14,8 @@ export component FocusRing inherits Rectangle {
     in property <length> target-height;
     in property <length> offset: 2px;
     in property <length> radius: Theme.radius;
-    x: -self.offset - 2px;
-    y: -self.offset - 2px;
+    x: (self.offset + 2px) * -1;
+    y: (self.offset + 2px) * -1;
     width: self.target-width + 2 * (self.offset + 2px);
     height: self.target-height + 2 * (self.offset + 2px);
     border-width: 2px;
