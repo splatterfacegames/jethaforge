@@ -4,7 +4,7 @@
     {
       "id": "typography",
       "component": "Label",
-      "width": 200,
+      "width": 264,
       "height": 250
     },
     {
@@ -30,6 +30,42 @@
       "component": "IconButton",
       "width": 120,
       "height": 40
+    },
+    {
+      "id": "buttons",
+      "component": "Button",
+      "width": 640,
+      "height": 180
+    },
+    {
+      "id": "button-group",
+      "component": "ButtonGroup",
+      "width": 300,
+      "height": 64
+    },
+    {
+      "id": "inputs",
+      "component": "Input",
+      "width": 600,
+      "height": 320
+    },
+    {
+      "id": "textarea",
+      "component": "Textarea",
+      "width": 300,
+      "height": 150
+    },
+    {
+      "id": "select",
+      "component": "Select",
+      "width": 600,
+      "height": 110
+    },
+    {
+      "id": "toggles",
+      "component": "Checkbox/Switch",
+      "width": 520,
+      "height": 170
     }
   ]
 }

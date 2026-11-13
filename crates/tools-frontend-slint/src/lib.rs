@@ -19,6 +19,7 @@
 //! and the Rust side implements [`ShellWindow`] for the generated window with
 //! [`shell_window!`].
 
+pub mod runtime;
 pub mod theme;
 pub mod tokens;
 
@@ -37,17 +38,23 @@ pub const SLINT_LIBRARY_NAME: &str = "jethaforge";
 /// Shell operations on an application window generated from `.slint`.
 /// Implement it with [`shell_window!`].
 pub trait ShellWindow: slint::ComponentHandle {
+    /// Installs the Rust helpers the Slint library calls (`ShellRuntime`).
+    /// Call once after creating the window.
+    fn install_runtime(&self);
     fn set_theme(&self, theme: ThemeName);
     fn theme(&self) -> ThemeName;
 }
 
 /// Implements [`ShellWindow`] for a generated window type. The window's root
 /// `.slint` file must re-export the shell globals:
-/// `export { Theme } from "@jethaforge";`.
+/// `export { Theme, ShellRuntime } from "@jethaforge";`.
 #[macro_export]
 macro_rules! shell_window {
     ($window:ty) => {
         impl $crate::ShellWindow for $window {
+            fn install_runtime(&self) {
+                $crate::slint::ComponentHandle::global::<ShellRuntime>(self).on_contains_text(|haystack, needle| $crate::runtime::contains_text(&haystack, &needle));
+            }
             fn set_theme(&self, theme: $crate::ThemeName) {
                 $crate::slint::ComponentHandle::global::<Theme>(self).set_dark(theme == $crate::ThemeName::Dark);
             }
@@ -64,21 +71,4 @@ mod generated {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::generated::*;
-    use super::*;
-
-    shell_window!(TestWindow);
-
-    #[test]
-    fn theme_switches_palette() {
-        i_slint_backend_testing::init_no_event_loop();
-        let window = TestWindow::new().unwrap();
-        assert_eq!(window.theme(), ThemeName::Light);
-        window.set_theme(ThemeName::Dark);
-        assert_eq!(window.theme(), ThemeName::Dark);
-        let color = window.global::<Theme>().get_color();
-        assert_eq!(color.canvas, ThemeName::Dark.palette().canvas.to_slint());
-    }
-
-}
+mod tests;

@@ -1,0 +1,6 @@
+// Helpers Slint can't express, implemented in Rust by `shell_window!`.
+// Apps must re-export this global from their root .slint file.
+export global ShellRuntime {
+    /// Case-insensitive substring match (`String.includes` on lowercased text).
+    pure callback contains-text(haystack: string, needle: string) -> bool;
+}

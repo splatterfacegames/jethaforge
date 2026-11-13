@@ -1,7 +1,7 @@
 // One window that shows a single parity scenario; ids match ../scenarios.json
 // and the React side (../react/scenarios.tsx). Keep both in step.
-import { Theme, Panel, Toolbar, ToolbarButton, IconButton, Icons, Label } from "@jethaforge";
-export { Theme }
+import { Theme, ShellRuntime, Panel, Toolbar, ToolbarButton, IconButton, Icons, Label, Button, ButtonVariant, ControlSize, ButtonGroup, GroupPosition, TextField, TextArea, Select, Checkbox, Switch, FieldVariant } from "@jethaforge";
+export { Theme, ShellRuntime }
 
 component PanelScenario inherits Panel {
     panel-title: "Objects";
@@ -40,7 +40,7 @@ component IconButtonScenario inherits VerticalLayout {
 
 component TypographyScenario inherits Rectangle {
     for size[row] in [10, 11, 12, 13, 14, 16, 18, 20]: Rectangle {
-        for weight[column] in [400, 650, 600]: Label {
+        for weight[column] in [400, 650, 600, 500]: Label {
             x: 4px + column * 64px;
             y: 4px + row * 30px;
             font-size: size * 1px;
@@ -50,14 +50,130 @@ component TypographyScenario inherits Rectangle {
     }
 }
 
+component ButtonsScenario inherits VerticalLayout {
+    padding: 12px;
+    spacing: 10px;
+    alignment: start;
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        cross-axis-alignment: center;
+        Button { text: "Primary"; }
+        Button { text: "Secondary"; variant: ButtonVariant.secondary; }
+        Button { text: "Outline"; variant: ButtonVariant.outline; }
+        Button { text: "Ghost"; variant: ButtonVariant.ghost; }
+        Button { text: "Danger"; variant: ButtonVariant.danger; }
+        Button { text: "Success"; variant: ButtonVariant.success; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        cross-axis-alignment: center;
+        Button { text: "Extra small"; size: ControlSize.xs; }
+        Button { text: "Small"; size: ControlSize.sm; }
+        Button { text: "Large"; size: ControlSize.lg; }
+        Button { text: "Extra large"; size: ControlSize.xl; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        cross-axis-alignment: center;
+        Button { text: "Search"; left-icon: Icons.search; }
+        Button { text: "Settings"; variant: ButtonVariant.outline; right-icon: Icons.settings; }
+        Button { text: "Saving"; loading: true; }
+        Button { text: "Disabled"; enabled: false; }
+        Button { text: "Close"; variant: ButtonVariant.secondary; icon-only: true; left-icon: Icons.close; }
+    }
+}
+
+component ButtonGroupScenario inherits VerticalLayout {
+    padding: 12px;
+    alignment: start;
+    ButtonGroup {
+        label: "Alignment";
+        Button { text: "Left"; variant: ButtonVariant.outline; group-position: GroupPosition.first; }
+        Button { text: "Center"; variant: ButtonVariant.outline; group-position: GroupPosition.middle; }
+        Button { text: "Right"; variant: ButtonVariant.outline; group-position: GroupPosition.last; }
+    }
+}
+
+component InputsScenario inherits VerticalLayout {
+    alignment: start;
+    GridLayout {
+    padding: 12px;
+    spacing: 12px;
+    Row {
+        TextField { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Project name"; text: "Atelier"; helper-text: "Shown in the title bar."; }
+        TextField { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Search"; placeholder: "Search patterns"; left-icon: Icons.search; }
+    }
+    Row {
+        TextField { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Filled"; variant: FieldVariant.filled; text: "Filled value"; size: ControlSize.sm; }
+        TextField { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Outline"; variant: FieldVariant.outline; text: "Outline value"; size: ControlSize.lg; }
+    }
+    Row {
+        TextField { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Seam allowance"; text: "-1"; error-message: "Must be at least 0."; }
+        TextField { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Disabled"; text: "Read only"; enabled: false; }
+    }
+    }
+}
+
+component TextareaScenario inherits VerticalLayout {
+    padding: 12px;
+    alignment: start;
+    TextArea { label: "Notes"; text: "Line one\nLine two"; helper-text: "Saved with the project."; }
+}
+
+component SelectScenario inherits VerticalLayout {
+    alignment: start;
+    GridLayout {
+    padding: 12px;
+    spacing: 12px;
+    Row {
+        Select { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Fabric"; options: [{ value: "cotton", label: "Cotton", enabled: true }, { value: "denim", label: "Denim", enabled: true }]; value: "denim"; }
+        Select { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Size"; options: [{ value: "s", label: "Small", enabled: true }, { value: "m", label: "Medium", enabled: true }]; helper-text: "Choose a size."; }
+    }
+    }
+}
+
+component TogglesScenario inherits VerticalLayout {
+    alignment: start;
+    GridLayout {
+    padding: 12px;
+    spacing: 14px;
+    Row {
+        Checkbox { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Show grid"; checked: true; }
+        Switch { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Snap to grid"; checked: true; }
+    }
+    Row {
+        Checkbox { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Show seams"; description: "Draw seam allowances."; }
+        Switch { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Autosave"; description: "Save every minute."; }
+    }
+    Row {
+        Checkbox { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Locked"; enabled: false; checked: true; }
+        Switch { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Invalid"; error: true; checked: true; }
+    }
+    Row {
+        Checkbox { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Mixed"; indeterminate: true; }
+        Checkbox { horizontal-stretch: 1; preferred-width: 1px; min-width: 0; label: "Required"; error: true; }
+    }
+    }
+}
+
 export component Harness inherits Window {
     in property <string> scenario;
     default-font-family: Theme.font-sans;
     default-font-size: Theme.font-size;
+    init => { Theme.reduced-motion = true; }
     background: Theme.color.canvas;
     if root.scenario == "typography": TypographyScenario { }
     if root.scenario == "panel": PanelScenario { }
     if root.scenario == "panel-scroll": PanelScrollScenario { }
     if root.scenario == "toolbar": ToolbarScenario { }
     if root.scenario == "icon-buttons": IconButtonScenario { }
+    if root.scenario == "buttons": ButtonsScenario { }
+    if root.scenario == "button-group": ButtonGroupScenario { }
+    if root.scenario == "inputs": InputsScenario { }
+    if root.scenario == "textarea": TextareaScenario { }
+    if root.scenario == "select": SelectScenario { }
+    if root.scenario == "toggles": TogglesScenario { }
 }
