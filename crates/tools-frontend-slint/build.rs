@@ -10,6 +10,8 @@ fn main() {
     // build and gives the unit tests real generated components to drive.
     let config = slint_build::CompilerConfiguration::new()
         .with_library_paths(HashMap::from([("jethaforge".to_string(), library)]))
-        .with_style("fluent".into());
+        .with_style("fluent".into())
+        // ElementHandle lookups in the unit tests need the debug info.
+        .with_debug_info(true);
     slint_build::compile_with_config(manifest.join("ui").join("tests").join("test-window.slint"), config).expect("compile Slint test window");
 }

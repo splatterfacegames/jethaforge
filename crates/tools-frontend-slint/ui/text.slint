@@ -7,15 +7,34 @@
 // glyphs 0.4-1.5px lower. Label computes Chromium's baseline and positions a
 // natural-height Text so its baseline lands there.
 //
-// Inter also has `wght` and `opsz` axes. CSS sets opsz to the font size
-// (font-optical-sizing: auto) and wght to font-weight; both are set explicitly
-// here so intermediate weights such as 650 are not snapped to a named instance.
+// Inter ships as static instances (ui/fonts/Inter-<weight>.ttf, cut from the
+// variable font by tools/gen-inter-instances.py) because this Slint revision
+// ignores the wght axis of an embedded variable font.
 import { Theme } from "theme/theme.slint";
 
 /// Inter 4.1 hhea metrics (unitsPerEm 2048, ascender 1984, descender -494, lineGap 0).
 export global FontMetrics {
     out property <float> ascent: 1984 / 2048;
     out property <float> descent: 494 / 2048;
+}
+
+/// Chromium line placement, shared by Label, Paragraph and the text inputs.
+export global TextPlacement {
+    /// Baseline offset from the top of a CSS line box of `line-height`.
+    pure public function baseline(font-size: length, line-height: length) -> length {
+        (floor((line-height / 1px - round(font-size / 1px * FontMetrics.ascent) - round(font-size / 1px * FontMetrics.descent)) / 2)
+            + round(font-size / 1px * FontMetrics.ascent)) * 1px
+    }
+    /// `y` of a natural-height Text whose line box starts at `line-top`, so that
+    /// its baseline lands on Chromium's whole-pixel baseline.
+    pure public function glyph-top(font-size: length, line-height: length, line-top: length) -> length {
+        round((line-top + self.baseline(font-size, line-height)) / 1px) * 1px - font-size * FontMetrics.ascent - 0.02px
+    }
+    /// Offset for a Text that sets `line-height` itself (multi-line): Chromium's
+    /// first baseline minus Slint's exact half-leading baseline.
+    pure public function paragraph-shift(font-size: length, line-height: length) -> length {
+        self.baseline(font-size, line-height) - ((line-height - font-size * (FontMetrics.ascent + FontMetrics.descent)) / 2 + font-size * FontMetrics.ascent)
+    }
 }
 
 /// A single line of shell text: `font: <size>/<line-height> Inter`.
@@ -35,13 +54,9 @@ export component Label {
     out property <length> line-height: self.font-size * self.line-height-factor;
 
     private property <float> px: self.font-size / 1px;
-    private property <float> ascent-px: round(self.px * FontMetrics.ascent);
-    private property <float> descent-px: round(self.px * FontMetrics.descent);
     private property <length> line-top: self.vertical-alignment == TextVerticalAlignment.top ? 0px
         : self.vertical-alignment == TextVerticalAlignment.bottom ? self.height - self.line-height
         : (self.height - self.line-height) / 2;
-    // Whole-pixel baseline, measured from the label's top.
-    private property <length> baseline: round(self.line-top / 1px + floor((self.line-height / 1px - self.ascent-px - self.descent-px) / 2) + self.ascent-px) * 1px;
 
     min-height: self.line-height;
     preferred-height: self.line-height;
@@ -52,9 +67,7 @@ export component Label {
 
     glyphs := Text {
         x: 0px;
-        // +0.5px: Slint snaps the baseline down to a whole pixel; aiming at the pixel
-        // centre lands it on `baseline` whatever the font-metric rounding error.
-        y: root.baseline + 0.5px - root.px * FontMetrics.ascent * 1px;
+        y: TextPlacement.glyph-top(root.font-size, root.line-height, root.line-top);
         width: root.width;
         height: root.px * (FontMetrics.ascent + FontMetrics.descent) * 1px;
         text: root.text;
@@ -62,7 +75,6 @@ export component Label {
         font-family: root.font-family;
         font-size: root.font-size;
         font-weight: root.font-weight;
-        font-variation-settings: [{ tag: "wght", value: root.font-weight }, { tag: "opsz", value: clamp(root.px, 14, 32) }];
         letter-spacing: root.letter-spacing;
         horizontal-alignment: root.horizontal-alignment;
         vertical-alignment: TextVerticalAlignment.top;
@@ -85,11 +97,6 @@ export component Paragraph {
     out property <length> line-height: self.font-size * self.line-height-factor;
 
     private property <float> px: self.font-size / 1px;
-    private property <float> ascent-px: round(self.px * FontMetrics.ascent);
-    private property <float> descent-px: round(self.px * FontMetrics.descent);
-    // Chromium's first baseline minus Slint's (exact half-leading plus exact ascent).
-    private property <length> shift: (floor((self.line-height / 1px - self.ascent-px - self.descent-px) / 2) + self.ascent-px) * 1px
-        - ((self.line-height / 1px - self.px * (FontMetrics.ascent + FontMetrics.descent)) / 2 + self.px * FontMetrics.ascent) * 1px;
 
     min-height: glyphs.preferred-height;
     preferred-height: glyphs.preferred-height;
@@ -99,14 +106,13 @@ export component Paragraph {
 
     glyphs := Text {
         x: 0px;
-        y: root.shift;
+        y: TextPlacement.paragraph-shift(root.font-size, root.line-height);
         width: root.width;
         text: root.text;
         color: root.color;
         font-family: Theme.font-sans;
         font-size: root.font-size;
         font-weight: root.font-weight;
-        font-variation-settings: [{ tag: "wght", value: root.font-weight }, { tag: "opsz", value: clamp(root.px, 14, 32) }];
         line-height: root.line-height;
         horizontal-alignment: root.horizontal-alignment;
         vertical-alignment: TextVerticalAlignment.top;

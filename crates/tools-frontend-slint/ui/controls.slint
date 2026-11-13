@@ -1,0 +1,657 @@
+// Form controls ported from packages/ui/src/Controls.tsx and controls.css:
+// Button, ButtonGroup, TextField (Input), TextArea (Textarea), Select,
+// Checkbox and Switch. Checkbox and Select reproduce Chromium's native
+// rendering (accent-color checkbox, menulist arrow), which the React controls use.
+import { Theme } from "theme/theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { Label, FontMetrics, TextPlacement } from "text.slint";
+import { FocusRing, ButtonFocus } from "primitives.slint";
+import { ShellRuntime } from "runtime.slint";
+import { SelectOption } from "select-option.slint";
+
+export { SelectOption }
+
+export enum ButtonVariant { primary, secondary, outline, ghost, danger, success }
+export enum ControlSize { xs, sm, md, lg, xl }
+export enum FieldVariant { default, filled, outline }
+export enum FieldState { default, error, success, warning }
+/// Where a Button sits in a ButtonGroup; inner corners are square.
+export enum GroupPosition { alone, first, middle, last }
+
+/// `.atelier-control-spinner`: a 1em ring with a transparent right quarter,
+/// turning every 0.75s (still under reduced motion).
+export component Spinner inherits Rectangle {
+    in property <length> size: 14px;
+    in property <brush> tint: Theme.color.text;
+    width: self.size;
+    height: self.size;
+    private property <float> r: self.size / 1px / 2 - 1;
+    private property <float> c: self.size / 1px / 2;
+    private property <float> d: self.r * 0.70710678;
+    Path {
+        width: root.size;
+        height: root.size;
+        viewbox-width: root.size / 1px;
+        viewbox-height: root.size / 1px;
+        stroke: root.tint;
+        stroke-width: 2px;
+        fill: transparent;
+        // Starts at the bottom-right corner and runs clockwise to the top-right one.
+        MoveTo { x: root.c + root.d; y: root.c + root.d; }
+        ArcTo { x: root.c + root.d; y: root.c - root.d; radius-x: root.r; radius-y: root.r; large-arc: true; sweep: true; }
+        transform-rotation: Theme.reduced-motion ? 0deg : 360deg * animation-tick() / 750ms;
+    }
+}
+
+/// `.atelier-button` with `data-variant` and `data-size`.
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <ButtonVariant> variant: ButtonVariant.primary;
+    in property <ControlSize> size: ControlSize.md;
+    in property <image> left-icon;
+    in property <image> right-icon;
+    in property <bool> loading: false;
+    in property <bool> enabled: true;
+    in property <bool> full-width: false;
+    /// Show the icon only; `text` becomes the accessible label.
+    in property <bool> icon-only: false;
+    in property <GroupPosition> group-position: GroupPosition.alone;
+    out property <bool> has-hover: touch.has-hover;
+    callback clicked();
+
+    private property <bool> active: self.enabled && !self.loading;
+    private property <length> font-size: self.size == ControlSize.xs ? 12px : self.size == ControlSize.lg ? 16px : self.size == ControlSize.xl ? 18px : 14px;
+    private property <length> pad-y: self.size == ControlSize.xs ? 4px : self.size == ControlSize.sm ? 6px : self.size == ControlSize.lg ? 10px : self.size == ControlSize.xl ? 12px : 8px;
+    private property <length> pad-x: self.icon-only ? Theme.space-2
+        : self.size == ControlSize.xs ? 8px : self.size == ControlSize.sm ? 12px : self.size == ControlSize.lg ? 20px : self.size == ControlSize.xl ? 24px : 16px;
+    private property <bool> transparent-variant: self.variant == ButtonVariant.outline || self.variant == ButtonVariant.ghost;
+    private property <color> base-background: self.variant == ButtonVariant.primary ? Theme.color.accent
+        : self.variant == ButtonVariant.secondary ? Theme.color.surface-hover
+        : self.variant == ButtonVariant.danger ? Theme.color.danger
+        : self.variant == ButtonVariant.success ? Theme.color.success
+        : transparent;
+    private property <color> base-foreground: self.variant == ButtonVariant.secondary || self.transparent-variant ? Theme.color.text : Theme.color.on-accent;
+    // `filter: brightness(.92)` on hover scales every channel, text included.
+    private property <bool> dimmed: touch.has-hover && self.active && !self.transparent-variant;
+    private property <float> brightness: 0.0869565;
+    private property <color> foreground: self.dimmed ? self.base-foreground.darker(self.brightness) : self.base-foreground;
+    private property <bool> show-left: !self.loading && self.left-icon.width > 0;
+    private property <bool> show-right: !self.loading && self.right-icon.width > 0;
+    private property <bool> show-text: !self.icon-only || (!self.show-left && !self.show-right && !self.loading);
+
+    background: self.dimmed ? self.base-background.darker(self.brightness)
+        : touch.has-hover && self.active && self.transparent-variant ? Theme.color.surface-hover
+        : self.base-background;
+    border-width: 1px;
+    border-color: self.variant == ButtonVariant.outline ? Theme.color.border-strong : transparent;
+    border-top-left-radius: self.group-position == GroupPosition.alone || self.group-position == GroupPosition.first ? Theme.radius : 0;
+    border-bottom-left-radius: self.border-top-left-radius;
+    border-top-right-radius: self.group-position == GroupPosition.alone || self.group-position == GroupPosition.last ? Theme.radius : 0;
+    border-bottom-right-radius: self.border-top-right-radius;
+    opacity: self.active ? 1 : 0.55;
+    horizontal-stretch: self.full-width ? 1 : 0;
+    min-height: self.icon-only && !self.show-text ? self.font-size + 2 * self.pad-y + 2px : self.font-size * 1.4 + 2 * self.pad-y + 2px;
+    max-height: self.min-height;
+    min-width: self.icon-only ? self.min-height : layout.min-width;
+    preferred-width: self.icon-only ? self.min-height : layout.preferred-width;
+    accessible-role: button;
+    accessible-label: self.text;
+    accessible-enabled: self.active;
+    accessible-action-default => { if (self.active) { self.clicked(); } }
+    forward-focus: focus;
+
+    focus := ButtonFocus {
+        enabled: root.active;
+        activated => { root.clicked(); }
+    }
+    layout := HorizontalLayout {
+        padding-left: root.pad-x + 1px;
+        padding-right: root.pad-x + 1px;
+        padding-top: root.pad-y + 1px;
+        padding-bottom: root.pad-y + 1px;
+        spacing: Theme.space-2;
+        alignment: center;
+        cross-axis-alignment: center;
+        if root.loading: Spinner { size: root.font-size; tint: root.foreground; }
+        if root.show-left: Icon { icon: root.left-icon; size: root.font-size; color: root.foreground; }
+        if root.show-text: Label {
+            text: root.text;
+            font-size: root.font-size;
+            font-weight: 500;
+            line-height-factor: 1.4;
+            color: root.foreground;
+        }
+        if root.show-right: Icon { icon: root.right-icon; size: root.font-size; color: root.foreground; }
+    }
+    touch := TouchArea {
+        enabled: root.active;
+        mouse-cursor: root.active ? MouseCursor.pointer : MouseCursor.not-allowed;
+        clicked => { root.clicked(); }
+    }
+    if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
+}
+
+/// `.atelier-button-group`: buttons share borders (-1px overlap). Set each
+/// child's `group-position` (first / middle / last).
+export component ButtonGroup inherits HorizontalLayout {
+    in property <string> label;
+    spacing: -1px;
+    alignment: start;
+    accessible-role: groupbox;
+    accessible-label: self.label;
+}
+
+/// Label above a control and helper or error text below (`.atelier-field`).
+component FieldFrame inherits VerticalLayout {
+    in property <string> frame-label;
+    in property <string> frame-message;
+    in property <FieldState> frame-state;
+    alignment: start;
+    if root.frame-label != "": VerticalLayout {
+        padding-bottom: 6px;
+        Label { text: root.frame-label; font-size: 14px; font-weight: 500; vertical-alignment: TextVerticalAlignment.top; }
+    }
+    @children
+    if root.frame-message != "": VerticalLayout {
+        padding-top: 6px;
+        Label {
+            text: root.frame-message;
+            font-size: 12px;
+            vertical-alignment: TextVerticalAlignment.top;
+            color: root.frame-state == FieldState.error ? Theme.color.danger
+                : root.frame-state == FieldState.success ? Theme.color.success
+                : root.frame-state == FieldState.warning ? Theme.color.warning
+                : Theme.color.text-muted;
+        }
+    }
+}
+
+/// The bordered box shared by TextField, TextArea and Select (`.atelier-input`).
+component InputBox inherits Rectangle {
+    in property <FieldVariant> variant;
+    in property <FieldState> state;
+    in property <bool> enabled: true;
+    in property <bool> focus-visible;
+    border-width: 1px;
+    border-radius: Theme.radius;
+    border-color: self.state == FieldState.error ? Theme.color.danger
+        : self.state == FieldState.success ? Theme.color.success
+        : self.state == FieldState.warning ? Theme.color.warning
+        : self.variant == FieldVariant.filled ? transparent
+        : Theme.color.border;
+    background: !self.enabled ? Theme.color.surface-raised
+        : self.variant == FieldVariant.filled ? Theme.color.surface-raised
+        : self.variant == FieldVariant.outline ? transparent
+        : Theme.color.surface;
+    opacity: self.enabled ? 1 : 0.55;
+    @children
+    if root.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
+}
+
+/// `Input`: a labelled single-line text field.
+export component TextField inherits FieldFrame {
+    in property <string> label;
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <string> helper-text;
+    /// Non-empty puts the field in the error state and replaces the helper text.
+    in property <string> error-message;
+    in property <FieldVariant> variant: FieldVariant.default;
+    in property <ControlSize> size: ControlSize.md;
+    in property <FieldState> state: FieldState.default;
+    in property <image> left-icon;
+    in property <image> right-icon;
+    in property <bool> enabled: true;
+    in property <bool> read-only: false;
+    in property <InputType> input-type: InputType.text;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(text: string);
+    callback accepted(text: string);
+    public function focus-input() { input.focus(); }
+
+    private property <length> font-size: self.size == ControlSize.lg ? 16px : 14px;
+    private property <length> pad-y: self.size == ControlSize.sm ? 6px : self.size == ControlSize.lg ? 10px : 8px;
+    private property <length> pad-x: self.size == ControlSize.sm ? 10px : self.size == ControlSize.lg ? 16px : 12px;
+    private property <length> line: self.font-size * 1.4;
+    private property <FieldState> effective-state: self.error-message != "" ? FieldState.error : self.state;
+    frame-label: self.label;
+    frame-message: self.error-message != "" ? self.error-message : self.helper-text;
+    frame-state: self.effective-state;
+
+    box := InputBox {
+        variant: root.variant;
+        state: root.effective-state;
+        enabled: root.enabled;
+        focus-visible: input.has-focus;
+        height: root.line + 2 * root.pad-y + 2px;
+        private property <length> left: root.left-icon.width > 0 ? 36px : root.pad-x + 1px;
+        private property <length> right: root.right-icon.width > 0 ? 36px : root.pad-x + 1px;
+        // React renders a 24px lucide svg inside the 16px icon box: it shrinks to 16px wide
+        // but keeps its 24px height, so the glyph sits 4px below centre.
+        // Clicks in the padding focus the input; clicks on the text reach the
+        // TextInput above, which places the caret and selects.
+        TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.text;
+            pointer-event(event) => { if (event.kind == PointerEventKind.down) { input.focus(); } }
+        }
+        if root.left-icon.width > 0: Icon { x: 12px; y: (parent.height - 16px) / 2 + 4px; icon: root.left-icon; size: 16px; color: Theme.color.text-muted; }
+        if root.right-icon.width > 0: Icon { x: parent.width - 28px; y: (parent.height - 16px) / 2 + 4px; icon: root.right-icon; size: 16px; color: Theme.color.text-muted; }
+        if root.text == "" && input.preedit-text == "": Label {
+            x: box.left;
+            width: parent.width - box.left - box.right;
+            height: parent.height;
+            text: root.placeholder;
+            font-size: root.font-size;
+            line-height-factor: 1.4;
+            color: Theme.color.text-muted;
+            overflow: elide;
+        }
+        input := TextInput {
+            x: box.left;
+            y: TextPlacement.glyph-top(root.font-size, root.line, (parent.height - root.line) / 2);
+            width: parent.width - box.left - box.right;
+            height: root.font-size * (FontMetrics.ascent + FontMetrics.descent);
+            text <=> root.text;
+            enabled: root.enabled;
+            read-only: root.read-only;
+            input-type: root.input-type;
+            single-line: true;
+            color: Theme.color.text;
+            selection-background-color: Theme.color.accent-subtle;
+            selection-foreground-color: Theme.color.text;
+            font-family: Theme.font-sans;
+            font-size: root.font-size;
+            vertical-alignment: TextVerticalAlignment.top;
+            edited => { root.edited(self.text); }
+            accepted => { root.accepted(self.text); }
+        }
+    }
+}
+
+/// `Textarea`: a labelled multi-line field, `rows` lines tall, with Chromium's
+/// resize grip drawn in the corner.
+export component TextArea inherits FieldFrame {
+    in property <string> label;
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <string> helper-text;
+    in property <string> error-message;
+    in property <FieldVariant> variant: FieldVariant.default;
+    in property <ControlSize> size: ControlSize.md;
+    in property <FieldState> state: FieldState.default;
+    in property <bool> enabled: true;
+    in property <bool> read-only: false;
+    in property <int> rows: 3;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(text: string);
+    public function focus-input() { input.focus(); }
+
+    private property <length> font-size: self.size == ControlSize.lg ? 16px : 14px;
+    private property <length> pad-y: self.size == ControlSize.sm ? 6px : self.size == ControlSize.lg ? 10px : 8px;
+    private property <length> pad-x: self.size == ControlSize.sm ? 10px : self.size == ControlSize.lg ? 16px : 12px;
+    private property <length> line: self.font-size * 1.4;
+    private property <FieldState> effective-state: self.error-message != "" ? FieldState.error : self.state;
+    /// Height added (or removed) by dragging the resize grip (`resize: vertical`).
+    in-out property <length> resized-by: 0px;
+    private property <length> natural-height: max(root.rows, 1) * root.line + 2 * root.pad-y + 2px;
+    private property <length> shortest: root.line + 2 * root.pad-y + 2px;
+    frame-label: self.label;
+    frame-message: self.error-message != "" ? self.error-message : self.helper-text;
+    frame-state: self.effective-state;
+
+    box := InputBox {
+        variant: root.variant;
+        state: root.effective-state;
+        enabled: root.enabled;
+        focus-visible: input.has-focus;
+        // Never shorter than one line, as Chromium's textarea.
+        height: max(root.shortest, root.natural-height + root.resized-by);
+        clip: true;
+        if root.text == "": Label {
+            x: root.pad-x + 1px;
+            y: root.pad-y + 1px;
+            width: parent.width - 2 * (root.pad-x + 1px);
+            height: root.line;
+            text: root.placeholder;
+            font-size: root.font-size;
+            line-height-factor: 1.4;
+            color: Theme.color.text-muted;
+        }
+        input := TextInput {
+            x: root.pad-x + 1px;
+            y: root.pad-y + 1px + TextPlacement.paragraph-shift(root.font-size, root.line);
+            width: parent.width - 2 * (root.pad-x + 1px);
+            height: parent.height - 2 * (root.pad-y + 1px);
+            text <=> root.text;
+            enabled: root.enabled;
+            read-only: root.read-only;
+            single-line: false;
+            wrap: TextWrap.word-wrap;
+            color: Theme.color.text;
+            selection-background-color: Theme.color.accent-subtle;
+            selection-foreground-color: Theme.color.text;
+            font-family: Theme.font-sans;
+            font-size: root.font-size;
+            line-height: root.line;
+            edited => { root.edited(self.text); }
+        }
+        // Chromium's textarea resize grip: two diagonal strokes in the corner.
+        Path {
+            x: parent.width - 12px;
+            y: parent.height - 12px;
+            width: 10px;
+            height: 10px;
+            viewbox-width: 10;
+            viewbox-height: 10;
+            stroke: Theme.dark ? #8c8c8c : #7a7a7a;
+            stroke-width: 1px;
+            commands: "M 9 2 L 2 9 M 9 6 L 6 9";
+        }
+        grip := TouchArea {
+            x: parent.width - 14px;
+            y: parent.height - 14px;
+            width: 14px;
+            height: 14px;
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.ns-resize;
+            private property <length> start;
+            pointer-event(event) => { if (event.kind == PointerEventKind.down) { self.start = root.resized-by; } }
+            moved => {
+                if (self.pressed) {
+                    root.resized-by = max(root.shortest - root.natural-height, self.start + (self.mouse-y - self.pressed-y));
+                }
+            }
+        }
+    }
+}
+
+
+/// `Select`: a closed menulist like Chromium's (text plus a chevron) that
+/// opens a popup list. `searchable` adds a filter field above the box.
+export component Select inherits FieldFrame {
+    in property <string> label;
+    in property <[SelectOption]> options;
+    in-out property <string> value;
+    in property <string> placeholder: "Select an option";
+    in property <string> helper-text;
+    in property <string> error-message;
+    in property <FieldVariant> variant: FieldVariant.default;
+    in property <ControlSize> size: ControlSize.md;
+    in property <FieldState> state: FieldState.default;
+    in property <bool> enabled: true;
+    in property <bool> searchable: false;
+    callback changed(value: string);
+    public function open() { if (root.enabled) { popup.show(); } }
+
+    private property <length> font-size: self.size == ControlSize.lg ? 16px : 14px;
+    private property <length> pad-y: self.size == ControlSize.sm ? 6px : self.size == ControlSize.lg ? 10px : 8px;
+    private property <length> pad-x: self.size == ControlSize.sm ? 10px : self.size == ControlSize.lg ? 16px : 12px;
+    private property <length> line: self.font-size * 1.4;
+    private property <FieldState> effective-state: self.error-message != "" ? FieldState.error : self.state;
+    private property <string> query;
+    /// The option highlighted from the keyboard while the list is open.
+    private property <string> active;
+    function choose(value: string) {
+        root.value = value;
+        root.changed(value);
+    }
+    frame-label: self.label;
+    frame-message: self.error-message != "" ? self.error-message : self.helper-text;
+    frame-state: self.effective-state;
+
+    pure function matches(option: SelectOption) -> bool {
+        // Hidden only when it neither matches the query nor is selected (Controls.tsx).
+        root.query == "" || option.value == root.value || ShellRuntime.contains-text(option.label, root.query)
+    }
+
+    if root.searchable: VerticalLayout {
+        padding-bottom: Theme.space-2;
+        search := TextField {
+            placeholder: "";
+            enabled: root.enabled;
+            text <=> root.query;
+        }
+    }
+    box := InputBox {
+        variant: root.variant;
+        state: root.effective-state;
+        enabled: root.enabled;
+        focus-visible: focus.focus-visible;
+        height: root.line + 2 * root.pad-y + 2px;
+        accessible-role: combobox;
+        accessible-label: root.label;
+        accessible-value: root.value;
+        accessible-enabled: root.enabled;
+        accessible-action-default => { if (root.enabled) { focus.focus(); popup.show(); } }
+        // The selected option's label (the placeholder when nothing is selected).
+        for option in root.options: Label {
+            visible: option.value == root.value;
+            x: root.pad-x + 1px;
+            width: parent.width - 2 * (root.pad-x + 1px) - 10px;
+            height: parent.height;
+            text: option.label;
+            font-size: root.font-size;
+            line-height-factor: 1.4;
+            overflow: elide;
+        }
+        if root.value == "": Label {
+            x: root.pad-x + 1px;
+            width: parent.width - 2 * (root.pad-x + 1px) - 10px;
+            height: parent.height;
+            text: root.placeholder;
+            font-size: root.font-size;
+            line-height-factor: 1.4;
+            overflow: elide;
+        }
+        // Chromium's menulist arrow: a 9x5 chevron 3px inside the right border.
+        Path {
+            x: parent.width - 13px;
+            y: (parent.height - 6px) / 2;
+            width: 10px;
+            height: 6px;
+            viewbox-width: 10;
+            viewbox-height: 6;
+            stroke: Theme.color.text;
+            stroke-width: 2px;
+            fill: transparent;
+            commands: "M 1 1 L 5 5 L 9 1";
+        }
+        focus := ButtonFocus {
+            enabled: root.enabled;
+            activated => { popup.show(); }
+        }
+        TouchArea {
+            enabled: root.enabled;
+            clicked => { focus.focus(); popup.show(); }
+        }
+        popup := PopupWindow {
+            x: 0;
+            y: parent.height + 2px;
+            width: parent.width;
+            // Long lists scroll instead of running off the screen.
+            height: min(list.preferred-height + 2px, 320px);
+            Rectangle {
+                background: Theme.color.surface;
+                border-width: 1px;
+                border-color: Theme.color.border;
+                border-radius: Theme.radius;
+                drop-shadow-blur: 30px;
+                drop-shadow-offset-y: 12px;
+                drop-shadow-color: Theme.color.shadow;
+                clip: true;
+                // Arrow keys move, Enter or Space chooses, Escape closes.
+                keys := FocusScope {
+                    init => {
+                        self.focus();
+                        root.active = root.value;
+                    }
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape) { popup.close(); return accept; }
+                        if (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                            root.active = ShellRuntime.step-option(root.options, root.query, root.value, root.active, event.text == Key.DownArrow ? 1 : -1);
+                            return accept;
+                        }
+                        if ((event.text == Key.Return || event.text == " ") && root.active != "") {
+                            root.choose(root.active);
+                            popup.close();
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+                Flickable {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 2px;
+                    height: parent.height - 2px;
+                    content-height: list.preferred-height;
+                    list := VerticalLayout {
+                        padding: 3px;
+                        for option in root.options: Rectangle {
+                            visible: root.matches(option);
+                            height: self.visible ? 30px : 0px;
+                            border-radius: Theme.radius;
+                            background: (option-touch.has-hover || option.value == root.active) && option.enabled ? Theme.color.accent-subtle : option.value == root.value ? Theme.color.surface-hover : transparent;
+                            opacity: option.enabled ? 1 : 0.6;
+                            Label { x: 8px; width: parent.width - 16px; text: option.label; font-size: root.font-size; overflow: elide; }
+                            option-touch := TouchArea {
+                                enabled: option.enabled;
+                                clicked => {
+                                    root.choose(option.value);
+                                    popup.close();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The native checkbox Chromium paints for `<input type=checkbox>` with
+/// `accent-color` (2px radius, contrasting check).
+component CheckboxBox inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> indeterminate;
+    in property <bool> enabled: true;
+    in property <color> accent;
+    private property <bool> filled: self.checked || self.indeterminate;
+    private property <color> mark: Theme.dark ? #3b3b3b : #ffffff;
+    border-radius: 2px;
+    border-width: self.filled && self.enabled ? 0 : 1px;
+    border-color: Theme.dark ? #858585 : #767676;
+    background: !self.enabled ? (Theme.dark ? #757575 : #cecece)
+        : self.filled ? self.accent
+        : Theme.dark ? #3b3b3b : #ffffff;
+    if root.checked && !root.indeterminate: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 20;
+        viewbox-height: 20;
+        stroke: root.enabled ? root.mark : (Theme.dark ? #3b3b3b : #f4f4f4);
+        stroke-width: root.width * 0.15;
+        fill: transparent;
+        commands: "M 4.6 10.7 L 8.2 14.2 L 15.6 5.8";
+    }
+    if root.indeterminate: Rectangle {
+        x: parent.width * 0.2;
+        y: parent.height * 0.425;
+        width: parent.width * 0.6;
+        height: parent.height * 0.15;
+        background: root.mark;
+    }
+}
+
+/// `.atelier-switch`: a pill track with a round knob.
+component SwitchTrack inherits Rectangle {
+    in property <bool> checked;
+    in property <color> accent;
+    border-radius: self.height / 2;
+    border-width: 1px;
+    border-color: self.checked ? self.accent : Theme.color.border-strong;
+    background: self.checked ? self.accent : Theme.color.surface-hover;
+    Rectangle {
+        // inset-block 2px; width calc(50% - 4px); left 2px or calc(50% + 2px).
+        x: root.checked ? root.width / 2 + 2px - 1px : 2px - 1px;
+        y: 2px - 1px;
+        width: root.width / 2 - 4px;
+        height: root.height - 4px;
+        border-radius: self.height / 2;
+        background: root.checked ? Theme.color.on-accent : Theme.color.text-muted;
+        animate x { duration: Theme.reduced-motion ? 0ms : 120ms; }
+    }
+}
+
+/// Checkbox and Switch share the toggle field layout (`.atelier-toggle-field`).
+component Toggle inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    in-out property <bool> checked;
+    /// Mixed state; clicking clears it, as the browser does.
+    in-out property <bool> indeterminate;
+    in property <bool> enabled: true;
+    in property <bool> error;
+    in property <ControlSize> size: ControlSize.md;
+    in property <bool> switch-control;
+    callback toggled(checked: bool);
+    private property <length> box: self.size == ControlSize.sm ? 16px : self.size == ControlSize.lg ? 24px : 20px;
+    private property <color> accent: self.error ? Theme.color.danger : Theme.color.accent;
+    private property <color> text-color: self.error ? Theme.color.danger : Theme.color.text;
+    function toggle() {
+        if (!root.enabled) { return; }
+        root.indeterminate = false;
+        root.checked = !root.checked;
+        root.toggled(root.checked);
+    }
+    opacity: self.enabled ? 1 : 0.55;
+    accessible-label: self.label;
+    accessible-checkable: true;
+    accessible-checked: self.checked;
+    accessible-enabled: self.enabled;
+    accessible-action-default => { self.toggle(); }
+    forward-focus: focus;
+
+    HorizontalLayout {
+    spacing: Theme.space-3;
+    alignment: start;
+    VerticalLayout {
+        alignment: start;
+        Rectangle {
+            width: root.switch-control ? (root.size == ControlSize.sm ? 32px : root.size == ControlSize.lg ? 48px : 40px) : root.box;
+            height: root.box;
+            if root.switch-control: SwitchTrack { checked: root.checked; accent: root.accent; }
+            if !root.switch-control: CheckboxBox { checked: root.checked; indeterminate: root.indeterminate; enabled: root.enabled; accent: root.accent; }
+            focus := ButtonFocus {
+                enabled: root.enabled;
+                activated => { root.toggle(); }
+            }
+            if focus.focus-visible: FocusRing { target-width: parent.width; target-height: parent.height; radius: root.switch-control ? parent.height / 2 : 2px; }
+        }
+    }
+    if root.label != "" || root.description != "": VerticalLayout {
+        alignment: start;
+        if root.label != "": Label { text: root.label; font-size: 14px; font-weight: 500; color: root.text-color; vertical-alignment: TextVerticalAlignment.top; }
+        if root.description != "": VerticalLayout {
+            padding-top: 6px;
+            Label { text: root.description; font-size: 12px; color: root.error ? Theme.color.danger : Theme.color.text-muted; vertical-alignment: TextVerticalAlignment.top; }
+        }
+    }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.not-allowed;
+        clicked => { focus.focus(); root.toggle(); }
+    }
+}
+
+export component Checkbox inherits Toggle {
+    switch-control: false;
+    accessible-role: checkbox;
+}
+
+export component Switch inherits Toggle {
+    switch-control: true;
+    accessible-role: switch;
+}

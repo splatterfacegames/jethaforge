@@ -1,8 +1,14 @@
 // Compiled by build.rs: validates the library and backs the crate's unit tests.
-import { Theme, Panel, Label } from "@jethaforge";
-export { Theme }
+import { Theme, ShellRuntime, SelectOption, Panel, Label, Button, Checkbox, Switch, TextField, Select } from "@jethaforge";
+export { Theme, ShellRuntime, SelectOption }
 
 export component TestWindow inherits Window {
+    in-out property <bool> grid <=> grid-box.checked;
+    in-out property <bool> snap <=> snap-switch.checked;
+    in-out property <string> name <=> name-field.text;
+    in-out property <string> fabric <=> fabric-select.value;
+    in-out property <int> saves;
+    out property <bool> mixed <=> mixed-box.indeterminate;
     width: 480px;
     height: 320px;
     default-font-family: Theme.font-sans;
@@ -11,5 +17,12 @@ export component TestWindow inherits Window {
         panel-title: "Objects";
         tools: [{ id: "fit", label: "Fit", enabled: true }];
         Label { text: "Body"; }
+        grid-box := Checkbox { label: "Show grid"; }
+        mixed-box := Checkbox { label: "Mixed"; indeterminate: true; }
+        snap-switch := Switch { label: "Snap to grid"; checked: true; }
+        name-field := TextField { label: "Project name"; }
+        fabric-select := Select { label: "Fabric"; options: [{ value: "cotton", label: "Cotton", enabled: true }, { value: "silk", label: "Silk", enabled: false }, { value: "denim", label: "Denim", enabled: true }]; }
+        Button { text: "Save"; clicked => { root.saves += 1; } }
+        Button { text: "Disabled save"; enabled: false; clicked => { root.saves += 100; } }
     }
 }

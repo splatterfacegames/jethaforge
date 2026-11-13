@@ -2,8 +2,10 @@
 //   with_library_paths(HashMap::from([("jethaforge".into(), PathBuf::from(env!("DEP_TOOLS_FRONTEND_SLINT_UI")))]))
 // and import with `import { Theme, Panel, ... } from "@jethaforge";`.
 // Globals the Rust side drives must be re-exported from the app's root file:
-//   export { Theme } from "@jethaforge";
+//   export { Theme, ShellRuntime } from "@jethaforge";
 export { Theme, Palette, Tokens } from "theme/theme.slint";
 export { Icons, Icon } from "icons.slint";
-export { Label, Paragraph, FontMetrics } from "text.slint";
+export { Label, Paragraph, FontMetrics, TextPlacement } from "text.slint";
+export { ShellRuntime } from "runtime.slint";
+export { ButtonVariant, ControlSize, FieldVariant, FieldState, GroupPosition, Spinner, Button, ButtonGroup, TextField, TextArea, SelectOption, Select, Checkbox, Switch } from "controls.slint";
 export { FocusRing, ButtonFocus, IconButton, Toolbar, ToolbarButton, PanelTool, PanelHeader, Panel, ScrollArea } from "primitives.slint";
