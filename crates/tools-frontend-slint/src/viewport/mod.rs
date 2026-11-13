@@ -9,8 +9,10 @@
 //!   map depth to wgpu's 0..1 range.
 
 pub mod camera3d;
+pub mod controller;
 pub mod math2d;
 pub mod pick;
+pub mod render;
 pub mod triangulate;
 pub mod types;
 

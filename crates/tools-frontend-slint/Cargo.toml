@@ -34,6 +34,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 slint = { workspace = true }
 glam = "0.32"
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "0.4"
+# The same wgpu 30 Slint links; adds WGSL shader input for the viewports.
+wgpu = { version = "30", default-features = false, features = ["wgsl"] }
 
 [dev-dependencies]
 i-slint-backend-testing = { git = "https://github.com/jethac/slint.git", rev = "56ba0eb37589ac315b8a6b91a36fb0d2da72a776", features = ["internal"] }

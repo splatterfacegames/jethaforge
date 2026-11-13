@@ -10,7 +10,7 @@
 //     }
 import { Theme } from "theme/theme.slint";
 import { Label, Paragraph } from "text.slint";
-import { FocusRing, ButtonFocus, PanelTool } from "primitives.slint";
+import { FocusRing, ButtonFocus, PanelTool, ScrollArea } from "primitives.slint";
 import { Button, ButtonVariant, ControlSize, Select, SelectOption } from "controls.slint";
 import { SearchInput } from "palette.slint";
 import { MenuBar } from "menus.slint";
@@ -309,12 +309,13 @@ export component DockSlot inherits Rectangle {
             vertical-stretch: 1;
             clip: true;
             // Failed content stays mounted but hidden, like PanelErrorBoundary.
-            Rectangle {
+            // Panels scroll (`overflow: auto`, 8px padding); viewports fill.
+            ScrollArea {
                 visible: !root.view.failed;
-                x: root.view.viewport ? 0 : 8px;
-                y: root.view.viewport ? 0 : 8px;
-                width: parent.width - (root.view.viewport ? 0 : 16px);
-                height: parent.height - (root.view.viewport ? 0 : 16px);
+                width: parent.width;
+                height: parent.height;
+                fill: root.view.viewport;
+                content-padding: root.view.viewport ? 0px : 8px;
                 @children
             }
             // `PanelErrorBoundary`
