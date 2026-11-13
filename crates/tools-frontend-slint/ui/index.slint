@@ -1,11 +1,17 @@
 // @jethaforge: the Slint shell library. Register it in the app's build.rs:
 //   with_library_paths(HashMap::from([("jethaforge".into(), PathBuf::from(env!("DEP_TOOLS_FRONTEND_SLINT_UI")))]))
 // and import with `import { Theme, Panel, ... } from "@jethaforge";`.
-// Globals the Rust side drives must be re-exported from the app's root file:
-//   export { Theme, ShellRuntime } from "@jethaforge";
+// The app's root file must re-export the library so the globals and structs
+// the Rust side drives are generated: `export * from "@jethaforge";`.
 export { Theme, Palette, Tokens } from "theme/theme.slint";
 export { Icons, Icon } from "icons.slint";
 export { Label, Paragraph, FontMetrics, TextPlacement } from "text.slint";
 export { ShellRuntime } from "runtime.slint";
-export { ButtonVariant, ControlSize, FieldVariant, FieldState, GroupPosition, Spinner, Button, ButtonGroup, TextField, TextArea, SelectOption, Select, Checkbox, Switch } from "controls.slint";
-export { FocusRing, ButtonFocus, IconButton, Toolbar, ToolbarButton, PanelTool, PanelHeader, Panel, ScrollArea } from "primitives.slint";
+export { ShellCommands, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition } from "commands.slint";
+export { ButtonVariant, ControlSize, FieldVariant, FieldState, GroupPosition, Spinner, Button, ButtonGroup, TextField, TextArea, SelectOption, Select, Checkbox, Switch, CheckboxBox } from "controls.slint";
+export { FocusRing, ButtonFocus, IconButton, Toolbar, ToolbarButton, PanelTool, PanelHeader, Panel, ScrollArea, FitScrollArea } from "primitives.slint";
+export { DialogSpinner, DialogButtonKind, DialogButton, DialogIconButton, ModalSize, ModalPlacement, DialogAction, Modal, ModalMessage, ConfirmModal, AboutDialog, ToastKind, ToastEntry, ToastLayer } from "dialogs.slint";
+export { MenuBar, ContextMenu } from "menus.slint";
+export { SearchInput, CommandPalette } from "palette.slint";
+export { SettingKind, SettingFieldView, SettingsSection, ShellSettings, SettingsScreen } from "settings.slint";
+export { HeaderTool, ShellToasts, ShellHeader, StatusBar, WorkspaceShell } from "shell.slint";

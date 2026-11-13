@@ -1,0 +1,228 @@
+// WorkspaceShell: header (brand, menus, tools, command search, settings),
+// workspace body and status bar, ported from WorkspaceShell.tsx and the
+// `.atelier-shell`, `.atelier-header` and `.atelier-status` rules.
+// The docking workspace fills the body (`@children`).
+import { Theme } from "theme/theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { Label } from "text.slint";
+import { FocusRing, ButtonFocus, IconButton } from "primitives.slint";
+import { ShellRuntime } from "runtime.slint";
+import { ShellCommands } from "commands.slint";
+import { MenuBar } from "menus.slint";
+import { CommandPalette } from "palette.slint";
+import { SettingsScreen, ShellSettings } from "settings.slint";
+import { ToastLayer, ToastEntry } from "dialogs.slint";
+import { ContextMenu } from "menus.slint";
+
+/// An icon button in the header toolbar (`headerTools`).
+export struct HeaderTool {
+    id: string,
+    label: string,
+    icon: image,
+}
+
+/// Per window toast stack, filled by `ToastManager` (Rust).
+export global ShellToasts {
+    in property <[ToastEntry]> toasts;
+    callback dismiss(id: string);
+    callback action(id: string);
+    callback hover-changed(id: string, hovered: bool);
+}
+
+/// `.atelier-command-trigger`: opens the palette. In the header it sits in
+/// a `.atelier-toolbar`, whose `button { background: transparent; border: 0 }`
+/// rule is more specific than the trigger's border and fill, so React draws
+/// it bare; so does this.
+component CommandTrigger inherits Rectangle {
+    in property <string> shortcut-hint;
+    callback clicked();
+    border-radius: Theme.radius;
+    preferred-width: 190px;
+    min-width: 0px;
+    horizontal-stretch: 0;
+    height: layout.preferred-height;
+    accessible-role: button;
+    accessible-label: "Search commands";
+    accessible-action-default => { self.clicked(); }
+    forward-focus: focus;
+    focus := ButtonFocus { activated => { root.clicked(); } }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    layout := HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        padding-top: 5px;
+        padding-bottom: 5px;
+        spacing: 7px;
+        cross-axis-alignment: center;
+        // `.atelier-shell button { color: inherit }` outranks the trigger's
+        // muted colour; only the kbd keeps it.
+        Icon { icon: Icons.search; size: 15px; color: Theme.color.text; }
+        Label {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            text: "Search commands";
+            overflow: elide;
+        }
+        Label {
+            horizontal-stretch: 0;
+            text: root.shortcut-hint;
+            font-family: Theme.font-mono;
+            font-size: 10px;
+            color: Theme.color.text-muted;
+        }
+    }
+    if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
+}
+
+/// `.atelier-header`: brand, menus, header tools, command search and the
+/// settings button.
+export component ShellHeader inherits Rectangle {
+    in property <string> title-text: "Workspace";
+    in property <[HeaderTool]> header-tools;
+    in property <string> command-shortcut-hint: "Ctrl K";
+    callback header-tool-clicked(id: string);
+    /// Opens a menu of the menu bar (parity scenarios and tests).
+    public function show-menu(index: int) { menus.show-menu(index); }
+    min-height: Theme.header-height;
+    background: Theme.color.surface;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.color.border; }
+    HorizontalLayout {
+        padding-left: Theme.space-3;
+        padding-right: Theme.space-3;
+        padding-top: 4px;
+        padding-bottom: 5px;
+        spacing: Theme.space-3;
+        // Long names yield space; menus and command access stay.
+        HorizontalLayout {
+            spacing: 6px;
+            cross-axis-alignment: center;
+            horizontal-stretch: 0;
+            Icon { icon: Icons.box; size: 17px; }
+            Label {
+                text: root.title-text;
+                font-weight: 700;
+                letter-spacing: -0.12px;
+                overflow: elide;
+                max-width: 170px;
+                min-width: 0px;
+            }
+        }
+        menus := MenuBar { horizontal-stretch: 0; }
+        Rectangle { horizontal-stretch: 1; }
+        HorizontalLayout {
+            spacing: 4px;
+            cross-axis-alignment: center;
+            accessible-role: groupbox;
+            accessible-label: "Application tools";
+            for tool in root.header-tools: IconButton {
+                icon: tool.icon;
+                label: tool.label;
+                clicked => { root.header-tool-clicked(tool.id); }
+            }
+            CommandTrigger {
+                shortcut-hint: root.command-shortcut-hint;
+                clicked => { ShellCommands.palette-open = true; }
+            }
+            if ShellSettings.available: IconButton {
+                icon: Icons.settings;
+                label: "Workspace settings";
+                clicked => { ShellSettings.request-open(); }
+            }
+        }
+    }
+}
+
+/// `.atelier-status`: 24px, 10px muted text, items split by rules.
+export component StatusBar inherits Rectangle {
+    in property <[string]> items;
+    height: 24px;
+    background: Theme.color.surface;
+    accessible-role: content-info;
+    accessible-label: "Application status";
+    Rectangle { y: 0; height: 1px; background: Theme.color.border; }
+    HorizontalLayout {
+        padding-top: 1px;
+        padding-left: Theme.space-3;
+        padding-right: Theme.space-3;
+        alignment: start;
+        for item[index] in root.items: HorizontalLayout {
+            padding-left: index == 0 ? 0px : Theme.space-3;
+            spacing: Theme.space-3;
+            cross-axis-alignment: center;
+            if index > 0: Rectangle { width: 1px; height: 10px * 1.35; background: Theme.color.border; }
+            Label { text: item; font-size: 10px; color: Theme.color.text-muted; }
+        }
+    }
+}
+
+/// `WorkspaceShell`: an application window. Inherit it
+/// (`export component AppWindow inherits WorkspaceShell { ... }`); its children
+/// fill the workspace between the header and the status bar.
+export component WorkspaceShell inherits Window {
+    /// The project or document name in the header (`title` in WorkspaceShell.tsx).
+    in property <string> title-text: "Workspace";
+    in property <[HeaderTool]> header-tools;
+    /// Status bar items; the shell spaces them and draws separators.
+    in property <[string]> status;
+    /// "Ctrl K" (or "⌘K" on macOS).
+    in property <string> command-shortcut-hint: "Ctrl K";
+    callback header-tool-clicked(id: string);
+
+    background: Theme.color.canvas;
+    default-font-family: Theme.font-sans;
+    title: self.window-title;
+    /// The native title bar text; defaults to the header title.
+    in property <string> window-title: self.title-text;
+
+    init => {
+        ShellRuntime.window-width = self.width;
+        ShellRuntime.window-height = self.height;
+    }
+    changed width => { ShellRuntime.window-width = self.width; }
+    changed height => { ShellRuntime.window-height = self.height; }
+
+    shortcuts := FocusScope {
+        width: 100%;
+        height: 100%;
+        init => { self.focus(); }
+        // Ctrl+K (Cmd+K) opens the palette unless a dialog is open.
+        capture-key-pressed(event) => {
+            if ((event.text == "k" || event.text == "K") && event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift
+                && ShellRuntime.modal-depth == 0) {
+                ShellCommands.palette-open = true;
+                return accept;
+            }
+            reject
+        }
+        VerticalLayout {
+            width: 100%;
+            height: 100%;
+            ShellHeader {
+                title-text: root.title-text;
+                header-tools: root.header-tools;
+                command-shortcut-hint: root.command-shortcut-hint;
+                header-tool-clicked(id) => { root.header-tool-clicked(id); }
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                @children
+            }
+            StatusBar { items: root.status; }
+        }
+    }
+
+    CommandPalette { open <=> ShellCommands.palette-open; }
+    SettingsScreen { }
+    // `ShellWindow::show_context_menu` shows this one.
+    context-menu := ContextMenu {
+        items: ShellCommands.context-items;
+        property <int> serial: ShellCommands.context-serial;
+        changed serial => { self.show(ShellCommands.context-x * 1px, ShellCommands.context-y * 1px); }
+    }
+    ToastLayer {
+        toasts: ShellToasts.toasts;
+        dismiss(id) => { ShellToasts.dismiss(id); }
+        action(id) => { ShellToasts.action(id); }
+        hover-changed(id, hovered) => { ShellToasts.hover-changed(id, hovered); }
+    }
+}

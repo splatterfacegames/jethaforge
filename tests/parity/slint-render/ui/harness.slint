@@ -1,7 +1,8 @@
 // One window that shows a single parity scenario; ids match ../scenarios.json
 // and the React side (../react/scenarios.tsx). Keep both in step.
-import { Theme, ShellRuntime, SelectOption, Panel, Toolbar, ToolbarButton, IconButton, Icons, Label, Button, ButtonVariant, ControlSize, ButtonGroup, GroupPosition, TextField, TextArea, Select, Checkbox, Switch, FieldVariant } from "@jethaforge";
-export { Theme, ShellRuntime, SelectOption }
+import { Theme, ShellRuntime, Panel, Toolbar, ToolbarButton, IconButton, Icons, Label, Button, ButtonVariant, ControlSize, ButtonGroup, GroupPosition, TextField, TextArea, Select, Checkbox, Switch, FieldVariant, ShellHeader, StatusBar, ContextMenu, Modal, ModalMessage, ConfirmModal, DialogButtonKind, ToastLayer, CommandPalette, SettingsScreen, ShellCommands, ShellToasts } from "@jethaforge";
+// The globals and structs the Rust side drives.
+export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption } from "@jethaforge";
 
 component PanelScenario inherits Panel {
     panel-title: "Objects";
@@ -159,11 +160,83 @@ component TogglesScenario inherits VerticalLayout {
     }
 }
 
+// Dialogs, menus and the shell chrome. Rust (src/main.rs) fills the commands,
+// toasts and settings with the same sample data as ../react/scenarios.tsx.
+
+component HeaderScenario inherits VerticalLayout {
+    in property <bool> open-first-menu;
+    alignment: start;
+    header := ShellHeader { title-text: "Atelier"; }
+    // React opens the menu with a click after mounting.
+    Timer {
+        interval: 30ms;
+        running: root.open-first-menu;
+        triggered => { header.show-menu(0); self.running = false; }
+    }
+}
+
+component StatusScenario inherits VerticalLayout {
+    alignment: start;
+    StatusBar { items: ["Ready", "3 objects", "Zoom 100%"]; }
+}
+
+component ContextMenuScenario inherits Rectangle {
+    menu := ContextMenu { items: ShellCommands.context-items; }
+    Timer {
+        interval: 30ms;
+        running: true;
+        triggered => { menu.show(24px, 20px); self.running = false; }
+    }
+}
+
+component ModalScenario inherits Rectangle {
+    Modal {
+        open: true;
+        title: "Export";
+        footer-actions: [
+            { id: "cancel", label: "Cancel", kind: DialogButtonKind.default, enabled: true, loading: false },
+            { id: "export", label: "Export", kind: DialogButtonKind.confirm, enabled: true, loading: false },
+        ];
+        ModalMessage { text: "Export the selection as an SVG file."; }
+    }
+}
+
+component ConfirmScenario inherits Rectangle {
+    ConfirmModal {
+        open: true;
+        title: "Delete layer";
+        message: "This cannot be undone.";
+        confirm-text: "Delete";
+        danger: true;
+    }
+}
+
+component ToastsScenario inherits Rectangle {
+    ToastLayer {
+        toasts: ShellToasts.toasts;
+    }
+}
+
+component PaletteScenario inherits Rectangle {
+    CommandPalette { open: true; }
+}
+
+component SettingsScenario inherits Rectangle {
+    SettingsScreen { }
+}
+
 export component Harness inherits Window {
     in property <string> scenario;
     default-font-family: Theme.font-sans;
     default-font-size: Theme.font-size;
-    init => { Theme.reduced-motion = true; }
+    init => {
+        Theme.reduced-motion = true;
+        ShellRuntime.window-width = self.width;
+        ShellRuntime.window-height = self.height;
+    }
+    // Overlays cover the whole window, as in WorkspaceShell.
+    changed width => { ShellRuntime.window-width = self.width; }
+    changed height => { ShellRuntime.window-height = self.height; }
     background: Theme.color.canvas;
     if root.scenario == "typography": TypographyScenario { }
     if root.scenario == "panel": PanelScenario { }
@@ -176,4 +249,13 @@ export component Harness inherits Window {
     if root.scenario == "textarea": TextareaScenario { }
     if root.scenario == "select": SelectScenario { }
     if root.scenario == "toggles": TogglesScenario { }
+    if root.scenario == "header": HeaderScenario { }
+    if root.scenario == "menu-open": HeaderScenario { open-first-menu: true; }
+    if root.scenario == "status-bar": StatusScenario { }
+    if root.scenario == "context-menu": ContextMenuScenario { }
+    if root.scenario == "modal": ModalScenario { }
+    if root.scenario == "confirm": ConfirmScenario { }
+    if root.scenario == "toasts": ToastsScenario { }
+    if root.scenario == "palette": PaletteScenario { }
+    if root.scenario == "settings": SettingsScenario { }
 }

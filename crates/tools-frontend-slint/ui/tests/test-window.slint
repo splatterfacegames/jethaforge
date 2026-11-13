@@ -1,6 +1,7 @@
 // Compiled by build.rs: validates the library and backs the crate's unit tests.
-import { Theme, ShellRuntime, SelectOption, Panel, Label, Button, Checkbox, Switch, TextField, Select } from "@jethaforge";
-export { Theme, ShellRuntime, SelectOption }
+import { Theme, Panel, Label, Button, Checkbox, Switch, TextField, Select, WorkspaceShell, Modal, ConfirmModal, ModalMessage, DialogButtonKind } from "@jethaforge";
+// The globals and structs the Rust side drives (see README "Using the library").
+export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption } from "@jethaforge";
 
 export component TestWindow inherits Window {
     in-out property <bool> grid <=> grid-box.checked;
@@ -24,5 +25,38 @@ export component TestWindow inherits Window {
         fabric-select := Select { label: "Fabric"; options: [{ value: "cotton", label: "Cotton", enabled: true }, { value: "silk", label: "Silk", enabled: false }, { value: "denim", label: "Denim", enabled: true }]; }
         Button { text: "Save"; clicked => { root.saves += 1; } }
         Button { text: "Disabled save"; enabled: false; clicked => { root.saves += 100; } }
+    }
+}
+
+/// The shell with its dialogs, for the dialog and menu tests.
+export component ShellTestWindow inherits WorkspaceShell {
+    in-out property <bool> modal-open;
+    in-out property <bool> confirm-open;
+    in-out property <int> confirms;
+    in-out property <string> last-footer;
+    width: 900px;
+    height: 600px;
+    title-text: "Test project";
+    status: ["Ready", "3 objects"];
+    Button { text: "Open modal"; clicked => { root.modal-open = true; } }
+    Modal {
+        open: root.modal-open;
+        title: "Export";
+        footer-actions: [
+            { id: "cancel", label: "Cancel", kind: DialogButtonKind.default, enabled: true, loading: false },
+            { id: "export", label: "Export", kind: DialogButtonKind.confirm, enabled: true, loading: false },
+        ];
+        close-requested => { root.modal-open = false; }
+        footer-action(id) => { root.last-footer = id; }
+        ModalMessage { text: "Export the selection as SVG."; }
+    }
+    ConfirmModal {
+        open: root.confirm-open;
+        title: "Delete layer";
+        message: "This cannot be undone.";
+        confirm-text: "Delete";
+        danger: true;
+        close-requested => { root.confirm-open = false; }
+        confirmed => { root.confirms += 1; root.confirm-open = false; }
     }
 }

@@ -8,7 +8,9 @@ use std::{cell::RefCell, collections::VecDeque, path::PathBuf, rc::Rc, time::Dur
 
 use serde::Deserialize;
 use slint::ComponentHandle;
-use tools_frontend_slint::{ShellWindow, ThemeName};
+use tools_frontend_slint::settings::{SettingField, SettingKind as FieldKind, SettingScope, SettingsCategory, SettingsDraft, SettingsRegistration};
+use tools_frontend_slint::toasts::{ToastAction, ToastKind as Kind, ToastOptions};
+use tools_frontend_slint::{Action, Commands, Menu, MenuItem, ShellWindow, ThemeName};
 
 slint::include_modules!();
 tools_frontend_slint::shell_window!(Harness);
@@ -48,6 +50,15 @@ fn main() {
 
     let window = Harness::new().unwrap();
     window.install_runtime();
+    let commands = sample_commands();
+    window.set_commands(commands.clone());
+    window.show_context_menu(&commands, &[MenuItem::of("file.new"), MenuItem::of("file.open"), MenuItem::separator("sep"), MenuItem::of("file.export"), MenuItem::of("file.print")], 24.0, 20.0);
+    let toasts = tools_frontend_slint::install_toasts(&window);
+    toasts.show("Project saved to disk.", ToastOptions::kind(Kind::Success).title("Saved").duration(None));
+    toasts.show("The export could not be written.", ToastOptions::kind(Kind::Error).duration(None).action(ToastAction::new("Retry", || {})));
+    toasts.show("Autosave is on.", ToastOptions::kind(Kind::Info).duration(None).dismissible(false));
+    let settings = tools_frontend_slint::install_settings(&window, sample_settings(), SettingsDraft::new());
+    settings.open();
     let jobs = Rc::new(RefCell::new(jobs));
     let weak = window.as_weak();
     // One job per tick: apply, let the window resize and paint, then snapshot.
@@ -60,6 +71,8 @@ fn main() {
             return;
         };
         window.set_theme(theme);
+        // Scenarios are torn down without closing their modals; start each from zero.
+        window.global::<ShellRuntime>().set_modal_depth(0);
         window.set_scenario(scenario.id.as_str().into());
         window.window().set_size(slint::LogicalSize::new(scenario.width as f32, scenario.height as f32));
         let weak = window.as_weak();
@@ -89,4 +102,64 @@ fn write_png(path: &std::path::Path, width: u32, height: u32, rgba: &[u8]) {
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     encoder.write_header().unwrap().write_image_data(rgba).unwrap();
+}
+
+/// The sample actions and menus of ../react/scenarios.tsx.
+fn sample_commands() -> std::rc::Rc<Commands> {
+    std::rc::Rc::new(Commands::new(
+        vec![
+            Action::new("file.new", "New project").shortcut("Ctrl N"),
+            Action::new("file.open", "Open…").shortcut("Ctrl O"),
+            Action::new("file.export", "Export SVG").aliases(["vector"]),
+            Action::new("file.print", "Print").disabled(Some("No printer connected")),
+            Action::new("edit.undo", "Undo").shortcut("Ctrl Z"),
+            Action::new("view.grid", "Toggle grid").shortcut("G"),
+        ],
+        vec![
+            Menu::new(
+                "file",
+                "File",
+                vec![
+                    MenuItem::of("file.new"),
+                    MenuItem::of("file.open"),
+                    MenuItem::submenu("recent", "Open recent", vec![MenuItem::of("file.open")]),
+                    MenuItem::separator("sep"),
+                    MenuItem::of("file.export"),
+                    MenuItem::of("file.print"),
+                ],
+            ),
+            Menu::new("edit", "Edit", vec![MenuItem::of("edit.undo")]),
+            Menu::new("view", "View", vec![MenuItem::of("view.grid")]),
+        ],
+    ))
+}
+
+/// The sample settings of ../react/scenarios.tsx.
+fn sample_settings() -> SettingsRegistration {
+    let mut registration = SettingsRegistration::new(
+        "parity",
+        1,
+        vec![
+            SettingsCategory {
+                id: "general".into(),
+                label: "General".into(),
+                description: None,
+                fields: vec![
+                    SettingField::new("theme", "Theme", SettingScope::Device, FieldKind::Choice { default: "light".into(), choices: vec![("light".into(), "Light".into()), ("dark".into(), "Dark".into())] }),
+                    SettingField::new("autosave", "Autosave", SettingScope::Operator, FieldKind::Boolean { default: true }).description("Save while you work."),
+                ],
+            },
+            SettingsCategory {
+                id: "editor".into(),
+                label: "Editor".into(),
+                description: Some("Applies to every project.".into()),
+                fields: vec![
+                    SettingField::new("grid", "Grid size", SettingScope::Device, FieldKind::Number { default: 10.0, min: 1.0, max: 100.0, step: None }).description("Millimetres between grid lines."),
+                    SettingField::new("units", "Units label", SettingScope::Device, FieldKind::Text { default: String::new(), placeholder: Some("mm".into()) }),
+                ],
+            },
+        ],
+    );
+    registration.store = Some(std::sync::Arc::new(tools_frontend_slint::preferences::MemoryPreferenceStore::new()));
+    registration
 }

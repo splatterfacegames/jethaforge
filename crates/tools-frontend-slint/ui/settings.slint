@@ -1,0 +1,313 @@
+// SettingsScreen, ported from SettingsScreen.tsx and `.atelier-settings*` in
+// styles.css. The draft, validation and persistence live in Rust
+// (`tools_frontend_slint::settings::SettingsController`), which publishes the
+// visible sections through the `ShellSettings` global.
+import { Theme } from "theme/theme.slint";
+import { Label, Paragraph, FontMetrics, TextPlacement } from "text.slint";
+import { FocusRing, ButtonFocus, FitScrollArea } from "primitives.slint";
+import { CheckboxBox, Select, SelectOption, ControlSize } from "controls.slint";
+import { SearchInput } from "palette.slint";
+import { ShellRuntime } from "runtime.slint";
+
+export enum SettingKind { boolean, text, number, choice }
+
+export struct SettingFieldView {
+    id: string,
+    label: string,
+    description: string,
+    kind: SettingKind,
+    checked: bool,
+    text: string,
+    placeholder: string,
+    choices: [SelectOption],
+    /// Validation message; replaces the description when set.
+    error: string,
+}
+
+export struct SettingsSection {
+    key: string,
+    label: string,
+    description: string,
+    fields: [SettingFieldView],
+}
+
+/// Per window. `SettingsController` (Rust) fills it and handles the callbacks.
+export global ShellSettings {
+    in-out property <bool> open;
+    /// Sections whose fields match the query.
+    in property <[SettingsSection]> sections;
+    in property <string> active-key;
+    in property <string> save-error;
+    in property <bool> saving;
+    in-out property <string> query;
+    callback query-edited(query: string);
+    callback select-section(key: string);
+    callback value-changed(field-id: string, checked: bool, text: string);
+    callback save();
+    callback cancel();
+    callback reset();
+    /// The settings button and the palette's Settings action.
+    callback request-open();
+    /// Set once a `SettingsController` is installed; shows the settings button.
+    in property <bool> available;
+}
+
+/// `.atelier-settings__footer button` and the category buttons.
+component PlainButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> framed: true;
+    in property <bool> pressed;
+    in property <bool> enabled: true;
+    callback clicked();
+    border-radius: Theme.radius;
+    border-width: self.framed ? 1px : 0px;
+    border-color: Theme.color.border;
+    background: self.pressed ? Theme.color.accent-subtle : self.framed ? Theme.color.surface-raised : transparent;
+    min-width: label.preferred-width + (self.framed ? 20px : 16px);
+    height: Theme.font-size * Theme.line-height + (self.framed ? 14px : 12px);
+    accessible-role: button;
+    accessible-label: self.text;
+    accessible-enabled: self.enabled;
+    accessible-action-default => { if (self.enabled) { self.clicked(); } }
+    forward-focus: focus;
+    focus := ButtonFocus {
+        enabled: root.enabled;
+        activated => { root.clicked(); }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.not-allowed;
+        clicked => { root.clicked(); }
+    }
+    label := Label {
+        x: root.framed ? 10px : 8px;
+        width: parent.width - (root.framed ? 20px : 16px);
+        text: root.text;
+        color: root.pressed ? Theme.color.accent : Theme.color.text;
+        overflow: elide;
+    }
+    if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
+}
+
+/// `.atelier-setting-field > input` and the header search box: 6px 8px padding,
+/// 1px border, surface-raised.
+component FramedInput inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <string> label;
+    in property <bool> invalid;
+    callback edited(text: string);
+    public function focus-input() { input.focus-input(); }
+    border-width: 1px;
+    border-radius: Theme.radius;
+    border-color: Theme.color.border;
+    background: Theme.color.surface-raised;
+    height: Theme.font-size * Theme.line-height + 14px;
+    input := SearchInput {
+        x: 9px;
+        width: parent.width - 18px;
+        height: parent.height;
+        font-size: Theme.font-size;
+        text <=> root.text;
+        placeholder: root.placeholder;
+        label: root.label;
+        edited(text) => { root.edited(text); }
+    }
+}
+
+component SettingField inherits VerticalLayout {
+    in property <SettingFieldView> field;
+    spacing: 5px;
+    padding-bottom: 14px;
+    private property <length> control-width: min(340px, self.width);
+    if root.field.kind == SettingKind.boolean: Rectangle {
+        height: Theme.font-size * Theme.line-height;
+        accessible-role: checkbox;
+        accessible-label: root.field.label;
+        accessible-checked: root.field.checked;
+        accessible-action-default => { ShellSettings.value-changed(root.field.id, !root.field.checked, ""); }
+        forward-focus: box-focus;
+        box-focus := ButtonFocus {
+            activated => { ShellSettings.value-changed(root.field.id, !root.field.checked, ""); }
+        }
+        // `<input type=checkbox>` (13px, margin 3px 3px 3px 4px) then " label".
+        CheckboxBox {
+            x: 4px;
+            y: (parent.height - 13px) / 2 + 1px;
+            width: 13px;
+            height: 13px;
+            checked: root.field.checked;
+            accent: Theme.color.accent;
+            if box-focus.focus-visible: FocusRing { target-width: 13px; target-height: 13px; offset: 0px; radius: 2px; }
+        }
+        Label { x: 23px; text: root.field.label; }
+        TouchArea {
+            width: 23px + parent.width;
+            clicked => { box-focus.focus(); ShellSettings.value-changed(root.field.id, !root.field.checked, ""); }
+        }
+    }
+    if root.field.kind != SettingKind.boolean: Label { text: root.field.label; }
+    if root.field.kind == SettingKind.text || root.field.kind == SettingKind.number: HorizontalLayout {
+        alignment: start;
+        FramedInput {
+            width: root.control-width;
+            text: root.field.text;
+            placeholder: root.field.placeholder;
+            label: root.field.label;
+            invalid: root.field.error != "";
+            edited(text) => { ShellSettings.value-changed(root.field.id, false, text); }
+        }
+    }
+    if root.field.kind == SettingKind.choice: HorizontalLayout {
+        alignment: start;
+        Select {
+            width: root.control-width;
+            size: ControlSize.sm;
+            label: "";
+            options: root.field.choices;
+            value: root.field.text;
+            changed(value) => { ShellSettings.value-changed(root.field.id, false, value); }
+        }
+    }
+    if root.field.description != "" || root.field.error != "": Paragraph {
+        // <small>: smaller than the 12px shell text.
+        text: root.field.error != "" ? root.field.error : root.field.description;
+        font-size: 10px;
+        color: root.field.error != "" ? Theme.color.danger : Theme.color.text-muted;
+    }
+}
+
+/// `SettingsScreen`. Place it as a direct child of the Window (WorkspaceShell
+/// does). Shown while `ShellSettings.open`.
+export component SettingsScreen {
+    width: 100%;
+    height: 100%;
+    private property <bool> counted;
+    function sync() {
+        if (ShellSettings.open && !self.counted) {
+            self.counted = true;
+            ShellRuntime.modal-depth += 1;
+            popup.show();
+        } else if (!ShellSettings.open && self.counted) {
+            self.counted = false;
+            ShellRuntime.modal-depth -= 1;
+            popup.close();
+        }
+    }
+    private property <bool> open: ShellSettings.open;
+    init => { self.sync(); }
+    changed open => { self.sync(); }
+
+    popup := PopupWindow {
+        x: ShellRuntime.window-width > 0 ? -root.absolute-position.x : 0;
+        y: ShellRuntime.window-height > 0 ? -root.absolute-position.y : 0;
+        width: ShellRuntime.window-width > 0 ? ShellRuntime.window-width : root.width;
+        height: ShellRuntime.window-height > 0 ? ShellRuntime.window-height : root.height;
+        close-policy: PopupClosePolicy.no-auto-close;
+
+        backdrop := Rectangle {
+            background: Theme.backdrop;
+            TouchArea { clicked => { ShellSettings.cancel(); } }
+            FocusScope {
+                capture-key-pressed(event) => {
+                    if (event.text == Key.Escape) { ShellSettings.cancel(); return accept; }
+                    reject
+                }
+                dialog := Rectangle {
+                    private property <length> natural: 2px + header.preferred-height + 1px + max(220px, fields.preferred-height) + 1px + footer.preferred-height;
+                    width: min(720px, backdrop.width - 40px);
+                    height: min(self.natural, min(620px, backdrop.height - 40px));
+                    x: (backdrop.width - self.width) / 2;
+                    y: (backdrop.height - self.height) / 2;
+                    background: Theme.color.surface;
+                    border-width: 1px;
+                    border-color: Theme.color.border;
+                    border-radius: 7px;
+                    drop-shadow-offset-y: 18px;
+                    drop-shadow-blur: 50px;
+                    drop-shadow-color: Theme.color.shadow;
+                    accessible-role: groupbox;
+                    accessible-label: "Settings";
+                    clip: true;
+                    TouchArea { }
+                    VerticalLayout {
+                        padding: 1px;
+                        header := HorizontalLayout {
+                            padding: 10px;
+                            spacing: Theme.space-2;
+                            cross-axis-alignment: center;
+                            Label { text: "Settings"; font-size: 14px; font-weight: 700; }
+                            Rectangle { horizontal-stretch: 1; }
+                            FramedInput {
+                                width: min(270px, header.width * 0.5);
+                                text <=> ShellSettings.query;
+                                placeholder: "Search settings";
+                                label: "Search settings";
+                                init => { self.focus-input(); }
+                                edited(text) => { ShellSettings.query-edited(text); }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.color.border; }
+                        HorizontalLayout {
+                            vertical-stretch: 1;
+                            min-height: 220px;
+                            VerticalLayout {
+                                width: 159px;
+                                padding: 8px;
+                                alignment: start;
+                                accessible-role: navigation;
+                                accessible-label: "Settings categories";
+                                for section in ShellSettings.sections: PlainButton {
+                                    framed: false;
+                                    text: section.label;
+                                    pressed: section.key == ShellSettings.active-key;
+                                    clicked => { ShellSettings.select-section(section.key); }
+                                }
+                            }
+                            Rectangle { width: 1px; background: Theme.color.border; }
+                            fields := FitScrollArea {
+                                horizontal-stretch: 1;
+                                        content-padding: 14px;
+                                for section in ShellSettings.sections: VerticalLayout {
+                                    visible: section.key == ShellSettings.active-key;
+                                    height: self.visible ? self.preferred-height : 0px;
+                                    Label {
+                                        // h3: 1.17em bold, margin 0 0 10px.
+                                        text: section.label;
+                                        font-size: Theme.font-size * 1.17;
+                                        font-weight: 700;
+                                    }
+                                    Rectangle { height: section.description != "" ? 12px : 10px; }
+                                    if section.description != "": Paragraph { text: section.description; }
+                                    if section.description != "": Rectangle { height: 12px; }
+                                    for field in section.fields: SettingField { field: field; }
+                                }
+                                if ShellSettings.sections.length == 0: Paragraph {
+                                    text: "No settings match “" + ShellSettings.query + "”.";
+                                }
+                                if ShellSettings.save-error != "": Paragraph {
+                                    text: ShellSettings.save-error;
+                                    color: Theme.color.danger;
+                                    accessible-role: text;
+                                }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.color.border; }
+                        footer := HorizontalLayout {
+                            padding: 10px;
+                            spacing: Theme.space-2;
+                            PlainButton { text: "Restore defaults"; clicked => { ShellSettings.reset(); } }
+                            Rectangle { horizontal-stretch: 1; }
+                            PlainButton { text: "Cancel"; clicked => { ShellSettings.cancel(); } }
+                            PlainButton {
+                                text: ShellSettings.saving ? "Saving…" : "Save";
+                                enabled: !ShellSettings.saving;
+                                clicked => { ShellSettings.save(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -65,9 +65,12 @@ export component Label {
     accessible-role: AccessibleRole.text;
     accessible-label: self.text;
 
+    // Chromium snaps the baseline to a whole pixel of the window, not of the
+    // label, so labels laid out at fractional positions snap the same way.
+    private property <length> origin-y: self.absolute-position.y;
     glyphs := Text {
         x: 0px;
-        y: TextPlacement.glyph-top(root.font-size, root.line-height, root.line-top);
+        y: TextPlacement.glyph-top(root.font-size, root.line-height, root.origin-y + root.line-top) - root.origin-y;
         width: root.width;
         height: root.px * (FontMetrics.ascent + FontMetrics.descent) * 1px;
         text: root.text;

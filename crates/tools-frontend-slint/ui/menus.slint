@@ -1,0 +1,423 @@
+// MenuBar and ContextMenu, ported from MenuBar.tsx, ContextMenu.tsx and the
+// `.atelier-menu-bar` / `.atelier-menu-popup` rules in styles.css.
+//
+// The popup keeps keyboard focus on one FocusScope and tracks the active item
+// itself (like aria-activedescendant) instead of focusing each item.
+import { Theme } from "theme/theme.slint";
+import { Label } from "text.slint";
+import { FocusRing, ButtonFocus } from "primitives.slint";
+import { ShellRuntime } from "runtime.slint";
+import { ShellCommands, MenuItemKind, MenuEntry, MenuNode, MenuDefinition } from "commands.slint";
+
+/// `.atelier-menu-popup` frame: 4px padding, border, radius and shadow.
+component MenuFrame inherits Rectangle {
+    background: Theme.color.surface;
+    border-width: 1px;
+    border-color: Theme.color.border;
+    border-radius: Theme.radius;
+    drop-shadow-offset-y: 12px;
+    drop-shadow-blur: 30px;
+    drop-shadow-color: Theme.color.shadow;
+    // Clicks between items stay in the menu.
+    TouchArea { }
+}
+
+/// `.atelier-menu-popup__separator`: 1px rule with a 4px 2px margin.
+component MenuSeparator inherits Rectangle {
+    height: 9px;
+    Rectangle { x: 2px; y: 4px; width: parent.width - 4px; height: 1px; background: Theme.color.border; }
+}
+
+/// `.atelier-menu-popup button`: label and shortcut in a two-column grid, the
+/// disabled reason on its own row.
+component MenuRow inherits Rectangle {
+    in property <string> text;
+    in property <string> shortcut;
+    in property <bool> enabled: true;
+    in property <string> disabled-reason;
+    in property <bool> active;
+    in property <bool> submenu;
+    in property <length> font-size: 11px;
+    in property <float> line-height-factor: Theme.line-height;
+    out property <bool> has-hover: touch.has-hover;
+    callback clicked();
+    callback hovered();
+
+    border-radius: Theme.radius;
+    background: self.active || touch.has-hover ? Theme.color.accent-subtle : transparent;
+    opacity: self.enabled ? 1 : 0.6;
+    min-width: layout.min-width;
+    height: layout.preferred-height;
+    accessible-role: button;
+    accessible-label: self.text;
+    accessible-description: self.disabled-reason;
+    accessible-enabled: self.enabled;
+    accessible-action-default => { self.clicked(); }
+
+    touch := TouchArea {
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.not-allowed;
+        clicked => { root.clicked(); }
+        changed has-hover => { if (self.has-hover) { root.hovered(); } }
+    }
+    layout := VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        // `gap: 12px` is the grid's row gap too.
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 12px;
+            Label {
+                horizontal-stretch: 1;
+                text: root.text;
+                font-size: root.font-size;
+                line-height-factor: root.line-height-factor;
+                vertical-alignment: top;
+            }
+            if root.shortcut != "": Label {
+                horizontal-stretch: 0;
+                text: root.shortcut;
+                font-family: Theme.font-mono;
+                font-size: 10px;
+                color: Theme.color.text-muted;
+                vertical-alignment: top;
+            }
+        }
+        // <small>: font-size smaller (1/1.2).
+        if root.disabled-reason != "": Label {
+            text: root.disabled-reason;
+            font-size: root.font-size / 1.2;
+            line-height-factor: root.line-height-factor;
+            color: Theme.color.danger;
+            overflow: elide;
+        }
+    }
+}
+
+/// `MenuBar`: the application menus from `ShellCommands.menus`. Arrow keys move
+/// between menus and items, Enter or Space runs an item, Escape closes.
+export component MenuBar inherits HorizontalLayout {
+    in property <[MenuDefinition]> menus: ShellCommands.menus;
+    /// Index of the open menu, or -1.
+    out property <int> open-index: -1;
+    callback invoked(action-id: string);
+
+    private property <MenuDefinition> open-menu: self.menus[self.open-index];
+    private property <string> active-key;
+    /// The open submenu's key, and whether arrow keys act inside it.
+    private property <string> open-submenu;
+    private property <bool> in-submenu;
+    private property <string> sub-active-key;
+    private property <MenuNode> submenu-node: ShellRuntime.find-menu(self.open-menu.items, self.open-submenu);
+    private property <length> popup-x;
+    private property <length> popup-y;
+    private property <int> focus-index: -1;
+    private property <int> focus-serial;
+    // Code inside the popup can't show it again (a compiler limitation), and a
+    // popup's position is fixed when it is shown, so programmatic opens are
+    // requests the target trigger carries out: it places the popup, then opens.
+    private property <int> request-index;
+    private property <int> request-serial;
+    // Follows clicks outside, which close the popup without telling us.
+    private property <bool> popup-shown: popup.is-open;
+    changed popup-shown => { if (!self.popup-shown && self.open-index >= 0) { self.open-index = -1; self.close-submenu(); } }
+
+    spacing: 2px;
+    alignment: start;
+    accessible-role: navigation;
+    accessible-label: "Application menus";
+
+    /// Opens a menu as if its trigger were clicked.
+    public function show-menu(index: int) { self.request(index); }
+    function request(index: int) {
+        self.request-index = index;
+        self.request-serial += 1;
+    }
+    function open(index: int, last: bool) {
+        if (index < 0 || index >= self.menus.length) { return; }
+        popup.close();
+        self.open-index = index;
+        self.close-submenu();
+        self.active-key = ShellRuntime.step-menu(self.menus[index].items, "", last ? -2 : 0);
+        popup.show();
+    }
+    function close() {
+        popup.close();
+        self.open-index = -1;
+        self.close-submenu();
+        self.active-key = "";
+    }
+    function close-submenu() {
+        self.open-submenu = "";
+        self.in-submenu = false;
+        self.sub-active-key = "";
+    }
+    function move-menu(offset: int) {
+        if (self.menus.length == 0) { return; }
+        self.request(mod(self.open-index + offset + self.menus.length, self.menus.length));
+    }
+    function invoke(action-id: string, enabled: bool) {
+        if (!enabled) { return; }
+        self.close();
+        ShellCommands.invoke(action-id);
+        self.invoked(action-id);
+    }
+    function activate(key: string) {
+        let node = ShellRuntime.find-menu(self.open-menu.items, key);
+        if (node.kind == MenuItemKind.submenu) {
+            if (self.open-submenu == key) {
+                self.close-submenu();
+            } else {
+                self.open-submenu = key;
+                self.in-submenu = false;
+                self.sub-active-key = "";
+            }
+        } else if (node.kind == MenuItemKind.action && node.key != "") {
+            self.invoke(node.action-id, node.enabled);
+        }
+    }
+
+    for menu[index] in root.menus: trigger := Rectangle {
+        property <int> serial: root.focus-serial;
+        changed serial => { if (root.focus-index == index) { focus.focus(); } }
+        property <int> request: root.request-serial;
+        changed request => {
+            if (root.request-index == index) {
+                root.popup-x = self.x;
+                root.popup-y = self.y + self.height + 2px;
+                root.open(index, false);
+            }
+        }
+        min-width: text.preferred-width + 14px;
+        min-height: 28px;
+        border-radius: Theme.radius;
+        background: touch.has-hover ? Theme.color.surface-hover : transparent;
+        accessible-role: button;
+        accessible-label: menu.label;
+        accessible-action-default => { root.open(index, false); }
+        forward-focus: focus;
+        focus := ButtonFocus {
+            activated => { root.open(index, false); }
+            key-pressed(event) => {
+                if (event.text == Key.DownArrow || event.text == Key.Return || event.text == " ") {
+                    root.popup-x = trigger.x;
+                    root.popup-y = trigger.y + trigger.height + 2px;
+                    root.open(index, false);
+                    return accept;
+                }
+                if (event.text == Key.UpArrow) {
+                    root.popup-x = trigger.x;
+                    root.popup-y = trigger.y + trigger.height + 2px;
+                    root.open(index, true);
+                    return accept;
+                }
+                if (event.text == Key.RightArrow || event.text == Key.LeftArrow) {
+                    root.focus-index = mod(index + (event.text == Key.RightArrow ? 1 : -1) + root.menus.length, root.menus.length);
+                    root.focus-serial += 1;
+                    return accept;
+                }
+                reject
+            }
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.popup-x = trigger.x;
+                root.popup-y = trigger.y + trigger.height + 2px;
+                if (root.open-index == index) { root.close(); } else { root.open(index, false); }
+            }
+        }
+        text := Label {
+            x: 7px;
+            width: parent.width - 14px;
+            text: menu.label;
+            font-size: 11px;
+        }
+        if focus.focus-visible: FocusRing { target-width: trigger.width; target-height: trigger.height; }
+    }
+
+    popup := PopupWindow {
+        x: root.popup-x;
+        y: root.popup-y;
+        width: max(180px, frame-layout.min-width + 2px);
+        height: frame-layout.preferred-height + 2px;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        MenuFrame {
+            FocusScope {
+                init => { self.focus(); }
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) { root.close(); return accept; }
+                    if (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                        if (root.in-submenu) {
+                            root.sub-active-key = ShellRuntime.step-entries(root.submenu-node.children, root.sub-active-key, event.text == Key.DownArrow ? 1 : -1, false);
+                        } else {
+                            root.active-key = ShellRuntime.step-menu(root.open-menu.items, root.active-key, event.text == Key.DownArrow ? 1 : -1);
+                        }
+                        return accept;
+                    }
+                    if (event.text == Key.RightArrow) {
+                        // ArrowRight opens a submenu; elsewhere it moves to the next menu.
+                        let node = ShellRuntime.find-menu(root.open-menu.items, root.active-key);
+                        if (!root.in-submenu && node.kind == MenuItemKind.submenu) {
+                            root.open-submenu = node.key;
+                            root.in-submenu = true;
+                            root.sub-active-key = ShellRuntime.step-entries(node.children, "", 0, false);
+                        } else {
+                            root.move-menu(1);
+                        }
+                        return accept;
+                    }
+                    if (event.text == Key.LeftArrow) {
+                        if (root.in-submenu) { root.close-submenu(); } else { root.move-menu(-1); }
+                        return accept;
+                    }
+                    if (event.text == Key.Return || event.text == " ") {
+                        if (root.in-submenu) {
+                            let entry = ShellRuntime.find-entry(root.submenu-node.children, root.sub-active-key);
+                            if (entry.kind == MenuItemKind.action && entry.key != "") { root.invoke(entry.action-id, entry.enabled); }
+                        } else {
+                            root.activate(root.active-key);
+                        }
+                        return accept;
+                    }
+                    reject
+                }
+            }
+            frame-layout := VerticalLayout {
+                padding: 5px;
+                for item in root.open-menu.items: Rectangle {
+                    height: item.kind == MenuItemKind.separator ? 9px : row.height;
+                    min-width: item.kind == MenuItemKind.separator ? 0px : row.min-width;
+                    if item.kind == MenuItemKind.separator: MenuSeparator { width: parent.width; }
+                    row := MenuRow {
+                        visible: item.kind != MenuItemKind.separator;
+                        width: parent.width;
+                        text: item.label;
+                        shortcut: item.shortcut;
+                        enabled: item.kind == MenuItemKind.submenu || item.enabled;
+                        disabled-reason: item.disabled-reason;
+                        active: (!root.in-submenu && root.active-key == item.key) || root.open-submenu == item.key;
+                        submenu: item.kind == MenuItemKind.submenu;
+                        hovered => { if (!root.in-submenu) { root.active-key = item.key; } }
+                        clicked => { root.activate(item.key); }
+                    }
+                    // `.atelier-menu-popup__submenu > .atelier-menu-popup { top:-5px; left:calc(100% + 4px) }`
+                    if item.kind == MenuItemKind.submenu && root.open-submenu == item.key: MenuFrame {
+                        x: parent.width + 4px;
+                        y: -5px;
+                        width: max(180px, sub-layout.min-width + 2px);
+                        height: sub-layout.preferred-height + 2px;
+                        sub-layout := VerticalLayout {
+                            padding: 5px;
+                            for entry in item.children: Rectangle {
+                                height: entry.kind == MenuItemKind.separator ? 9px : sub-row.height;
+                                min-width: entry.kind == MenuItemKind.separator ? 0px : sub-row.min-width;
+                                if entry.kind == MenuItemKind.separator: MenuSeparator { width: parent.width; }
+                                sub-row := MenuRow {
+                                    visible: entry.kind != MenuItemKind.separator;
+                                    width: parent.width;
+                                    text: entry.label;
+                                    shortcut: entry.shortcut;
+                                    enabled: entry.enabled;
+                                    disabled-reason: entry.disabled-reason;
+                                    active: root.sub-active-key == entry.key;
+                                    hovered => { root.sub-active-key = entry.key; }
+                                    clicked => { root.invoke(entry.action-id, entry.enabled); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `ContextMenu`: a flat action menu at a point, kept 8px inside the window.
+/// Place it as a direct child of the Window and call `show(x, y)` with window
+/// coordinates. Arrow keys, Home and End move; Escape or Tab closes.
+export component ContextMenu {
+    in property <[MenuEntry]> items;
+    in property <string> label: "Context menu";
+    callback invoked(action-id: string);
+    width: 100%;
+    height: 100%;
+
+    private property <length> at-x;
+    private property <length> at-y;
+    private property <string> active-key;
+    // `.atelier-context-menu.atelier-menu-popup { font: 14px/1.4 }`.
+    private property <length> font-size: 14px;
+    private property <float> line-height-factor: 1.4;
+
+    public function show(x: length, y: length) {
+        self.at-x = x;
+        self.at-y = y;
+        self.active-key = ShellRuntime.step-entries(self.items, "", 0, true);
+        popup.show();
+    }
+    public function close() { popup.close(); }
+    function run(entry-key: string) {
+        let entry = ShellRuntime.find-entry(self.items, entry-key);
+        if (entry.kind == MenuItemKind.action && entry.enabled && entry.key != "") {
+            popup.close();
+            ShellCommands.invoke(entry.action-id);
+            self.invoked(entry.action-id);
+        }
+    }
+
+    // `show(x, y)` takes window coordinates; the popup is placed relative to this element.
+    private property <length> area-width: ShellRuntime.window-width > 0 ? ShellRuntime.window-width : root.width;
+    private property <length> area-height: ShellRuntime.window-height > 0 ? ShellRuntime.window-height : root.height;
+    private property <length> origin-x: ShellRuntime.window-width > 0 ? root.absolute-position.x : 0;
+    private property <length> origin-y: ShellRuntime.window-height > 0 ? root.absolute-position.y : 0;
+    popup := PopupWindow {
+        private property <length> w: min(max(min(180px, root.area-width - 16px), layout.min-width + 2px), root.area-width - 16px);
+        private property <length> h: min(layout.preferred-height + 2px, root.area-height - 16px);
+        x: max(8px, min(root.at-x, root.area-width - self.w - 8px)) - root.origin-x;
+        y: max(8px, min(root.at-y, root.area-height - self.h - 8px)) - root.origin-y;
+        width: self.w;
+        height: self.h;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        MenuFrame {
+            accessible-role: list;
+            accessible-label: root.label;
+            FocusScope {
+                init => { self.focus(); }
+                key-pressed(event) => {
+                    if (event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab) { popup.close(); return accept; }
+                    if (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                        root.active-key = ShellRuntime.step-entries(root.items, root.active-key, event.text == Key.DownArrow ? 1 : -1, true);
+                        return accept;
+                    }
+                    if (event.text == Key.Home) { root.active-key = ShellRuntime.step-entries(root.items, "", 0, true); return accept; }
+                    if (event.text == Key.End) { root.active-key = ShellRuntime.step-entries(root.items, "", -2, true); return accept; }
+                    if (event.text == Key.Return || event.text == " ") { root.run(root.active-key); return accept; }
+                    reject
+                }
+            }
+            layout := VerticalLayout {
+                padding: 5px;
+                for entry in root.items: Rectangle {
+                    height: entry.kind == MenuItemKind.separator ? 9px : row.height;
+                    min-width: entry.kind == MenuItemKind.separator ? 0px : row.min-width;
+                    if entry.kind == MenuItemKind.separator: MenuSeparator { width: parent.width; }
+                    row := MenuRow {
+                        visible: entry.kind != MenuItemKind.separator;
+                        width: parent.width;
+                        text: entry.label;
+                        shortcut: entry.shortcut;
+                        enabled: entry.enabled;
+                        disabled-reason: entry.disabled-reason;
+                        active: root.active-key == entry.key;
+                        font-size: root.font-size;
+                        line-height-factor: root.line-height-factor;
+                        hovered => { if (entry.enabled) { root.active-key = entry.key; } }
+                        clicked => { root.run(entry.key); }
+                    }
+                }
+            }
+        }
+    }
+}

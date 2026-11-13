@@ -532,7 +532,7 @@ export component Select inherits FieldFrame {
 
 /// The native checkbox Chromium paints for `<input type=checkbox>` with
 /// `accent-color` (2px radius, contrasting check).
-component CheckboxBox inherits Rectangle {
+export component CheckboxBox inherits Rectangle {
     in property <bool> checked;
     in property <bool> indeterminate;
     in property <bool> enabled: true;

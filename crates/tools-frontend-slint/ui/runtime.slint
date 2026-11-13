@@ -1,5 +1,7 @@
-// Helpers Slint can't express, implemented in Rust by `shell_window!`.
-// Apps must re-export this global from their root .slint file.
+// Helpers Slint can't express (it has no loops in functions), implemented in
+// Rust by `shell_window!`. Apps must re-export this global from their root
+// .slint file (see the README for the export list).
+import { ShellAction, MenuNode, MenuEntry } from "commands.slint";
 import { SelectOption } from "select-option.slint";
 
 export global ShellRuntime {
@@ -9,4 +11,26 @@ export global ShellRuntime {
     /// among those a Select shows (matching `query`, or the selected `value`),
     /// wrapping; with `current` empty, the first (or last) one.
     pure callback step-option(options: [SelectOption], query: string, value: string, current: string, direction: int) -> string;
+    /// Whether an action matches a palette query (label or any alias).
+    pure callback action-matches(action: ShellAction, query: string) -> bool;
+    pure callback count-matching(actions: [ShellAction], query: string) -> int;
+    /// The id of the enabled, matching action `direction` (+1/-1) steps from
+    /// `current`, wrapping; the first or last one when `current` is empty.
+    pure callback step-action(actions: [ShellAction], query: string, current: string, direction: int) -> string;
+    /// The key of the enabled, non-separator item `direction` steps from `current`.
+    /// `direction` 0 with an empty `current` gives the first and -2 the last.
+    pure callback step-menu(items: [MenuNode], current: string, direction: int) -> string;
+    pure callback step-entries(items: [MenuEntry], current: string, direction: int, skip-disabled: bool) -> string;
+    /// The item with `key`, or a default (empty key) when there is none.
+    pure callback find-menu(items: [MenuNode], key: string) -> MenuNode;
+    pure callback find-entry(items: [MenuEntry], key: string) -> MenuEntry;
+    pure callback find-action(actions: [ShellAction], id: string) -> ShellAction;
+    /// Number of open modal layers (Modal, palette, settings) in this window.
+    /// Toasts with actions wait while it is above zero, as in Toast.tsx.
+    in-out property <int> modal-depth;
+    /// The window's size, kept by WorkspaceShell. Overlays (modals, palette,
+    /// settings, context menus) cover the whole window wherever they are
+    /// declared. Zero outside a WorkspaceShell: overlays then cover their parent.
+    in-out property <length> window-width;
+    in-out property <length> window-height;
 }

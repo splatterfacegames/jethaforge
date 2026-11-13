@@ -4725,6 +4725,8 @@ name = "tools-frontend-slint"
 version = "0.1.0"
 dependencies = [
  "i-slint-backend-testing",
+ "serde",
+ "serde_json",
  "slint",
  "slint-build",
 ]

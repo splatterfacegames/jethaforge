@@ -178,6 +178,66 @@ export component ScrollArea inherits Rectangle {
     }
 }
 
+/// A ScrollArea whose preferred height is its content's, for dialog bodies
+/// that grow with their content up to a cap. The scrollbar overlays the
+/// content instead of narrowing it: wrapped text would otherwise make the
+/// height depend on itself (Chromium settles that with a second layout pass).
+export component FitScrollArea inherits Rectangle {
+    in property <length> content-padding: 0px;
+    /// Stretch the content to the area instead of flowing and scrolling.
+    in property <bool> fill: false;
+    out property <bool> overflowing: !self.fill && content.preferred-height > self.height;
+    preferred-height: content.preferred-height;
+    // Chromium classic scrollbar: 15px arrow buttons at both ends, thumb between.
+    private property <length> track-length: max(0px, self.height - 30px);
+    private property <length> thumb: max(18px, self.track-length * self.height / max(1px, flick.content-height));
+    private property <color> scrollbar-ink: Theme.dark ? #9f9f9f : #8b8b8b;
+    private property <length> range: flick.content-height - self.height;
+    clip: true;
+    flick := Flickable {
+        width: root.width;
+        height: root.height;
+        interactive: false;
+        content-width: self.width;
+        content-height: root.fill ? self.height : max(self.height, content.preferred-height);
+        content := VerticalLayout {
+            width: flick.width;
+            height: flick.content-height;
+            padding: root.content-padding;
+            alignment: root.fill ? LayoutAlignment.stretch : LayoutAlignment.start;
+            @children
+        }
+    }
+    if root.overflowing: Rectangle {
+        x: root.width - 15px;
+        width: 15px;
+        height: root.height;
+        background: Theme.dark ? #2c2c2c : #fcfcfc;
+        Path { x: 0; y: 0; width: 15px; height: 15px; viewbox-width: 15; viewbox-height: 15; fill: root.scrollbar-ink; commands: "M 3 10.5 L 7.5 6.5 L 12 10.5 Z"; }
+        Path { x: 0; y: parent.height - 15px; width: 15px; height: 15px; viewbox-width: 15; viewbox-height: 15; fill: root.scrollbar-ink; commands: "M 3 4.5 L 7.5 8.5 L 12 4.5 Z"; }
+        thumb-rect := Rectangle {
+            x: 3px;
+            width: 9px;
+            y: 15px + (root.range > 0 ? (-flick.content-y / root.range) * (root.track-length - root.thumb) : 0);
+            height: root.thumb;
+            border-radius: 4.5px;
+            background: track-touch.pressed ? root.scrollbar-ink.darker(0.2) : root.scrollbar-ink;
+        }
+        // Drag anywhere on the track; the thumb follows the pointer delta.
+        track-touch := TouchArea {
+            private property <length> start-y;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) { self.start-y = -flick.content-y; }
+            }
+            moved => {
+                if (self.pressed && root.track-length > root.thumb) {
+                    flick.content-y = -clamp(self.start-y + (self.mouse-y - self.pressed-y) * root.range / (root.track-length - root.thumb), 0px, root.range);
+                }
+            }
+        }
+    }
+}
+
 /// A presentational tool shown in a panel header (React passes a node; the
 /// Slint shell takes data and reports `tool-clicked(id)`).
 export struct PanelTool {

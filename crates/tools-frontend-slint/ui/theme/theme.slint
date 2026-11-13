@@ -25,7 +25,9 @@ export global Theme {
     out property <length> header-height: Tokens.header-height;
 
     out property <string> font-sans: Tokens.font-sans;
-    out property <string> font-mono: Tokens.font-mono;
+    /// `ShellWindow::install_runtime` replaces the generic name with the
+    /// platform's monospace family (`runtime::monospace_family`).
+    in-out property <string> font-mono: Tokens.font-mono;
     /// `.atelier-shell { font: 12px/1.35 var(--atelier-font-sans) }`
     out property <length> font-size: 12px;
     out property <float> line-height: 1.35;

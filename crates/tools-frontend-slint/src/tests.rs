@@ -2,7 +2,7 @@
 //! driven through Slint's testing backend and accessibility actions.
 
 use i_slint_backend_testing::ElementHandle;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 
 use crate::generated::*;
 use crate::{ShellWindow, ThemeName};
@@ -67,12 +67,6 @@ fn runtime_filter_is_installed() {
     assert!(window.global::<ShellRuntime>().invoke_contains_text("Open Project".into(), "proj".into()));
 }
 
-fn press(window: &TestWindow, text: impl Into<slint::SharedString>) {
-    let text = text.into();
-    window.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
-    window.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
-}
-
 #[test]
 fn toggling_a_mixed_checkbox_clears_the_mixed_state() {
     let window = window();
@@ -96,3 +90,186 @@ fn select_options_can_be_chosen_from_the_keyboard() {
     press(&window, Key::Return);
     assert_eq!(window.get_fabric(), "denim");
 }
+// Dialogs, menus, palette, toasts and settings on the shell test window.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use slint::platform::{Key, WindowEvent};
+
+use crate::settings::{SettingField, SettingKind as FieldKind, SettingScope, SettingsCategory, SettingsDraft, SettingsRegistration};
+use crate::{Action, Commands, Menu, MenuItem};
+
+crate::shell_window!(ShellTestWindow);
+
+fn shell() -> ShellTestWindow {
+    i_slint_backend_testing::init_no_event_loop();
+    let window = ShellTestWindow::new().unwrap();
+    window.install_runtime();
+    window.show().unwrap();
+    settle();
+    window
+}
+
+/// Runs pending `changed` handlers and timers.
+fn settle() {
+    for _ in 0..3 {
+        i_slint_backend_testing::mock_elapsed_time(1);
+    }
+}
+
+fn press(window: &impl ComponentHandle, text: impl Into<slint::SharedString>) {
+    let text = text.into();
+    window.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+    window.window().dispatch_event(WindowEvent::KeyReleased { text });
+    settle();
+}
+
+fn type_text(window: &impl ComponentHandle, text: &str) {
+    for ch in text.chars() {
+        press(window, ch.to_string());
+    }
+}
+
+fn ctrl(window: &impl ComponentHandle, text: &str) {
+    window.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Control.into() });
+    press(window, text.to_string());
+    window.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Control.into() });
+    settle();
+}
+
+fn commands(log: Rc<RefCell<Vec<String>>>) -> Rc<Commands> {
+    let action = |id: &str, label: &str| {
+        let log = log.clone();
+        let recorded = id.to_owned();
+        Action::new(id, label).on_invoke(move || log.borrow_mut().push(recorded.clone()))
+    };
+    Rc::new(Commands::new(
+        vec![
+            action("file.new", "New project").shortcut("Ctrl N"),
+            action("file.export", "Export SVG").aliases(["vector"]),
+            action("file.print", "Print").disabled(Some("No printer")),
+        ],
+        vec![Menu::new("file", "File", vec![MenuItem::of("file.new"), MenuItem::separator("sep"), MenuItem::of("file.export"), MenuItem::of("file.print")])],
+    ))
+}
+
+#[test]
+fn modal_closes_on_escape_and_reports_footer_actions() {
+    let window = shell();
+    window.set_modal_open(true);
+    settle();
+    assert_eq!(window.modal_depth(), 1);
+    by_label_in(&window, "Export").invoke_accessible_default_action();
+    assert_eq!(window.get_last_footer(), "export");
+    press(&window, Key::Escape);
+    assert!(!window.get_modal_open());
+    settle();
+    assert_eq!(window.modal_depth(), 0);
+}
+
+#[test]
+fn confirm_modal_confirms() {
+    let window = shell();
+    window.set_confirm_open(true);
+    settle();
+    by_label_in(&window, "Delete").invoke_accessible_default_action();
+    assert_eq!(window.get_confirms(), 1);
+    assert!(!window.get_confirm_open());
+}
+
+#[test]
+fn ctrl_k_opens_the_palette_which_filters_and_runs_actions() {
+    let window = shell();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    window.set_commands(commands(log.clone()));
+    ctrl(&window, "k");
+    assert!(window.global::<ShellCommands>().get_palette_open());
+    assert_eq!(window.modal_depth(), 1);
+    type_text(&window, "vect");
+    press(&window, Key::DownArrow);
+    press(&window, Key::Return);
+    assert_eq!(*log.borrow(), ["file.export"]);
+    assert!(!window.global::<ShellCommands>().get_palette_open());
+}
+
+#[test]
+fn palette_arrow_keys_skip_disabled_actions() {
+    let window = shell();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    window.set_commands(commands(log.clone()));
+    window.global::<ShellCommands>().set_palette_open(true);
+    settle();
+    // Up from nothing selects the last enabled action; Print is disabled.
+    press(&window, Key::UpArrow);
+    press(&window, Key::Return);
+    assert_eq!(*log.borrow(), ["file.export"]);
+}
+
+#[test]
+fn menu_bar_opens_and_runs_items_from_the_keyboard() {
+    let window = shell();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    window.set_commands(commands(log.clone()));
+    settle();
+    by_label_in(&window, "File").invoke_accessible_default_action();
+    settle();
+    // New project is active; Down skips the separator.
+    press(&window, Key::DownArrow);
+    press(&window, Key::Return);
+    assert_eq!(*log.borrow(), ["file.export"]);
+}
+
+#[test]
+fn toasts_publish_to_the_layer() {
+    let window = shell();
+    let toasts = crate::install_toasts(&window);
+    toasts.show("Saved", crate::toasts::ToastOptions::kind(crate::toasts::ToastKind::Success).title("Project"));
+    settle();
+    assert_eq!(window.global::<ShellToasts>().get_toasts().row_count(), 1);
+    assert!(ElementHandle::find_by_accessible_label(&window, "Project: Saved").next().is_some());
+    by_label_in(&window, "Dismiss").invoke_accessible_default_action();
+    i_slint_backend_testing::mock_elapsed_time(250);
+    assert_eq!(window.global::<ShellToasts>().get_toasts().row_count(), 0);
+}
+
+#[test]
+fn settings_button_opens_the_screen_and_cancel_closes_it() {
+    let window = shell();
+    let registration = SettingsRegistration::new(
+        "test",
+        1,
+        vec![SettingsCategory {
+            id: "general".into(),
+            label: "General".into(),
+            description: None,
+            fields: vec![SettingField::new("autosave", "Autosave", SettingScope::Operator, FieldKind::Boolean { default: true })],
+        }],
+    );
+    let opened = Rc::new(Cell::new(false));
+    let controller = crate::install_settings(&window, registration, SettingsDraft::new());
+    settle();
+    by_label_in(&window, "Workspace settings").invoke_accessible_default_action();
+    settle();
+    opened.set(controller.is_open());
+    assert!(opened.get());
+    assert!(window.global::<ShellSettings>().get_open());
+    by_label_in(&window, "Autosave").invoke_accessible_default_action();
+    assert_eq!(controller.draft()["autosave"], crate::settings::DraftValue::Bool(false));
+    press(&window, Key::Escape);
+    assert!(!controller.is_open());
+    assert!(!window.global::<ShellSettings>().get_open());
+}
+
+/// The first element with `label` whose role is a control (not its text).
+fn by_label_in(window: &ShellTestWindow, label: &str) -> ElementHandle {
+    use i_slint_backend_testing::AccessibleRole;
+    i_slint_backend_testing::ElementQuery::from_root(window)
+        .match_descendants()
+        .match_accessible_label(label)
+        .find_all()
+        .into_iter()
+        .find(|element| matches!(element.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::Checkbox | AccessibleRole::ListItem)))
+        .unwrap_or_else(|| panic!("no control labelled {label:?}"))
+}
+
