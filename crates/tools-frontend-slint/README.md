@@ -159,6 +159,42 @@ unavailable" with "Retry panel" (`PanelErrorBoundary`) while the rest of the
 workspace keeps working. Viewports call `slot.note-pointer(x, y)` from their
 own TouchArea so Space maximises the one under the pointer.
 
+### Windows
+
+`windows::WindowHost` is the window side of `packages/host` for a Slint app,
+where every window lives in one process. It owns which window shows which
+panels:
+
+- Dragging a panel out of the window, or "Move to new window" in the move
+  dialog, opens a new native window for the same project through the app's
+  `WindowFactory` and moves the panel there. If the window can't be created,
+  the panel stays where it was.
+- Closing a secondary window, or "Return to main window", gives its panels
+  back to the window they came from, or else to main or any surviving window.
+  Closing main ends the session and closes every window.
+- `window_commands(window_id, panels)` builds the palette and menu actions of
+  `createWindowCommands`, with the same disabled reasons.
+- `OwnerSession` is `createOwnerSession`: a window that doesn't own the
+  workspace sends intents to the one that does, and an intent built on a
+  selection that has since changed is rejected.
+
+```rust
+let factory: WindowFactory = Rc::new(|host, identity, _panels| {
+    let window = AppWindow::new().map_err(|e| e.to_string())?;
+    window.install_runtime();
+    let (host_for_detach, id) = (host.clone(), identity.window_id.clone());
+    let hooks = DockHooks {
+        detach: Some(Rc::new(move |panel, at| host_for_detach.detach(&id, panel, Some(at)).map(|_| ()).map_err(|e| e.to_string()))),
+        ..Default::default()
+    };
+    let dock = install_dock(&window, panels(), default_layout(), Some(registration_for(identity)), hooks);
+    Ok(ShellHostedWindow::new(host, identity, window, dock) as Rc<dyn HostedWindow>)
+});
+let host = WindowHost::new("atelier", project_id, panel_ids, factory);
+host.open_main()?;
+slint::run_event_loop()?;
+```
+
 ### Known differences from the React shell
 
 - The modal overlay has no 4px backdrop blur (Slint has no `backdrop-filter`).

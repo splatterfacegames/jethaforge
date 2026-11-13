@@ -928,7 +928,10 @@ impl DockController {
             window_position.unwrap_or((state.window_origin.0 + state.pointer.0, state.window_origin.1 + state.pointer.1))
         };
         self.publish();
-        let result = self.state.borrow().sink.detach(panel_id, position);
+        // The host updates this controller's ownership while detaching, so
+        // no borrow may be held across the call.
+        let sink = self.state.borrow().sink.clone();
+        let result = sink.detach(panel_id, position);
         let mut state = self.state.borrow_mut();
         state.detaching = None;
         let taken = match result {
@@ -965,12 +968,12 @@ impl DockController {
 
     fn update_current(&self, layout: DockLayout, notify: bool) {
         self.state.borrow_mut().library.current = layout;
-        {
-            let state = self.state.borrow();
-            if notify {
-                let visible = normalized(&state.library.current, &state.owned_ids(), None);
-                state.sink.layout_changed(&visible);
-            }
+        if notify {
+            let (sink, visible) = {
+                let state = self.state.borrow();
+                (state.sink.clone(), normalized(&state.library.current, &state.owned_ids(), None))
+            };
+            sink.layout_changed(&visible);
         }
         self.library_changed();
     }
@@ -1137,7 +1140,8 @@ impl DockController {
 
     fn publish(&self) {
         let view = self.view();
-        self.state.borrow().sink.publish(&view);
+        let sink = self.state.borrow().sink.clone();
+        sink.publish(&view);
     }
 }
 
