@@ -175,3 +175,32 @@ jobs:
       - run: python -m unittest discover -s packages/artifact-contracts/python/tests -p 'test_*.py' -v
       - run: python -m unittest discover -s packages/geometry-contracts/python/tests -p 'test_*.py' -v
       - run: python tests/generator_test.py
+
+  slint-shell:
+    name: Slint shell
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: crates/tools-frontend-slint
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # Skia links fontconfig/freetype; winit loads X11/Wayland at run time.
+      - if: runner.environment == 'github-hosted'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfontconfig-dev libfreetype-dev libxkbcommon-dev
+      - name: Install Rust toolchain manager
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          fi
+      - name: Add cargo bin to PATH
+        run: |
+          for d in "$HOME/.cargo/bin" /usr/local/cargo/bin ${CARGO_HOME:+$CARGO_HOME/bin}; do
+            if [ -d "$d" ]; then echo "$d" >> "$GITHUB_PATH"; fi
+          done
+      - run: rustup toolchain install stable --profile minimal --component clippy
+      # The Slint crates form their own workspace (Slint, Skia, wgpu), apart from the root one.
+      - run: cargo +stable test --workspace --locked
+      - run: cargo +stable clippy --workspace --all-targets --locked -- -D warnings

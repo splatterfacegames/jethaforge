@@ -1,0 +1,45 @@
+[package]
+name = "tools-frontend-slint"
+version = "0.1.0"
+description = "Slint application shell for splatterfacegames tools: theme, controls, dialogs, menus, docking, native windows and wgpu viewports"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+build = "build.rs"
+# Dependents' build scripts read DEP_TOOLS_FRONTEND_SLINT_UI to register the Slint library.
+links = "tools_frontend_slint"
+include = ["build.rs", "src/**", "ui/**", "tests/**", "LICENSES/**", "README.md"]
+
+# Kept apart from the repository's root workspace: the Slint, Skia and wgpu
+# dependency tree is large, and the other crates must not depend on it.
+[workspace]
+members = [".", "../../tests/parity/slint-render"]
+resolver = "3"
+
+[workspace.dependencies]
+# jethac/slint fork, pinned. Repin after the 2026-11-13 upstream rebase lands on master.
+slint = { git = "https://github.com/jethac/slint.git", rev = "56ba0eb37589ac315b8a6b91a36fb0d2da72a776", default-features = false, features = [
+  "std",
+  "compat-1-2",
+  "backend-winit",
+  "renderer-skia",
+  "accessibility",
+  "unstable-wgpu-30",
+] }
+slint-build = { git = "https://github.com/jethac/slint.git", rev = "56ba0eb37589ac315b8a6b91a36fb0d2da72a776" }
+tools-frontend-slint = { path = "." }
+
+[dependencies]
+slint = { workspace = true }
+
+[dev-dependencies]
+i-slint-backend-testing = { git = "https://github.com/jethac/slint.git", rev = "56ba0eb37589ac315b8a6b91a36fb0d2da72a776", features = ["internal"] }
+
+[build-dependencies]
+slint-build = { workspace = true }
+
+[profile.dev]
+debug = 1
+
+[profile.dev.package."*"]
+opt-level = 2

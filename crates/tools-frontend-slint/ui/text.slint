@@ -1,0 +1,116 @@
+// Text placed the way Chromium places it, so labels line up pixel for pixel
+// with packages/ui.
+//
+// Chromium lays out a CSS line box of height `line-height`, rounds the font's
+// ascent and descent to whole pixels, floors the half-leading and paints the
+// baseline on a whole pixel. Slint's Text uses the exact metrics, which puts
+// glyphs 0.4-1.5px lower. Label computes Chromium's baseline and positions a
+// natural-height Text so its baseline lands there.
+//
+// Inter also has `wght` and `opsz` axes. CSS sets opsz to the font size
+// (font-optical-sizing: auto) and wght to font-weight; both are set explicitly
+// here so intermediate weights such as 650 are not snapped to a named instance.
+import { Theme } from "theme/theme.slint";
+
+/// Inter 4.1 hhea metrics (unitsPerEm 2048, ascender 1984, descender -494, lineGap 0).
+export global FontMetrics {
+    out property <float> ascent: 1984 / 2048;
+    out property <float> descent: 494 / 2048;
+}
+
+/// A single line of shell text: `font: <size>/<line-height> Inter`.
+export component Label {
+    in property <string> text;
+    in property <brush> color: Theme.color.text;
+    in property <length> font-size: Theme.font-size;
+    in property <int> font-weight: 400;
+    in property <string> font-family: Theme.font-sans;
+    /// The CSS `line-height` multiplier.
+    in property <float> line-height-factor: Theme.line-height;
+    in property <TextHorizontalAlignment> horizontal-alignment: TextHorizontalAlignment.left;
+    /// Where the line box sits when the label is taller than one line.
+    in property <TextVerticalAlignment> vertical-alignment: TextVerticalAlignment.center;
+    in property <TextOverflow> overflow: TextOverflow.clip;
+    in property <length> letter-spacing: 0px;
+    out property <length> line-height: self.font-size * self.line-height-factor;
+
+    private property <float> px: self.font-size / 1px;
+    private property <float> ascent-px: round(self.px * FontMetrics.ascent);
+    private property <float> descent-px: round(self.px * FontMetrics.descent);
+    private property <length> line-top: self.vertical-alignment == TextVerticalAlignment.top ? 0px
+        : self.vertical-alignment == TextVerticalAlignment.bottom ? self.height - self.line-height
+        : (self.height - self.line-height) / 2;
+    // Whole-pixel baseline, measured from the label's top.
+    private property <length> baseline: round(self.line-top / 1px + floor((self.line-height / 1px - self.ascent-px - self.descent-px) / 2) + self.ascent-px) * 1px;
+
+    min-height: self.line-height;
+    preferred-height: self.line-height;
+    min-width: self.overflow == TextOverflow.elide ? 0px : glyphs.preferred-width;
+    preferred-width: glyphs.preferred-width;
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+
+    glyphs := Text {
+        x: 0px;
+        // +0.5px: Slint snaps the baseline down to a whole pixel; aiming at the pixel
+        // centre lands it on `baseline` whatever the font-metric rounding error.
+        y: root.baseline + 0.5px - root.px * FontMetrics.ascent * 1px;
+        width: root.width;
+        height: root.px * (FontMetrics.ascent + FontMetrics.descent) * 1px;
+        text: root.text;
+        color: root.color;
+        font-family: root.font-family;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        font-variation-settings: [{ tag: "wght", value: root.font-weight }, { tag: "opsz", value: clamp(root.px, 14, 32) }];
+        letter-spacing: root.letter-spacing;
+        horizontal-alignment: root.horizontal-alignment;
+        vertical-alignment: TextVerticalAlignment.top;
+        overflow: root.overflow;
+        wrap: TextWrap.no-wrap;
+        accessible-role: none;
+    }
+}
+
+/// Wrapping text (`<p>`): lines are `line-height` apart and the first baseline
+/// follows the same Chromium rounding as Label.
+export component Paragraph {
+    in property <string> text;
+    in property <brush> color: Theme.color.text;
+    in property <length> font-size: Theme.font-size;
+    in property <int> font-weight: 400;
+    in property <float> line-height-factor: Theme.line-height;
+    in property <TextHorizontalAlignment> horizontal-alignment: TextHorizontalAlignment.left;
+    in property <TextWrap> wrap: TextWrap.word-wrap;
+    out property <length> line-height: self.font-size * self.line-height-factor;
+
+    private property <float> px: self.font-size / 1px;
+    private property <float> ascent-px: round(self.px * FontMetrics.ascent);
+    private property <float> descent-px: round(self.px * FontMetrics.descent);
+    // Chromium's first baseline minus Slint's (exact half-leading plus exact ascent).
+    private property <length> shift: (floor((self.line-height / 1px - self.ascent-px - self.descent-px) / 2) + self.ascent-px) * 1px
+        - ((self.line-height / 1px - self.px * (FontMetrics.ascent + FontMetrics.descent)) / 2 + self.px * FontMetrics.ascent) * 1px;
+
+    min-height: glyphs.preferred-height;
+    preferred-height: glyphs.preferred-height;
+    preferred-width: glyphs.preferred-width;
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+
+    glyphs := Text {
+        x: 0px;
+        y: root.shift;
+        width: root.width;
+        text: root.text;
+        color: root.color;
+        font-family: Theme.font-sans;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        font-variation-settings: [{ tag: "wght", value: root.font-weight }, { tag: "opsz", value: clamp(root.px, 14, 32) }];
+        line-height: root.line-height;
+        horizontal-alignment: root.horizontal-alignment;
+        vertical-alignment: TextVerticalAlignment.top;
+        wrap: root.wrap;
+        accessible-role: none;
+    }
+}

@@ -1,0 +1,191 @@
+// Shared building blocks: text, focus rings, header buttons, Toolbar and Panel
+// (styles.css: .atelier-icon-button, .atelier-toolbar, .atelier-panel).
+import { Theme } from "theme/theme.slint";
+import { Icon } from "icons.slint";
+import { Label } from "text.slint";
+
+export { Label }
+
+/// `:focus-visible { outline: 2px solid accent; outline-offset }`. Add as the
+/// last child of the focusable element; it draws outside the parent's bounds.
+export component FocusRing inherits Rectangle {
+    /// Size of the element the ring surrounds.
+    in property <length> target-width;
+    in property <length> target-height;
+    in property <length> offset: 2px;
+    in property <length> radius: Theme.radius;
+    x: -self.offset - 2px;
+    y: -self.offset - 2px;
+    width: self.target-width + 2 * (self.offset + 2px);
+    height: self.target-height + 2 * (self.offset + 2px);
+    border-width: 2px;
+    border-color: Theme.color.accent;
+    border-radius: self.offset >= 0 ? self.radius + self.offset + 2px : max(0px, self.radius + self.offset + 2px);
+}
+
+/// A FocusScope that tracks `:focus-visible` (keyboard focus only) and activates
+/// on Space/Enter, the browser behaviour of a <button>.
+export component ButtonFocus inherits FocusScope {
+    in property <bool> activation-enabled: true;
+    out property <bool> focus-visible;
+    callback activated();
+    focus-gained(reason) => { self.focus-visible = reason == FocusReason.tab-navigation; }
+    focus-lost(reason) => { self.focus-visible = false; }
+    key-pressed(event) => {
+        if (self.activation-enabled && (event.text == " " || event.text == Key.Return)) {
+            self.activated();
+            return accept;
+        }
+        reject
+    }
+}
+
+/// `.atelier-icon-button`: 28x28, transparent, surface-hover on hover.
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <length> icon-size: 16px;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <color> icon-color: Theme.color.text;
+    out property <bool> has-hover: touch.has-hover;
+    callback clicked();
+    width: 28px;
+    height: 28px;
+    border-radius: Theme.radius;
+    background: touch.has-hover && root.enabled ? Theme.color.surface-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+    focus := ButtonFocus {
+        enabled: root.enabled;
+        activated => { root.clicked(); }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Icon { icon: root.icon; size: root.icon-size; color: root.icon-color; }
+    if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
+}
+
+/// `.atelier-toolbar`: a row with 4px gaps; buttons inside are transparent.
+export component Toolbar inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 4px;
+    alignment: start;
+    accessible-role: groupbox;
+    accessible-label: root.label;
+}
+
+/// A text button inside a toolbar: browser default padding (1px 6px),
+/// transparent, radius 4px. `dense` is the viewport-toolbar variant
+/// (`.atelier-viewport .atelier-toolbar button`: 3px 5px, 10px, hover fill).
+export component ToolbarButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> dense: false;
+    callback clicked();
+    border-radius: Theme.radius;
+    background: touch.has-hover && root.enabled && root.dense ? Theme.color.surface-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+    focus := ButtonFocus {
+        enabled: root.enabled;
+        activated => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: root.dense ? 5px : 6px;
+        padding-right: root.dense ? 5px : 6px;
+        padding-top: root.dense ? 3px : 1px;
+        padding-bottom: root.dense ? 3px : 1px;
+        Label {
+            text: root.text;
+            font-size: root.dense ? 10px : Theme.font-size;
+            color: Theme.color.text;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
+}
+
+/// A presentational tool shown in a panel header (React passes a node; the
+/// Slint shell takes data and reports `tool-clicked(id)`).
+export struct PanelTool {
+    id: string,
+    label: string,
+    enabled: bool,
+}
+
+/// `.atelier-panel__header`: 30px, title at 11px/650, tools at the right.
+export component PanelHeader inherits Rectangle {
+    in property <string> panel-title;
+    in property <[PanelTool]> tools;
+    callback tool-clicked(id: string);
+    height: 30px;
+    background: Theme.color.surface;
+    HorizontalLayout {
+        padding-left: Theme.space-2;
+        padding-right: Theme.space-2;
+        // border-box: the 1px bottom border is inside the 30px.
+        padding-bottom: 1px;
+        spacing: Theme.space-2;
+        Label {
+            text: root.panel-title;
+            font-size: 11px;
+            font-weight: 650;
+            horizontal-stretch: 1;
+            overflow: elide;
+            accessible-role: none;
+        }
+        for tool in root.tools: ToolbarButton {
+            text: tool.label;
+            enabled: tool.enabled;
+            clicked => { root.tool-clicked(tool.id); }
+        }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.color.border; }
+}
+
+/// `.atelier-panel`. Children form the body, padded 8px unless `flush`
+/// (viewport panels). The 1px right border matches the docked layout.
+export component Panel inherits Rectangle {
+    in property <string> panel-title;
+    in property <[PanelTool]> tools;
+    in property <bool> flush: false;
+    in property <bool> border-right: true;
+    callback tool-clicked(id: string);
+    accessible-role: groupbox;
+    accessible-label: root.panel-title;
+    PanelHeader {
+        x: 0;
+        y: 0;
+        panel-title: root.panel-title;
+        tools: root.tools;
+        width: root.width - (root.border-right ? 1px : 0);
+        tool-clicked(id) => { root.tool-clicked(id); }
+    }
+    Rectangle {
+        x: root.flush ? 0 : Theme.space-2;
+        y: 30px + (root.flush ? 0 : Theme.space-2);
+        width: root.width - (root.border-right ? 1px : 0) - 2 * (root.flush ? 0 : Theme.space-2);
+        height: root.height - 30px - 2 * (root.flush ? 0 : Theme.space-2);
+        clip: true;
+        // Block flow: content stacks from the top like the HTML body; viewport
+        // (flush) panels stretch their single child.
+        VerticalLayout {
+            alignment: root.flush ? LayoutAlignment.stretch : LayoutAlignment.start;
+            @children
+        }
+    }
+    if root.border-right: Rectangle { x: root.width - 1px; width: 1px; background: Theme.color.border; }
+}

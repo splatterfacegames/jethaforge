@@ -1,0 +1,15 @@
+// Compiled by build.rs: validates the library and backs the crate's unit tests.
+import { Theme, Panel, Label } from "@jethaforge";
+export { Theme }
+
+export component TestWindow inherits Window {
+    width: 480px;
+    height: 320px;
+    default-font-family: Theme.font-sans;
+    background: Theme.color.canvas;
+    Panel {
+        panel-title: "Objects";
+        tools: [{ id: "fit", label: "Fit", enabled: true }];
+        Label { text: "Body"; }
+    }
+}

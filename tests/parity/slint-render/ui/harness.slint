@@ -1,0 +1,57 @@
+// One window that shows a single parity scenario; ids match ../scenarios.json
+// and the React side (../react/scenarios.tsx). Keep both in step.
+import { Theme, Panel, Toolbar, ToolbarButton, IconButton, Icons, Label } from "@jethaforge";
+export { Theme }
+
+component PanelScenario inherits Panel {
+    panel-title: "Objects";
+    tools: [{ id: "fit", label: "Fit", enabled: true }];
+    Label { text: "Body content"; }
+}
+
+component ToolbarScenario inherits VerticalLayout {
+    padding: 8px;
+    alignment: start;
+    Toolbar {
+        label: "Viewport tools";
+        ToolbarButton { text: "Fit all"; }
+        ToolbarButton { text: "Frame"; }
+        ToolbarButton { text: "Reset"; enabled: false; }
+    }
+}
+
+component IconButtonScenario inherits VerticalLayout {
+    padding-left: 8px;
+    padding-top: 6px;
+    alignment: start;
+    HorizontalLayout {
+        alignment: start;
+        spacing: 4px;
+        IconButton { icon: Icons.search; label: "Search commands"; }
+        IconButton { icon: Icons.settings; label: "Workspace settings"; }
+        IconButton { icon: Icons.box; icon-size: 17px; label: "Project"; }
+    }
+}
+
+component TypographyScenario inherits Rectangle {
+    for size[row] in [10, 11, 12, 13, 14, 16, 18, 20]: Rectangle {
+        for weight[column] in [400, 650, 600]: Label {
+            x: 4px + column * 64px;
+            y: 4px + row * 30px;
+            font-size: size * 1px;
+            font-weight: weight;
+            text: "HH";
+        }
+    }
+}
+
+export component Harness inherits Window {
+    in property <string> scenario;
+    default-font-family: Theme.font-sans;
+    default-font-size: Theme.font-size;
+    background: Theme.color.canvas;
+    if root.scenario == "typography": TypographyScenario { }
+    if root.scenario == "panel": PanelScenario { }
+    if root.scenario == "toolbar": ToolbarScenario { }
+    if root.scenario == "icon-buttons": IconButtonScenario { }
+}
