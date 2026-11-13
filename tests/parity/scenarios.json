@@ -1,0 +1,35 @@
+{
+  "comment": "Each scenario renders at width x height CSS px (scale 1) in both themes, from React (react/scenarios.tsx) and Slint (slint-render/ui/harness.slint).",
+  "scenarios": [
+    {
+      "id": "typography",
+      "component": "Label",
+      "width": 200,
+      "height": 250
+    },
+    {
+      "id": "panel",
+      "component": "Panel",
+      "width": 320,
+      "height": 160
+    },
+    {
+      "id": "panel-scroll",
+      "component": "Panel (overflow)",
+      "width": 320,
+      "height": 160
+    },
+    {
+      "id": "toolbar",
+      "component": "Toolbar",
+      "width": 260,
+      "height": 40
+    },
+    {
+      "id": "icon-buttons",
+      "component": "IconButton",
+      "width": 120,
+      "height": 40
+    }
+  ]
+}

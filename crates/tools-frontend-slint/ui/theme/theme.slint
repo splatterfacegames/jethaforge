@@ -1,0 +1,34 @@
+// The shell theme. Colours, spacing and fonts come from tokens.slint, which is
+// generated from packages/ui/src/tokens.ts. Metrics that exist only in the React
+// CSS (font sizes, paddings) are written beside each component with a reference
+// to the CSS rule they port.
+import { Tokens, Palette } from "tokens.slint";
+import "../fonts/InterVariable.ttf";
+
+export { Palette, Tokens }
+
+export global Theme {
+    /// Set from Rust (`ShellWindow::set_theme`) or bound in Slint. Per window.
+    in-out property <bool> dark: false;
+    out property <Palette> color: dark ? Tokens.dark : Tokens.light;
+
+    out property <length> space-1: Tokens.space-1;
+    out property <length> space-2: Tokens.space-2;
+    out property <length> space-3: Tokens.space-3;
+    out property <length> space-4: Tokens.space-4;
+    out property <length> radius: Tokens.radius;
+    out property <length> header-height: Tokens.header-height;
+
+    out property <string> font-sans: Tokens.font-sans;
+    out property <string> font-mono: Tokens.font-mono;
+    /// `.atelier-shell { font: 12px/1.35 var(--atelier-font-sans) }`
+    out property <length> font-size: 12px;
+    out property <float> line-height: 1.35;
+
+    /// Palette, settings and hotbox backdrop: `rgba(9,30,66,.28)`.
+    out property <color> backdrop: #091e4247;
+    /// `@media (prefers-reduced-motion: reduce)`: disables transitions and spinners.
+    in-out property <bool> reduced-motion: false;
+    /// The 120 ms hover transition used by resize handles.
+    out property <duration> hover-transition: reduced-motion ? 0ms : 120ms;
+}

@@ -1,0 +1,9 @@
+// @jethaforge: the Slint shell library. Register it in the app's build.rs:
+//   with_library_paths(HashMap::from([("jethaforge".into(), PathBuf::from(env!("DEP_TOOLS_FRONTEND_SLINT_UI")))]))
+// and import with `import { Theme, Panel, ... } from "@jethaforge";`.
+// Globals the Rust side drives must be re-exported from the app's root file:
+//   export { Theme } from "@jethaforge";
+export { Theme, Palette, Tokens } from "theme/theme.slint";
+export { Icons, Icon } from "icons.slint";
+export { Label, Paragraph, FontMetrics } from "text.slint";
+export { FocusRing, ButtonFocus, IconButton, Toolbar, ToolbarButton, PanelTool, PanelHeader, Panel, ScrollArea } from "primitives.slint";
