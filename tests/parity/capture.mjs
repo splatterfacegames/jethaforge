@@ -26,7 +26,8 @@ const server = await createServer({
 });
 await server.listen();
 const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
-const browser = await chromium.launch();
+// Headless Chromium hides scrollbars by default; the desktop shell shows them.
+const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
 try {
   const page = await browser.newPage({ deviceScaleFactor: 1 });
   const errors = [];

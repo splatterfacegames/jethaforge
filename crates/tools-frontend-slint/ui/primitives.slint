@@ -118,6 +118,65 @@ export component ToolbarButton inherits Rectangle {
     if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
 }
 
+/// `overflow: auto`: content flows from the top (block layout) and scrolls
+/// vertically when it is taller than the area, with a classic 15px scrollbar
+/// like Chromium's. Wheel scrolling works anywhere; the thumb can be dragged.
+export component ScrollArea inherits Rectangle {
+    in property <length> content-padding: 0px;
+    /// Stretch the content to the area instead of flowing and scrolling.
+    in property <bool> fill: false;
+    out property <bool> overflowing: !self.fill && content.preferred-height > self.height;
+    private property <length> bar: self.overflowing ? 15px : 0px;
+    // Chromium classic scrollbar: 15px arrow buttons at both ends, thumb between.
+    private property <length> track-length: max(0px, self.height - 30px);
+    private property <length> thumb: max(18px, self.track-length * self.height / max(1px, flick.content-height));
+    private property <color> scrollbar-ink: Theme.dark ? #9f9f9f : #8b8b8b;
+    private property <length> range: flick.content-height - self.height;
+    clip: true;
+    flick := Flickable {
+        width: root.width - root.bar;
+        height: root.height;
+        interactive: false;
+        content-width: self.width;
+        content-height: root.fill ? self.height : max(self.height, content.preferred-height);
+        content := VerticalLayout {
+            width: flick.width;
+            height: flick.content-height;
+            padding: root.content-padding;
+            alignment: root.fill ? LayoutAlignment.stretch : LayoutAlignment.start;
+            @children
+        }
+    }
+    if root.overflowing: Rectangle {
+        x: root.width - 15px;
+        width: 15px;
+        height: root.height;
+        background: Theme.dark ? #2c2c2c : #fcfcfc;
+        Path { x: 0; y: 0; width: 15px; height: 15px; viewbox-width: 15; viewbox-height: 15; fill: root.scrollbar-ink; commands: "M 3 10.5 L 7.5 6.5 L 12 10.5 Z"; }
+        Path { x: 0; y: parent.height - 15px; width: 15px; height: 15px; viewbox-width: 15; viewbox-height: 15; fill: root.scrollbar-ink; commands: "M 3 4.5 L 7.5 8.5 L 12 4.5 Z"; }
+        thumb-rect := Rectangle {
+            x: 3px;
+            width: 9px;
+            y: 15px + (root.range > 0 ? (-flick.content-y / root.range) * (root.track-length - root.thumb) : 0);
+            height: root.thumb;
+            border-radius: 4.5px;
+            background: track-touch.pressed ? root.scrollbar-ink.darker(0.2) : root.scrollbar-ink;
+        }
+        // Drag anywhere on the track; the thumb follows the pointer delta.
+        track-touch := TouchArea {
+            private property <length> start-y;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) { self.start-y = -flick.content-y; }
+            }
+            moved => {
+                if (self.pressed && root.track-length > root.thumb) {
+                    flick.content-y = -clamp(self.start-y + (self.mouse-y - self.pressed-y) * root.range / (root.track-length - root.thumb), 0px, root.range);
+                }
+            }
+        }
+    }
+}
+
 /// A presentational tool shown in a panel header (React passes a node; the
 /// Slint shell takes data and reports `tool-clicked(id)`).
 export struct PanelTool {
@@ -174,18 +233,16 @@ export component Panel inherits Rectangle {
         width: root.width - (root.border-right ? 1px : 0);
         tool-clicked(id) => { root.tool-clicked(id); }
     }
-    Rectangle {
-        x: root.flush ? 0 : Theme.space-2;
-        y: 30px + (root.flush ? 0 : Theme.space-2);
-        width: root.width - (root.border-right ? 1px : 0) - 2 * (root.flush ? 0 : Theme.space-2);
-        height: root.height - 30px - 2 * (root.flush ? 0 : Theme.space-2);
-        clip: true;
-        // Block flow: content stacks from the top like the HTML body; viewport
-        // (flush) panels stretch their single child.
-        VerticalLayout {
-            alignment: root.flush ? LayoutAlignment.stretch : LayoutAlignment.start;
-            @children
-        }
+    // `.atelier-panel__body { overflow: auto; padding: 8px }`: the padding scrolls
+    // with the content. Viewport (flush) panels fill the body and never scroll.
+    ScrollArea {
+        x: 0;
+        y: 30px;
+        width: root.width - (root.border-right ? 1px : 0);
+        height: root.height - 30px;
+        content-padding: root.flush ? 0 : Theme.space-2;
+        fill: root.flush;
+        @children
     }
     if root.border-right: Rectangle { x: root.width - 1px; width: 1px; background: Theme.color.border; }
 }

@@ -10,6 +10,11 @@ export const scenarios: Record<string, ComponentType> = {
       <div>Body content</div>
     </Panel>
   ),
+  "panel-scroll": () => (
+    <Panel id="layers" title="Layers">
+      {Array.from({ length: 12 }, (_, i) => <div key={i}>Layer {i + 1}</div>)}
+    </Panel>
+  ),
   toolbar: () => (
     <div style={{ padding: 8 }}>
       <Toolbar label="Viewport tools">

@@ -9,6 +9,11 @@ component PanelScenario inherits Panel {
     Label { text: "Body content"; }
 }
 
+component PanelScrollScenario inherits Panel {
+    panel-title: "Layers";
+    for i in 12: Label { text: "Layer " + (i + 1); }
+}
+
 component ToolbarScenario inherits VerticalLayout {
     padding: 8px;
     alignment: start;
@@ -52,6 +57,7 @@ export component Harness inherits Window {
     background: Theme.color.canvas;
     if root.scenario == "typography": TypographyScenario { }
     if root.scenario == "panel": PanelScenario { }
+    if root.scenario == "panel-scroll": PanelScrollScenario { }
     if root.scenario == "toolbar": ToolbarScenario { }
     if root.scenario == "icon-buttons": IconButtonScenario { }
 }
