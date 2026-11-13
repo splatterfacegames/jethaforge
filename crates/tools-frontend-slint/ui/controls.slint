@@ -7,6 +7,9 @@ import { Icon, Icons } from "icons.slint";
 import { Label, FontMetrics, TextPlacement } from "text.slint";
 import { FocusRing, ButtonFocus } from "primitives.slint";
 import { ShellRuntime } from "runtime.slint";
+import { SelectOption } from "select-option.slint";
+
+export { SelectOption }
 
 export enum ButtonVariant { primary, secondary, outline, ghost, danger, success }
 export enum ControlSize { xs, sm, md, lg, xl }
@@ -225,6 +228,13 @@ export component TextField inherits FieldFrame {
         private property <length> right: root.right-icon.width > 0 ? 36px : root.pad-x + 1px;
         // React renders a 24px lucide svg inside the 16px icon box: it shrinks to 16px wide
         // but keeps its 24px height, so the glyph sits 4px below centre.
+        // Clicks in the padding focus the input; clicks on the text reach the
+        // TextInput above, which places the caret and selects.
+        TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.text;
+            pointer-event(event) => { if (event.kind == PointerEventKind.down) { input.focus(); } }
+        }
         if root.left-icon.width > 0: Icon { x: 12px; y: (parent.height - 16px) / 2 + 4px; icon: root.left-icon; size: 16px; color: Theme.color.text-muted; }
         if root.right-icon.width > 0: Icon { x: parent.width - 28px; y: (parent.height - 16px) / 2 + 4px; icon: root.right-icon; size: 16px; color: Theme.color.text-muted; }
         if root.text == "" && input.preedit-text == "": Label {
@@ -256,11 +266,6 @@ export component TextField inherits FieldFrame {
             edited => { root.edited(self.text); }
             accepted => { root.accepted(self.text); }
         }
-        TouchArea {
-            enabled: root.enabled;
-            mouse-cursor: MouseCursor.text;
-            pointer-event(event) => { if (event.kind == PointerEventKind.down) { input.focus(); } }
-        }
     }
 }
 
@@ -287,6 +292,10 @@ export component TextArea inherits FieldFrame {
     private property <length> pad-x: self.size == ControlSize.sm ? 10px : self.size == ControlSize.lg ? 16px : 12px;
     private property <length> line: self.font-size * 1.4;
     private property <FieldState> effective-state: self.error-message != "" ? FieldState.error : self.state;
+    /// Height added (or removed) by dragging the resize grip (`resize: vertical`).
+    in-out property <length> resized-by: 0px;
+    private property <length> natural-height: max(root.rows, 1) * root.line + 2 * root.pad-y + 2px;
+    private property <length> shortest: root.line + 2 * root.pad-y + 2px;
     frame-label: self.label;
     frame-message: self.error-message != "" ? self.error-message : self.helper-text;
     frame-state: self.effective-state;
@@ -296,7 +305,8 @@ export component TextArea inherits FieldFrame {
         state: root.effective-state;
         enabled: root.enabled;
         focus-visible: input.has-focus;
-        height: max(root.rows, 1) * root.line + 2 * root.pad-y + 2px;
+        // Never shorter than one line, as Chromium's textarea.
+        height: max(root.shortest, root.natural-height + root.resized-by);
         clip: true;
         if root.text == "": Label {
             x: root.pad-x + 1px;
@@ -338,14 +348,24 @@ export component TextArea inherits FieldFrame {
             stroke-width: 1px;
             commands: "M 9 2 L 2 9 M 9 6 L 6 9";
         }
+        grip := TouchArea {
+            x: parent.width - 14px;
+            y: parent.height - 14px;
+            width: 14px;
+            height: 14px;
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.ns-resize;
+            private property <length> start;
+            pointer-event(event) => { if (event.kind == PointerEventKind.down) { self.start = root.resized-by; } }
+            moved => {
+                if (self.pressed) {
+                    root.resized-by = max(root.shortest - root.natural-height, self.start + (self.mouse-y - self.pressed-y));
+                }
+            }
+        }
     }
 }
 
-export struct SelectOption {
-    value: string,
-    label: string,
-    enabled: bool,
-}
 
 /// `Select`: a closed menulist like Chromium's (text plus a chevron) that
 /// opens a popup list. `searchable` adds a filter field above the box.
@@ -370,6 +390,12 @@ export component Select inherits FieldFrame {
     private property <length> line: self.font-size * 1.4;
     private property <FieldState> effective-state: self.error-message != "" ? FieldState.error : self.state;
     private property <string> query;
+    /// The option highlighted from the keyboard while the list is open.
+    private property <string> active;
+    function choose(value: string) {
+        root.value = value;
+        root.changed(value);
+    }
     frame-label: self.label;
     frame-message: self.error-message != "" ? self.error-message : self.helper-text;
     frame-state: self.effective-state;
@@ -397,6 +423,7 @@ export component Select inherits FieldFrame {
         accessible-label: root.label;
         accessible-value: root.value;
         accessible-enabled: root.enabled;
+        accessible-action-default => { if (root.enabled) { focus.focus(); popup.show(); } }
         // The selected option's label (the placeholder when nothing is selected).
         for option in root.options: Label {
             visible: option.value == root.value;
@@ -442,6 +469,8 @@ export component Select inherits FieldFrame {
             x: 0;
             y: parent.height + 2px;
             width: parent.width;
+            // Long lists scroll instead of running off the screen.
+            height: min(list.preferred-height + 2px, 320px);
             Rectangle {
                 background: Theme.color.surface;
                 border-width: 1px;
@@ -450,21 +479,48 @@ export component Select inherits FieldFrame {
                 drop-shadow-blur: 30px;
                 drop-shadow-offset-y: 12px;
                 drop-shadow-color: Theme.color.shadow;
-                VerticalLayout {
-                    padding: 4px;
-                    for option in root.options: Rectangle {
-                        visible: root.matches(option);
-                        height: self.visible ? 30px : 0px;
-                        border-radius: Theme.radius;
-                        background: option-touch.has-hover && option.enabled ? Theme.color.accent-subtle : option.value == root.value ? Theme.color.surface-hover : transparent;
-                        opacity: option.enabled ? 1 : 0.6;
-                        Label { x: 8px; width: parent.width - 16px; text: option.label; font-size: root.font-size; overflow: elide; }
-                        option-touch := TouchArea {
-                            enabled: option.enabled;
-                            clicked => {
-                                root.value = option.value;
-                                root.changed(option.value);
-                                popup.close();
+                clip: true;
+                // Arrow keys move, Enter or Space chooses, Escape closes.
+                keys := FocusScope {
+                    init => {
+                        self.focus();
+                        root.active = root.value;
+                    }
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape) { popup.close(); return accept; }
+                        if (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                            root.active = ShellRuntime.step-option(root.options, root.query, root.value, root.active, event.text == Key.DownArrow ? 1 : -1);
+                            return accept;
+                        }
+                        if ((event.text == Key.Return || event.text == " ") && root.active != "") {
+                            root.choose(root.active);
+                            popup.close();
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+                Flickable {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 2px;
+                    height: parent.height - 2px;
+                    content-height: list.preferred-height;
+                    list := VerticalLayout {
+                        padding: 3px;
+                        for option in root.options: Rectangle {
+                            visible: root.matches(option);
+                            height: self.visible ? 30px : 0px;
+                            border-radius: Theme.radius;
+                            background: (option-touch.has-hover || option.value == root.active) && option.enabled ? Theme.color.accent-subtle : option.value == root.value ? Theme.color.surface-hover : transparent;
+                            opacity: option.enabled ? 1 : 0.6;
+                            Label { x: 8px; width: parent.width - 16px; text: option.label; font-size: root.font-size; overflow: elide; }
+                            option-touch := TouchArea {
+                                enabled: option.enabled;
+                                clicked => {
+                                    root.choose(option.value);
+                                    popup.close();
+                                }
                             }
                         }
                     }
@@ -533,7 +589,8 @@ component Toggle inherits Rectangle {
     in property <string> label;
     in property <string> description;
     in-out property <bool> checked;
-    in property <bool> indeterminate;
+    /// Mixed state; clicking clears it, as the browser does.
+    in-out property <bool> indeterminate;
     in property <bool> enabled: true;
     in property <bool> error;
     in property <ControlSize> size: ControlSize.md;
@@ -544,6 +601,7 @@ component Toggle inherits Rectangle {
     private property <color> text-color: self.error ? Theme.color.danger : Theme.color.text;
     function toggle() {
         if (!root.enabled) { return; }
+        root.indeterminate = false;
         root.checked = !root.checked;
         root.toggled(root.checked);
     }

@@ -53,7 +53,16 @@ macro_rules! shell_window {
     ($window:ty) => {
         impl $crate::ShellWindow for $window {
             fn install_runtime(&self) {
-                $crate::slint::ComponentHandle::global::<ShellRuntime>(self).on_contains_text(|haystack, needle| $crate::runtime::contains_text(&haystack, &needle));
+                use $crate::slint::Model as _;
+                let runtime = $crate::slint::ComponentHandle::global::<ShellRuntime>(self);
+                runtime.on_contains_text(|haystack, needle| $crate::runtime::contains_text(&haystack, &needle));
+                runtime.on_step_option(|options, query, value, current, direction| {
+                    let shown: Vec<SelectOption> = options
+                        .iter()
+                        .filter(|option| option.enabled && (query.is_empty() || option.value == value || $crate::runtime::contains_text(&option.label, &query)))
+                        .collect();
+                    $crate::runtime::step_key(shown.iter().map(|option| option.value.as_str()), &current, direction).into()
+                });
             }
             fn set_theme(&self, theme: $crate::ThemeName) {
                 $crate::slint::ComponentHandle::global::<Theme>(self).set_dark(theme == $crate::ThemeName::Dark);

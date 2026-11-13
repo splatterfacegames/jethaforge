@@ -66,3 +66,33 @@ fn runtime_filter_is_installed() {
     let window = window();
     assert!(window.global::<ShellRuntime>().invoke_contains_text("Open Project".into(), "proj".into()));
 }
+
+fn press(window: &TestWindow, text: impl Into<slint::SharedString>) {
+    let text = text.into();
+    window.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
+    window.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
+}
+
+#[test]
+fn toggling_a_mixed_checkbox_clears_the_mixed_state() {
+    let window = window();
+    assert!(window.get_mixed());
+    by_label(&window, "Mixed").invoke_accessible_default_action();
+    assert!(!window.get_mixed());
+}
+
+#[test]
+fn select_options_can_be_chosen_from_the_keyboard() {
+    use slint::platform::Key;
+    let window = window();
+    window.show().unwrap();
+    window.set_fabric("cotton".into());
+    let combobox = ElementHandle::find_by_accessible_label(&window, "Fabric")
+        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Combobox))
+        .unwrap();
+    combobox.invoke_accessible_default_action();
+    // The list opens on the selected Cotton; Down skips the disabled Silk.
+    press(&window, Key::DownArrow);
+    press(&window, Key::Return);
+    assert_eq!(window.get_fabric(), "denim");
+}

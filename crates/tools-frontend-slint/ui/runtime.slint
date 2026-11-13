@@ -1,6 +1,12 @@
 // Helpers Slint can't express, implemented in Rust by `shell_window!`.
 // Apps must re-export this global from their root .slint file.
+import { SelectOption } from "select-option.slint";
+
 export global ShellRuntime {
     /// Case-insensitive substring match (`String.includes` on lowercased text).
     pure callback contains-text(haystack: string, needle: string) -> bool;
+    /// The value of the enabled option `direction` (+1/-1) steps from `current`
+    /// among those a Select shows (matching `query`, or the selected `value`),
+    /// wrapping; with `current` empty, the first (or last) one.
+    pure callback step-option(options: [SelectOption], query: string, value: string, current: string, direction: int) -> string;
 }
