@@ -255,6 +255,66 @@ Every frame is presented on time. Re-rendering the viewport costs about
 0.06 ms of CPU time to record and submit; the GPU then works asynchronously.
 Reproduce it with `slint-shell-example --bench 600`.
 
+### Host-owned devices, engine buffers and conventions
+
+**Device.** An app that builds its own device hands it over with
+`GpuContext::from_parts(instance, adapter, device, queue)`. Alternatively,
+`GpuContext::with_requirements(&options, features, limits)` requests exactly
+what the app's engines need, and fails with `GpuError::Unsupported`, naming
+the missing features and each short limit. `GpuContext::shortfall(&adapter,
+features, &limits)` reports the same thing without creating a device. The
+viewports share the queue: they only `write_buffer` and `submit`, and never
+wait on the device. Rendering never blocks the UI thread; only the test
+read-back waits.
+
+**Engine buffers.** `ExternalMesh::new(id, buffer, offset, vertex_count,
+generation)` reads `vec4<f32>` positions through a storage binding:
+- the buffer needs `STORAGE` usage, not `VERTEX`;
+- `offset` is in bytes, a multiple of 16;
+- `w` is ignored.
+
+Bind groups are cached by `generation`, so publishing a new buffer or offset
+costs no uploads. Index buffers come from the app (`INDEX` usage). Optional
+normals are bound the same way; without them, normals are flat, from
+screen-space derivatives. `preview: true` desaturates the mesh and tints it
+amber. `Viewport3D::set_badge(text)` (and `Viewport2D::set_badge`) shows a
+status badge at the top right.
+
+**2D.**
+- `Viewport2D::set_display_units("cm", 10.0)`: the world is in mm, shown in cm.
+- `set_grid_spacing(1.0)`: grid spacing in display units.
+- `set_overlay(points, closing)`: the in-progress outline, with an optional
+  dashed closing segment.
+- `set_pick_on_press(true)`: report picks when the button goes down.
+
+**Actions.**
+- `Action::pressed(bool)` / `pressed_when(fn)`: toggles, shown checked in
+  menus and the palette.
+- `Action::availability(fn)`: a live disabled reason.
+- `ActionButton { action-id: "…"; icon: …; }`: a toolbar button from the same
+  registry, with the disabled reason in a tooltip and in
+  `accessible-description`.
+
+**Workspace.**
+- `DockController::apply_layout(&layout)` applies an app preset (ratios and
+  active tabs), keeping every registered panel reachable.
+- `DockHooks::resized` reports the surface size, so the app can run a
+  responsive policy.
+
+**Accessibility conventions** (for `i-slint-backend-testing` lookups):
+- every control has `accessible-role` and `accessible-label`;
+- disabled controls set `accessible-enabled: false` and give their reason in
+  `accessible-description`;
+- dialogs (Modal, ConfirmModal, AboutDialog, the palette, settings, the move
+  dialog and the hotbox) are groupboxes labelled with their title, with
+  description `"dialog"`;
+- errors (error toasts, field and save errors, the layout error, panel
+  failures, viewport errors) carry description `"alert"`;
+- close buttons are labelled `"Close"`, and toggles report `accessible-checked`.
+
+`AboutDialog` already shows `AboutSlint`; an app that uses it shouldn't add
+its own.
+
 ### Known differences from the React shell
 
 - The modal overlay has no 4px backdrop blur (Slint has no `backdrop-filter`).

@@ -15,6 +15,10 @@ export struct ShellAction {
     enabled: bool,
     /// Shown under the label when the action is disabled.
     disabled-reason: string,
+    /// A toggle that is on.
+    pressed: bool,
+    /// A toggle at all (on or off).
+    checkable: bool,
 }
 
 export enum MenuItemKind { action, separator, submenu }
@@ -29,6 +33,8 @@ export struct MenuEntry {
     shortcut: string,
     enabled: bool,
     disabled-reason: string,
+    pressed: bool,
+    checkable: bool,
 }
 
 /// A top-level menu item, which may open a submenu of `children`.
@@ -40,6 +46,8 @@ export struct MenuNode {
     shortcut: string,
     enabled: bool,
     disabled-reason: string,
+    pressed: bool,
+    checkable: bool,
     children: [MenuEntry],
 }
 

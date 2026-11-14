@@ -31,6 +31,12 @@ pub struct Action {
     /// A live check (`get disabled()` in windowCommands.ts): `Some(reason)`
     /// while the action is unavailable. Read whenever the action is shown or run.
     availability: Option<Rc<dyn Fn() -> Option<String>>>,
+    /// Toggle state (shown checked in menus, the palette and toolbars).
+    pub pressed: bool,
+    /// A toggle at all (set by `pressed` / `pressed_when`), so assistive
+    /// technology hears "not checked" rather than an ordinary command.
+    pub checkable: bool,
+    pressed_check: Option<Rc<dyn Fn() -> bool>>,
 }
 
 impl fmt::Debug for Action {
@@ -49,7 +55,7 @@ impl fmt::Debug for Action {
 
 impl Action {
     pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
-        Self { id: id.into(), label: label.into(), aliases: Vec::new(), shortcut: None, group: None, disabled: false, disabled_reason: None, on_invoke: None, availability: None }
+        Self { id: id.into(), label: label.into(), aliases: Vec::new(), shortcut: None, group: None, disabled: false, disabled_reason: None, on_invoke: None, availability: None, pressed: false, checkable: false, pressed_check: None }
     }
 
     pub fn aliases<I: IntoIterator<Item = S>, S: Into<String>>(mut self, aliases: I) -> Self {
@@ -84,6 +90,24 @@ impl Action {
     pub fn availability(mut self, check: impl Fn() -> Option<String> + 'static) -> Self {
         self.availability = Some(Rc::new(check));
         self
+    }
+
+    /// A toggle that is on.
+    pub fn pressed(mut self, pressed: bool) -> Self {
+        self.pressed = pressed;
+        self.checkable = true;
+        self
+    }
+
+    /// A toggle whose state is read whenever the action is shown.
+    pub fn pressed_when(mut self, check: impl Fn() -> bool + 'static) -> Self {
+        self.pressed_check = Some(Rc::new(check));
+        self.checkable = true;
+        self
+    }
+
+    pub fn is_pressed(&self) -> bool {
+        self.pressed_check.as_ref().map_or(self.pressed, |check| check())
     }
 
     /// Disabled now: statically, or by its availability check.
@@ -203,6 +227,8 @@ impl Commands {
                 group: action.group.clone().unwrap_or_default(),
                 enabled: !action.is_disabled(),
                 disabled_reason: action.reason().unwrap_or_default(),
+                pressed: action.is_pressed(),
+                checkable: action.checkable,
             })
             .collect()
     }
@@ -259,6 +285,8 @@ impl Commands {
                 shortcut: action.shortcut.clone().unwrap_or_default(),
                 enabled: !action.is_disabled(),
                 disabled_reason: action.reason().unwrap_or_default(),
+                pressed: action.is_pressed(),
+                checkable: action.checkable,
             }),
             MenuItem::Submenu { .. } => None,
         }
@@ -276,6 +304,8 @@ pub struct ActionView {
     pub group: String,
     pub enabled: bool,
     pub disabled_reason: String,
+    pub pressed: bool,
+    pub checkable: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -296,6 +326,8 @@ pub struct EntryView {
     pub shortcut: String,
     pub enabled: bool,
     pub disabled_reason: String,
+    pub pressed: bool,
+    pub checkable: bool,
 }
 
 impl EntryView {

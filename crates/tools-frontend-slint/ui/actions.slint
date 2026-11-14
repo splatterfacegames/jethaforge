@@ -1,0 +1,80 @@
+// Toolbar buttons driven by the action registry (`ShellCommands.actions`), so
+// menus, the command palette and toolbars all show one action list: label,
+// enabled state, disabled reason, pressed state and shortcut.
+import { Theme } from "theme/theme.slint";
+import { Icon } from "icons.slint";
+import { Label } from "text.slint";
+import { FocusRing, ButtonFocus } from "primitives.slint";
+import { ShellRuntime } from "runtime.slint";
+import { ShellCommands, ShellAction } from "commands.slint";
+
+/// A toolbar button for the action `action-id`. Disabled actions show their
+/// reason in a tooltip and in `accessible-description`; toggles that are on
+/// show pressed and report `accessible-checked`.
+export component ActionButton inherits Rectangle {
+    in property <string> action-id;
+    in property <image> icon;
+    /// Show the label next to the icon (always shown when there is no icon).
+    in property <bool> show-label: true;
+    out property <ShellAction> action: ShellRuntime.find-action(ShellCommands.actions, self.action-id);
+    private property <bool> enabled: self.action.id != "" && self.action.enabled;
+    private property <bool> has-icon: self.icon.width > 0;
+
+    min-width: layout.min-width;
+    height: 26px;
+    border-radius: Theme.radius;
+    background: self.action.pressed ? Theme.color.accent-subtle : touch.has-hover && self.enabled ? Theme.color.surface-hover : transparent;
+    opacity: self.enabled ? 1 : 0.55;
+    accessible-role: button;
+    accessible-label: self.action.label;
+    accessible-enabled: self.enabled;
+    accessible-description: self.enabled ? "" : self.action.disabled-reason;
+    accessible-checkable: self.action.checkable;
+    accessible-checked: self.action.pressed;
+    accessible-action-default => { if (self.enabled) { ShellCommands.invoke(self.action-id); } }
+    forward-focus: focus;
+
+    focus := ButtonFocus {
+        enabled: root.enabled;
+        activated => { ShellCommands.invoke(root.action-id); }
+    }
+    touch := TouchArea {
+        enabled: true;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.not-allowed;
+        clicked => { if (root.enabled) { ShellCommands.invoke(root.action-id); } }
+        // The disabled reason, or the label and shortcut.
+        Tooltip {
+            Rectangle {
+                background: Theme.color.surface;
+                border-width: 1px;
+                border-color: Theme.color.border;
+                border-radius: Theme.radius;
+                drop-shadow-offset-y: 4px;
+                drop-shadow-blur: 12px;
+                drop-shadow-color: Theme.color.shadow;
+                HorizontalLayout {
+                    padding: 6px;
+                    Label {
+                        text: !root.enabled && root.action.disabled-reason != "" ? root.action.disabled-reason
+                            : root.action.shortcut != "" ? root.action.label + "  " + root.action.shortcut
+                            : root.action.label;
+                        font-size: 11px;
+                        color: !root.enabled && root.action.disabled-reason != "" ? Theme.color.danger : Theme.color.text;
+                    }
+                }
+            }
+        }
+    }
+    layout := HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 4px;
+        cross-axis-alignment: center;
+        if root.has-icon: Icon { icon: root.icon; size: 16px; color: root.action.pressed ? Theme.color.accent : Theme.color.text; }
+        if root.show-label || !root.has-icon: Label {
+            text: root.action.label;
+            color: root.action.pressed ? Theme.color.accent : Theme.color.text;
+        }
+    }
+    if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
+}

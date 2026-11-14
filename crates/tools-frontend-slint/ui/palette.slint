@@ -123,6 +123,7 @@ export component CommandPalette {
                     drop-shadow-color: Theme.color.shadow;
                     accessible-role: groupbox;
                     accessible-label: "Command palette";
+                    accessible-description: "dialog";
                     clip: true;
                     TouchArea { }
                     VerticalLayout {
@@ -142,7 +143,7 @@ export component CommandPalette {
                             }
                             IconButton {
                                 icon: Icons.close;
-                                label: "Close command palette";
+                                label: "Close";
                                 clicked => { root.close(); }
                             }
                         }
@@ -166,6 +167,8 @@ export component CommandPalette {
                                     accessible-description: action.disabled-reason;
                                     accessible-enabled: action.enabled;
                                     accessible-item-selected: action.id == root.active-id;
+                                    accessible-checkable: action.checkable;
+                                    accessible-checked: action.pressed;
                                     accessible-action-default => { root.invoke(action); }
                                     TouchArea {
                                         mouse-cursor: action.enabled ? MouseCursor.pointer : MouseCursor.not-allowed;
@@ -188,6 +191,7 @@ export component CommandPalette {
                                                 overflow: elide;
                                             }
                                         }
+                                        if action.pressed: Label { horizontal-stretch: 0; text: "✓"; color: Theme.color.accent; }
                                         if action.shortcut != "": Label {
                                             horizontal-stretch: 0;
                                             text: action.shortcut;

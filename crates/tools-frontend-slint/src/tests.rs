@@ -146,6 +146,8 @@ fn commands(log: Rc<RefCell<Vec<String>>>) -> Rc<Commands> {
     };
     Rc::new(Commands::new(
         vec![
+            action("view.grid", "Show grid").pressed(true),
+            action("view.snap", "Snap").pressed(false),
             action("file.new", "New project").shortcut("Ctrl N"),
             action("file.export", "Export SVG").aliases(["vector"]),
             action("file.print", "Print").disabled(Some("No printer")),
@@ -361,7 +363,7 @@ fn dragging_a_panel_out_opens_a_window_and_closing_it_returns_the_panel() {
         let window_id = identity.window_id.clone();
         let hooks = crate::DockHooks {
             detach: Some(Rc::new(move |panel_id: &str, at: (f64, f64)| detach_host.detach(&window_id, panel_id, Some(at)).map(|_| ()).map_err(|error| error.to_string()))),
-            layout_changed: None,
+            ..Default::default()
         };
         let dock = crate::install_dock(
             &window,
@@ -402,4 +404,56 @@ fn dragging_a_panel_out_opens_a_window_and_closing_it_returns_the_panel() {
     assert_eq!(host.owner_of("objects").as_deref(), Some("main"));
     assert!(visible(&main, "objects"));
     assert_eq!(host.window_ids(), ["main"]);
+}
+
+fn find(window: &ShellTestWindow, label: &str, role: i_slint_backend_testing::AccessibleRole) -> ElementHandle {
+    i_slint_backend_testing::ElementQuery::from_root(window)
+        .match_descendants()
+        .match_accessible_label(label)
+        .find_all()
+        .into_iter()
+        .find(|element| element.accessible_role() == Some(role))
+        .unwrap_or_else(|| panic!("no {role:?} labelled {label:?}"))
+}
+
+#[test]
+fn dialogs_follow_the_accessibility_conventions() {
+    use i_slint_backend_testing::AccessibleRole;
+    let window = shell();
+    window.set_modal_open(true);
+    settle();
+    let dialog = find(&window, "Export", AccessibleRole::Groupbox);
+    assert_eq!(dialog.accessible_description().as_deref(), Some("dialog"));
+    // Close buttons are labelled "Close".
+    find(&window, "Close", AccessibleRole::Button).invoke_accessible_default_action();
+    assert!(!window.get_modal_open());
+    window.global::<ShellCommands>().set_palette_open(true);
+    settle();
+    assert_eq!(find(&window, "Command palette", AccessibleRole::Groupbox).accessible_description().as_deref(), Some("dialog"));
+}
+
+#[test]
+fn toolbar_actions_show_disabled_reasons_and_pressed_state() {
+    use i_slint_backend_testing::AccessibleRole;
+    let window = shell();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    window.set_commands(commands(log.clone()));
+    settle();
+    let print = find(&window, "Print", AccessibleRole::Button);
+    assert_eq!(print.accessible_enabled(), Some(false));
+    assert_eq!(print.accessible_description().as_deref(), Some("No printer"));
+    print.invoke_accessible_default_action();
+    let grid = find(&window, "Show grid", AccessibleRole::Button);
+    assert_eq!(grid.accessible_checked(), Some(true));
+    grid.invoke_accessible_default_action();
+    assert_eq!(*log.borrow(), ["view.grid"]);
+    // An unchecked toggle is still a toggle; an ordinary command is not.
+    let snap = find(&window, "Snap", AccessibleRole::Button);
+    assert_eq!((snap.accessible_checkable(), snap.accessible_checked()), (Some(true), Some(false)));
+    assert_eq!(find(&window, "New project", AccessibleRole::Button).accessible_checkable(), Some(false));
+    // The palette row reports the toggle too.
+    window.global::<ShellCommands>().set_palette_open(true);
+    settle();
+    assert_eq!(find(&window, "Show grid", AccessibleRole::ListItem).accessible_checked(), Some(true));
+    assert_eq!(find(&window, "Snap", AccessibleRole::ListItem).accessible_checkable(), Some(true));
 }

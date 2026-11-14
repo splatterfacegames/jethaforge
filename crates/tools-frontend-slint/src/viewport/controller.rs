@@ -134,6 +134,8 @@ pub struct FrameView {
     /// The bottom-left help line.
     pub hint: String,
     pub can_fit_selection: bool,
+    /// The app's status badge (top right), e.g. "PREVIEW · ASSEMBLY · it 12".
+    pub badge: String,
 }
 
 /// Where a host publishes frames. [`crate::ShellWindow`] windows implement
@@ -175,6 +177,12 @@ struct State2D {
     show_control_points: bool,
     tool: Tool2D,
     units: Option<String>,
+    /// World units per display unit (mm world shown in cm: 10).
+    units_scale: f64,
+    pick_on_press: bool,
+    overlay: Vec<Point2D>,
+    overlay_closing: bool,
+    badge: String,
     external: Vec<ExternalPath2D>,
     camera: Camera2D,
     size: Size2D,
@@ -192,6 +200,7 @@ struct State3D {
     grid: bool,
     axes: bool,
     units: Option<String>,
+    badge: String,
     labels: (String, String, String),
     external: Vec<ExternalMesh>,
     size: Size2D,
@@ -260,6 +269,11 @@ impl ViewportHost {
             show_control_points: false,
             tool: Tool2D::Select,
             units: None,
+            units_scale: 1.0,
+            pick_on_press: false,
+            overlay: Vec::new(),
+            overlay_closing: false,
+            badge: String::new(),
             external: Vec::new(),
             camera: Camera2D::default(),
             size: Size2D::new(640.0, 360.0),
@@ -284,6 +298,7 @@ impl ViewportHost {
             grid: true,
             axes: true,
             units: None,
+            badge: String::new(),
             labels: ("X".into(), "Y".into(), "Z".into()),
             external: Vec::new(),
             size: Size2D::new(640.0, 360.0),
@@ -397,6 +412,8 @@ fn flush(state: &Rc<RefCell<HostState>>) {
                     grid_color: view.grid_color.clone(),
                     show_control_points: view.show_control_points,
                     external: view.external.clone(),
+                    overlay: view.overlay.clone(),
+                    overlay_closing: view.overlay_closing,
                 };
                 view.renderer.render(target, &scene, &view.camera, scale);
             }
@@ -423,7 +440,7 @@ fn frames(host: &HostState) -> Vec<FrameView> {
         .map(|(id, slot)| match &slot.kind {
             Kind::Two(view) => {
                 let grid = grid_2d(&view.camera, view.grid_spacing);
-                let spacing = format!("{}", (grid.spacing * 1e4).round() / 1e4);
+                let spacing = format!("{}", (grid.spacing / view.units_scale * 1e4).round() / 1e4);
                 let units = view.units.as_ref().map(|units| format!(" · {units}")).unwrap_or_default();
                 FrameView {
                     id: id.clone(),
@@ -431,6 +448,7 @@ fn frames(host: &HostState) -> Vec<FrameView> {
                     error: if view.error.is_empty() { String::new() } else { format!("2D viewport: {}", view.error) },
                     hint: format!("+X right / +Y down{units} · Grid {spacing} · Right drag: pan · Wheel: zoom · F: fit"),
                     can_fit_selection: false,
+                    badge: view.badge.clone(),
                 }
             }
             Kind::Three(view) => {
@@ -442,6 +460,7 @@ fn frames(host: &HostState) -> Vec<FrameView> {
                     error: if view.error.is_empty() { String::new() } else { format!("3D viewport unavailable: {}", view.error) },
                     hint: format!("{x} / +{y} up / −{z} forward{units} · Drag: orbit · Right drag: pan · Wheel: zoom"),
                     can_fit_selection: view.scene.bounds(true).bounding_sphere().is_some(),
+                    badge: view.badge.clone(),
                 }
             }
         })
@@ -524,11 +543,12 @@ impl Viewport2D {
         self.redraw();
     }
 
-    /// `grid`: hidden, or shown with an optional spacing and colour.
+    /// `grid`: hidden, or shown with an optional spacing (in display units,
+    /// see [`Self::set_display_units`]) and colour.
     pub fn set_grid(&self, shown: bool, spacing: Option<f64>, color: Option<String>) {
         self.with(|state| {
             state.grid = shown;
-            state.grid_spacing = spacing;
+            state.grid_spacing = spacing.map(|spacing| spacing * state.units_scale);
             state.grid_color = color;
         });
         self.redraw();
@@ -545,6 +565,48 @@ impl Viewport2D {
 
     pub fn set_units(&self, units: Option<String>) {
         self.with(|state| state.units = units);
+        self.redraw();
+    }
+
+    /// Display units: `label` (e.g. "cm") and how many world units make one
+    /// (world in mm shown in cm: 10). The grid spacing given to `set_grid`
+    /// and the help line are then in display units.
+    pub fn set_display_units(&self, label: &str, world_per_unit: f64) {
+        let scale = if world_per_unit.is_finite() && world_per_unit > 0.0 { world_per_unit } else { 1.0 };
+        self.with(|state| {
+            if let Some(spacing) = state.grid_spacing {
+                state.grid_spacing = Some(spacing / state.units_scale * scale);
+            }
+            state.units = Some(label.to_owned());
+            state.units_scale = scale;
+        });
+        self.redraw();
+    }
+
+    /// Grid spacing in display units (see [`Self::set_display_units`]).
+    pub fn set_grid_spacing(&self, spacing: f64) {
+        self.with(|state| state.grid_spacing = Some(spacing * state.units_scale));
+        self.redraw();
+    }
+
+    /// Report picks when the button goes down instead of on a click.
+    pub fn set_pick_on_press(&self, on_press: bool) {
+        self.with(|state| state.pick_on_press = on_press);
+    }
+
+    /// The app's in-progress outline (world coordinates), drawn in the accent
+    /// with its points; `closing` adds a dashed segment back to the first point.
+    pub fn set_overlay(&self, points: Vec<Point2D>, closing: bool) {
+        self.with(|state| {
+            state.overlay = points;
+            state.overlay_closing = closing;
+        });
+        self.redraw();
+    }
+
+    /// The status badge shown at the top right (empty hides it).
+    pub fn set_badge(&self, badge: &str) {
+        self.with(|state| state.badge = badge.to_owned());
         self.redraw();
     }
 
@@ -659,9 +721,12 @@ impl Viewport2D {
                             }
                             let pan = state.tool == Tool2D::Pan || button != PointerButton::Left;
                             state.gesture = Some(Gesture2D { start_screen: data.screen, start_world: data.point, camera: state.camera, pan, moved: false, hit: data.hit.clone() });
-                            Some(pan)
+                            Some((pan, state.pick_on_press && state.tool == Tool2D::Select))
                         });
-                        if started == Some(Some(false)) {
+                        if let Some(Some((false, pick_now))) = started {
+                            if pick_now {
+                                call(&self.callbacks.pick, &data.hit);
+                            }
                             call(&self.callbacks.drag, &Drag2D { pointer: data.clone(), start: data.point, phase: DragPhase::Start });
                         }
                     }
@@ -680,7 +745,7 @@ impl Viewport2D {
                         }
                     }
                     PointerKind::Up | PointerKind::Cancel => {
-                        let Some(Some((gesture, tool))) = self.with(|state| state.gesture.take().map(|gesture| (gesture, state.tool))) else { return };
+                        let Some(Some((gesture, tool, picked))) = self.with(|state| state.gesture.take().map(|gesture| (gesture, state.tool, state.pick_on_press))) else { return };
                         if gesture.pan {
                             return;
                         }
@@ -690,7 +755,7 @@ impl Viewport2D {
                         if !cancelled && !moved {
                             if tool == Tool2D::Draw {
                                 call(&self.callbacks.point, &data);
-                            } else {
+                            } else if !picked {
                                 call(&self.callbacks.pick, &gesture.hit);
                             }
                         }
@@ -782,6 +847,13 @@ impl Viewport3D {
 
     pub fn set_units(&self, units: Option<String>) {
         self.with(|state| state.units = units);
+        self.redraw();
+    }
+
+    /// The status badge shown at the top right (empty hides it), e.g.
+    /// "PREVIEW · ASSEMBLY · t 0.4 s · it 12 · residual 3e-4".
+    pub fn set_badge(&self, badge: &str) {
+        self.with(|state| state.badge = badge.to_owned());
         self.redraw();
     }
 

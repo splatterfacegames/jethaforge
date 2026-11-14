@@ -182,3 +182,33 @@ fn the_3d_viewport_fits_orbits_and_picks() {
     host.flush();
     assert!(sink.frames.borrow()[0].can_fit_selection);
 }
+
+#[test]
+fn display_units_overlay_badge_and_pick_on_press() {
+    let Some((host, sink)) = host() else { return };
+    let view = host.add_2d("plan");
+    view.set_paths(vec![square("a", 0.0, 0.0, 100.0)]);
+    host.handle(ViewportEvent::Resized { id: "plan".into(), width: 400.0, height: 300.0 });
+    // World in mm, shown in cm, a 1 cm grid.
+    view.set_display_units("cm", 10.0);
+    view.set_grid_spacing(1.0);
+    view.set_badge("PREVIEW · ASSEMBLY");
+    view.set_overlay(vec![Point2D::new(0.0, 0.0), Point2D::new(50.0, 0.0), Point2D::new(50.0, 50.0)], true);
+    host.flush();
+    let frame = sink.frames.borrow()[0].clone();
+    assert!(frame.hint.contains(" · cm · Grid "), "{}", frame.hint);
+    assert_eq!(frame.badge, "PREVIEW · ASSEMBLY");
+    // `set_grid` takes display units too: the same 1 cm grid.
+    view.set_grid(true, Some(1.0), None);
+    host.flush();
+    assert_eq!(sink.frames.borrow().last().unwrap().hint, frame.hint);
+    let picks = Rc::new(RefCell::new(Vec::new()));
+    let log = picks.clone();
+    view.on_pick(move |hit| log.borrow_mut().push(hit.as_ref().map(|hit| hit.entity_id.clone())));
+    view.set_pick_on_press(true);
+    let inside = view.world_to_screen(Point2D::new(50.0, 50.0)).unwrap();
+    host.handle(pointer("plan", 0, 0, inside.x, inside.y));
+    assert_eq!(*picks.borrow(), [Some("a".to_owned())]);
+    host.handle(pointer("plan", 2, 0, inside.x, inside.y));
+    assert_eq!(picks.borrow().len(), 1, "no second pick on release");
+}

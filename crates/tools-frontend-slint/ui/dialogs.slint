@@ -223,6 +223,7 @@ export component Modal {
                 drop-shadow-color: Theme.color.shadow;
                 accessible-role: groupbox;
                 accessible-label: root.label;
+                accessible-description: "dialog";
                 clip: true;
                 // Clicks inside the dialog never reach the overlay.
                 TouchArea { }
@@ -245,7 +246,7 @@ export component Modal {
                                 overflow: elide;
                             }
                             if root.show-close-button: DialogIconButton {
-                                label: "Close modal";
+                                label: "Close";
                                 clicked => { root.close-requested(); }
                             }
                         }
@@ -375,6 +376,8 @@ component ToastCard inherits Rectangle {
     // role="alert" / "status": Slint has neither, so a live group.
     accessible-role: groupbox;
     accessible-live-region: self.entry.kind == ToastKind.error ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
+    // Errors are announced as alerts.
+    accessible-description: self.entry.kind == ToastKind.error ? "alert" : "status";
     accessible-label: self.entry.title != "" ? self.entry.title + ": " + self.entry.message : self.entry.message;
     height: layout.preferred-height;
 
