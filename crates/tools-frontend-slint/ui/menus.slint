@@ -38,6 +38,7 @@ component MenuRow inherits Rectangle {
     in property <bool> active;
     in property <bool> submenu;
     in property <bool> pressed;
+    in property <bool> checkable;
     in property <length> font-size: 11px;
     in property <float> line-height-factor: Theme.line-height;
     out property <bool> has-hover: touch.has-hover;
@@ -53,7 +54,7 @@ component MenuRow inherits Rectangle {
     accessible-label: self.text;
     accessible-description: self.disabled-reason;
     accessible-enabled: self.enabled;
-    accessible-checkable: self.pressed;
+    accessible-checkable: self.checkable;
     accessible-checked: self.pressed;
     accessible-action-default => { self.clicked(); }
 
@@ -302,6 +303,7 @@ export component MenuBar inherits HorizontalLayout {
                         enabled: item.kind == MenuItemKind.submenu || item.enabled;
                         disabled-reason: item.disabled-reason;
                         pressed: item.pressed;
+                        checkable: item.checkable;
                         active: (!root.in-submenu && root.active-key == item.key) || root.open-submenu == item.key;
                         submenu: item.kind == MenuItemKind.submenu;
                         hovered => { if (!root.in-submenu) { root.active-key = item.key; } }
@@ -327,6 +329,7 @@ export component MenuBar inherits HorizontalLayout {
                                     enabled: entry.enabled;
                                     disabled-reason: entry.disabled-reason;
                                     pressed: entry.pressed;
+                                    checkable: entry.checkable;
                                     active: root.sub-active-key == entry.key;
                                     hovered => { root.sub-active-key = entry.key; }
                                     clicked => { root.invoke(entry.action-id, entry.enabled); }
@@ -420,6 +423,7 @@ export component ContextMenu {
                         enabled: entry.enabled;
                         disabled-reason: entry.disabled-reason;
                         pressed: entry.pressed;
+                        checkable: entry.checkable;
                         active: root.active-key == entry.key;
                         font-size: root.font-size;
                         line-height-factor: root.line-height-factor;

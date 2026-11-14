@@ -29,7 +29,7 @@ export component ActionButton inherits Rectangle {
     accessible-label: self.action.label;
     accessible-enabled: self.enabled;
     accessible-description: self.enabled ? "" : self.action.disabled-reason;
-    accessible-checkable: self.action.pressed;
+    accessible-checkable: self.action.checkable;
     accessible-checked: self.action.pressed;
     accessible-action-default => { if (self.enabled) { ShellCommands.invoke(self.action-id); } }
     forward-focus: focus;

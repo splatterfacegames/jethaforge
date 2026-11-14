@@ -543,11 +543,12 @@ impl Viewport2D {
         self.redraw();
     }
 
-    /// `grid`: hidden, or shown with an optional spacing and colour.
+    /// `grid`: hidden, or shown with an optional spacing (in display units,
+    /// see [`Self::set_display_units`]) and colour.
     pub fn set_grid(&self, shown: bool, spacing: Option<f64>, color: Option<String>) {
         self.with(|state| {
             state.grid = shown;
-            state.grid_spacing = spacing;
+            state.grid_spacing = spacing.map(|spacing| spacing * state.units_scale);
             state.grid_color = color;
         });
         self.redraw();

@@ -487,17 +487,9 @@ impl Renderer2D {
         discs.extend(scene.overlay.iter().map(|point| Disc { center: [point.x as f32, point.y as f32, 3.0, 1.0], fill: accent, outline: hex(0x16232d) }));
         if scene.overlay_closing && scene.overlay.len() > 2 && camera.zoom > 0.0 {
             let (last, first) = (scene.overlay[scene.overlay.len() - 1], scene.overlay[0]);
-            let (dx, dy) = (first.x - last.x, first.y - last.y);
-            let length = dx.hypot(dy);
-            let (dash, gap) = (6.0 / camera.zoom, 4.0 / camera.zoom);
-            let mut t = 0.0;
-            while t < length {
-                let end = (t + dash).min(length);
-                let at = |d: f64| [(last.x + dx * d / length) as f32, (last.y + dy * d / length) as f32];
-                let (a, b) = (at(t), at(end));
-                world_segments.push(Segment { ends: [a[0], a[1], b[0], b[1]], color: accent, style: [1.5, 0.0, 0.0, 0.0] });
-                t += dash + gap;
-            }
+            let (width, height) = (target.width as f64 / f64::from(pixel_ratio), target.height as f64 / f64::from(pixel_ratio));
+            let visible = (Point2D::new(-camera.x / camera.zoom, -camera.y / camera.zoom), Point2D::new((width - camera.x) / camera.zoom, (height - camera.y) / camera.zoom));
+            world_segments.extend(closing_dashes(last, first, camera.zoom, visible).into_iter().map(|ends| Segment { ends, color: accent, style: [1.5, 0.0, 0.0, 0.0] }));
         }
 
         // Per-draw uniforms: 0 screen space, 1 world space, then one per fill
@@ -597,10 +589,50 @@ struct Draw3DUniform {
 
 /// A mesh drawn straight from the app's GPU buffers, never copied to the CPU.
 ///
+/// Dashes (6px on, 4px off on screen at `zoom`) along `from`..`to`, only
+/// where the segment crosses the `visible` world rectangle (plus a dash of
+/// margin), keeping the pattern's phase from `from`. The count is bounded by
+/// the viewport, not by the segment's length on screen.
+pub(crate) fn closing_dashes(from: Point2D, to: Point2D, zoom: f64, visible: (Point2D, Point2D)) -> Vec<[f32; 4]> {
+    let (dx, dy) = (to.x - from.x, to.y - from.y);
+    let length = dx.hypot(dy);
+    if !(length > 0.0 && length.is_finite() && zoom > 0.0) {
+        return Vec::new();
+    }
+    let (dash, period) = (6.0 / zoom, 10.0 / zoom);
+    // The distance range along the segment inside the rectangle (Liang-Barsky).
+    let (mut low, mut high) = (0.0f64, length);
+    for (start, delta, min, max) in [(from.x, dx / length, visible.0.x - period, visible.1.x + period), (from.y, dy / length, visible.0.y - period, visible.1.y + period)] {
+        if delta.abs() < 1e-12 {
+            if start < min || start > max {
+                return Vec::new();
+            }
+        } else {
+            let (a, b) = ((min - start) / delta, (max - start) / delta);
+            low = low.max(a.min(b));
+            high = high.min(a.max(b));
+        }
+    }
+    let mut dashes = Vec::new();
+    if low >= high {
+        return dashes;
+    }
+    let at = |d: f64| [(from.x + dx * d / length) as f32, (from.y + dy * d / length) as f32];
+    let mut t = (low / period).floor() * period;
+    while t < high {
+        let (a, b) = (at(t), at((t + dash).min(length)));
+        dashes.push([a[0], a[1], b[0], b[1]]);
+        t += period;
+    }
+    dashes
+}
+
 /// Positions are `vec4<f32>` (16-byte stride, `w` ignored) read through a
 /// read-only **storage** binding, so the buffer needs `STORAGE` usage (an
 /// engine's simulation buffer as published); `VERTEX` isn't required.
-/// `offset` (bytes, a multiple of 16) and `vertex_count` select the range.
+/// `offset` (bytes, a multiple of 16) and `vertex_count` select the range;
+/// only that range is bound, so the allocation may be larger than the
+/// device's `max_storage_buffer_binding_size` (the range may not).
 /// Bind groups are cached per `id` and `generation`: publish a new
 /// generation whenever the buffer or offset changes, and swapping costs no
 /// uploads. Optional normals work the same way; without them the shader
@@ -641,6 +673,34 @@ impl ExternalMesh {
             transform: Mat4::IDENTITY,
             preview: false,
         }
+    }
+}
+
+/// The bound part of an external vertex buffer: `size` bytes from `base`
+/// (aligned to `min_storage_buffer_offset_alignment`), with the first vertex
+/// `first` vec4s in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct StorageRange {
+    base: u64,
+    size: u64,
+    first: u32,
+}
+
+/// A cached external bind group is reused while these match.
+type StorageKey = (u64, StorageRange, StorageRange);
+
+impl StorageRange {
+    fn new(buffer: &wgpu::Buffer, offset: u64, vertex_count: u32, limits: &wgpu::Limits) -> Option<Self> {
+        let align = u64::from(limits.min_storage_buffer_offset_alignment.max(1));
+        let base = offset / align * align;
+        let end = offset.checked_add(u64::from(vertex_count) * 16)?.min(buffer.size());
+        let size = end.checked_sub(base).filter(|size| *size > 0 && size % 4 == 0)?;
+        let fits = vertex_count > 0 && offset < buffer.size() && size <= limits.max_storage_buffer_binding_size;
+        fits.then_some(Self { base, size, first: ((offset - base) / 16) as u32 })
+    }
+
+    fn binding<'a>(&self, buffer: &'a wgpu::Buffer) -> wgpu::BindingResource<'a> {
+        wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer, offset: self.base, size: std::num::NonZeroU64::new(self.size) })
     }
 }
 
@@ -712,7 +772,7 @@ pub struct Renderer3D {
     external_lines: wgpu::RenderPipeline,
     storage_layout: wgpu::BindGroupLayout,
     /// Storage bind groups by external mesh id, with their generation.
-    storage_groups: std::cell::RefCell<std::collections::HashMap<String, (u64, wgpu::BindGroup)>>,
+    storage_groups: std::cell::RefCell<std::collections::HashMap<String, (StorageKey, wgpu::BindGroup)>>,
 }
 
 /// A colour and the vertex range drawn with it.
@@ -908,21 +968,33 @@ impl Renderer3D {
         {
             let mut cache = self.storage_groups.borrow_mut();
             cache.retain(|id, _| frame.external.iter().any(|external| external.id == *id));
+            let limits = device.limits();
             for external in &frame.external {
                 let lit = external.topology != wgpu::PrimitiveTopology::LineList;
+                // Bind just the selected ranges, from an aligned base.
+                let positions = StorageRange::new(&external.positions, external.offset, external.vertex_count, &limits);
+                let normals = match &external.normals {
+                    Some((buffer, offset)) => StorageRange::new(buffer, *offset, external.vertex_count, &limits),
+                    None => positions,
+                };
+                let (Some(positions), Some(normals)) = (positions, normals) else {
+                    eprintln!("external mesh {}: its range is empty, outside its buffer or larger than max_storage_buffer_binding_size", external.id);
+                    continue;
+                };
+                let key = (external.generation, positions, normals);
                 let group = match cache.get(&external.id) {
-                    Some((generation, group)) if *generation == external.generation => group.clone(),
+                    Some((cached, group)) if *cached == key => group.clone(),
                     _ => {
-                        let normals = external.normals.as_ref().map_or(&external.positions, |(buffer, _)| buffer);
+                        let normal_buffer = external.normals.as_ref().map_or(&external.positions, |(buffer, _)| buffer);
                         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                             label: Some("external mesh"),
                             layout: &self.storage_layout,
                             entries: &[
-                                wgpu::BindGroupEntry { binding: 0, resource: external.positions.as_entire_binding() },
-                                wgpu::BindGroupEntry { binding: 1, resource: normals.as_entire_binding() },
+                                wgpu::BindGroupEntry { binding: 0, resource: positions.binding(&external.positions) },
+                                wgpu::BindGroupEntry { binding: 1, resource: normals.binding(normal_buffer) },
                             ],
                         });
-                        cache.insert(external.id.clone(), (external.generation, group.clone()));
+                        cache.insert(external.id.clone(), (key, group.clone()));
                         group
                     }
                 };
@@ -933,8 +1005,8 @@ impl Renderer3D {
                     emissive: [0.0; 4],
                     flags: [if lit { 1.0 } else { 0.0 }, if external.normals.is_some() { 1.0 } else { 0.0 }, 0.0, 0.0],
                     extra: [
-                        (external.offset / 16) as u32,
-                        external.normals.as_ref().map_or(0, |(_, offset)| (offset / 16) as u32),
+                        positions.first,
+                        normals.first,
                         u32::from(external.normals.is_some()),
                         u32::from(external.preview),
                     ],

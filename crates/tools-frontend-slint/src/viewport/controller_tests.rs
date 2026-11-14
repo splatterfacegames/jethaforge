@@ -198,6 +198,10 @@ fn display_units_overlay_badge_and_pick_on_press() {
     let frame = sink.frames.borrow()[0].clone();
     assert!(frame.hint.contains(" · cm · Grid "), "{}", frame.hint);
     assert_eq!(frame.badge, "PREVIEW · ASSEMBLY");
+    // `set_grid` takes display units too: the same 1 cm grid.
+    view.set_grid(true, Some(1.0), None);
+    host.flush();
+    assert_eq!(sink.frames.borrow().last().unwrap().hint, frame.hint);
     let picks = Rc::new(RefCell::new(Vec::new()));
     let log = picks.clone();
     view.on_pick(move |hit| log.borrow_mut().push(hit.as_ref().map(|hit| hit.entity_id.clone())));

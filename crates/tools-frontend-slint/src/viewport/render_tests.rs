@@ -192,3 +192,46 @@ fn preview_meshes_are_desaturated() {
     let spread = |c: [u8; 4]| c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2]);
     assert!(spread(preview) < spread(final_colour) / 2, "{preview:?} vs {final_colour:?}");
 }
+
+#[test]
+fn closing_dashes_are_bounded_by_the_viewport() {
+    use crate::viewport::render::closing_dashes;
+    // A 1000-unit closing edge at zoom 1e6 in a 400x300 view near its start.
+    let (zoom, camera) = (1e6, (-10.0 * 1e6, 150.0));
+    let visible = (Point2D::new(-camera.0 / zoom, -camera.1 / zoom), Point2D::new((400.0 - camera.0) / zoom, (300.0 - camera.1) / zoom));
+    let dashes = closing_dashes(Point2D::new(1000.0, 0.0), Point2D::new(0.0, 0.0), zoom, visible);
+    assert!(!dashes.is_empty() && dashes.len() < 100, "{} dashes", dashes.len());
+    // Offscreen entirely: nothing.
+    assert!(closing_dashes(Point2D::new(0.0, 50.0), Point2D::new(1000.0, 50.0), zoom, visible).is_empty());
+    // Zoomed out, the whole edge is dashed from its start: 6 on, 4 off.
+    let all = closing_dashes(Point2D::new(0.0, 0.0), Point2D::new(100.0, 0.0), 1.0, (Point2D::new(0.0, -10.0), Point2D::new(200.0, 10.0)));
+    assert_eq!(all.len(), 10);
+    assert_eq!(all[0], [0.0, 0.0, 6.0, 0.0]);
+    assert_eq!(all[1], [10.0, 0.0, 16.0, 0.0]);
+}
+
+#[test]
+fn binds_only_the_meshs_range_of_a_large_engine_buffer() {
+    // Standard limits: 256 MiB buffers, 128 MiB storage bindings.
+    let options = GpuOptions { required_limits: Some(wgpu::Limits::default()), ..GpuOptions::default() };
+    let gpu = match GpuContext::new(&options) {
+        Ok(gpu) => gpu,
+        Err(error) => return eprintln!("skipping GPU test: {error}"),
+    };
+    let size = 192 << 20;
+    assert!(size > gpu.device.limits().max_storage_buffer_binding_size);
+    let target = Target::new(&gpu, 64, 64);
+    let renderer = Renderer3D::new(&gpu);
+    let mut camera = OrbitCamera::looking_at(CameraMode::Perspective, Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO);
+    camera.set_viewport(64.0, 64.0);
+    let storage = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    // A triangle 160 MiB in (past the binding limit from the start).
+    let offset = 160u64 << 20;
+    let triangle: [[f32; 4]; 3] = [[-1.0, -1.0, 0.0, 1.0], [1.0, -1.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]];
+    gpu.queue.write_buffer(&storage, offset + 16, bytes(&triangle));
+    let mut mesh = ExternalMesh::new("engine", storage, offset + 16, 3, 1);
+    mesh.color = hex(0xff0000);
+    renderer.render(&target, &MeshScene::new(), &Frame3D { view_proj: camera.view_projection(), eye: camera.eye(), grid: false, axes: false, external: vec![mesh] });
+    let centre = pixel(&target.read_pixels(&gpu), 64, 32, 34);
+    assert!(centre[0] > 120 && centre[1] < 80, "{centre:?}");
+}

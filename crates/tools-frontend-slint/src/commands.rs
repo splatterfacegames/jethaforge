@@ -33,6 +33,9 @@ pub struct Action {
     availability: Option<Rc<dyn Fn() -> Option<String>>>,
     /// Toggle state (shown checked in menus, the palette and toolbars).
     pub pressed: bool,
+    /// A toggle at all (set by `pressed` / `pressed_when`), so assistive
+    /// technology hears "not checked" rather than an ordinary command.
+    pub checkable: bool,
     pressed_check: Option<Rc<dyn Fn() -> bool>>,
 }
 
@@ -52,7 +55,7 @@ impl fmt::Debug for Action {
 
 impl Action {
     pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
-        Self { id: id.into(), label: label.into(), aliases: Vec::new(), shortcut: None, group: None, disabled: false, disabled_reason: None, on_invoke: None, availability: None, pressed: false, pressed_check: None }
+        Self { id: id.into(), label: label.into(), aliases: Vec::new(), shortcut: None, group: None, disabled: false, disabled_reason: None, on_invoke: None, availability: None, pressed: false, checkable: false, pressed_check: None }
     }
 
     pub fn aliases<I: IntoIterator<Item = S>, S: Into<String>>(mut self, aliases: I) -> Self {
@@ -92,12 +95,14 @@ impl Action {
     /// A toggle that is on.
     pub fn pressed(mut self, pressed: bool) -> Self {
         self.pressed = pressed;
+        self.checkable = true;
         self
     }
 
     /// A toggle whose state is read whenever the action is shown.
     pub fn pressed_when(mut self, check: impl Fn() -> bool + 'static) -> Self {
         self.pressed_check = Some(Rc::new(check));
+        self.checkable = true;
         self
     }
 
@@ -223,6 +228,7 @@ impl Commands {
                 enabled: !action.is_disabled(),
                 disabled_reason: action.reason().unwrap_or_default(),
                 pressed: action.is_pressed(),
+                checkable: action.checkable,
             })
             .collect()
     }
@@ -280,6 +286,7 @@ impl Commands {
                 enabled: !action.is_disabled(),
                 disabled_reason: action.reason().unwrap_or_default(),
                 pressed: action.is_pressed(),
+                checkable: action.checkable,
             }),
             MenuItem::Submenu { .. } => None,
         }
@@ -298,6 +305,7 @@ pub struct ActionView {
     pub enabled: bool,
     pub disabled_reason: String,
     pub pressed: bool,
+    pub checkable: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -319,6 +327,7 @@ pub struct EntryView {
     pub enabled: bool,
     pub disabled_reason: String,
     pub pressed: bool,
+    pub checkable: bool,
 }
 
 impl EntryView {

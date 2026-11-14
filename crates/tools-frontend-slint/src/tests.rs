@@ -147,6 +147,7 @@ fn commands(log: Rc<RefCell<Vec<String>>>) -> Rc<Commands> {
     Rc::new(Commands::new(
         vec![
             action("view.grid", "Show grid").pressed(true),
+            action("view.snap", "Snap").pressed(false),
             action("file.new", "New project").shortcut("Ctrl N"),
             action("file.export", "Export SVG").aliases(["vector"]),
             action("file.print", "Print").disabled(Some("No printer")),
@@ -446,8 +447,13 @@ fn toolbar_actions_show_disabled_reasons_and_pressed_state() {
     assert_eq!(grid.accessible_checked(), Some(true));
     grid.invoke_accessible_default_action();
     assert_eq!(*log.borrow(), ["view.grid"]);
+    // An unchecked toggle is still a toggle; an ordinary command is not.
+    let snap = find(&window, "Snap", AccessibleRole::Button);
+    assert_eq!((snap.accessible_checkable(), snap.accessible_checked()), (Some(true), Some(false)));
+    assert_eq!(find(&window, "New project", AccessibleRole::Button).accessible_checkable(), Some(false));
     // The palette row reports the toggle too.
     window.global::<ShellCommands>().set_palette_open(true);
     settle();
     assert_eq!(find(&window, "Show grid", AccessibleRole::ListItem).accessible_checked(), Some(true));
+    assert_eq!(find(&window, "Snap", AccessibleRole::ListItem).accessible_checkable(), Some(true));
 }

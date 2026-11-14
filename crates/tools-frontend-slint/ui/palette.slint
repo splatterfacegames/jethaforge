@@ -167,7 +167,7 @@ export component CommandPalette {
                                     accessible-description: action.disabled-reason;
                                     accessible-enabled: action.enabled;
                                     accessible-item-selected: action.id == root.active-id;
-                                    accessible-checkable: action.pressed;
+                                    accessible-checkable: action.checkable;
                                     accessible-checked: action.pressed;
                                     accessible-action-default => { root.invoke(action); }
                                     TouchArea {

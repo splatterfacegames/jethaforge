@@ -272,6 +272,7 @@ macro_rules! shell_window {
                         enabled: view.enabled,
                         disabled_reason: view.disabled_reason.as_str().into(),
                         pressed: view.pressed,
+                        checkable: view.checkable,
                     }
                 }
                 let global = self.global::<ShellCommands>();
@@ -287,6 +288,7 @@ macro_rules! shell_window {
                         enabled: action.enabled,
                         disabled_reason: action.disabled_reason.as_str().into(),
                         pressed: action.pressed,
+                        checkable: action.checkable,
                     })
                     .collect();
                 global.set_actions(ModelRc::new(VecModel::from(actions)));
@@ -310,6 +312,7 @@ macro_rules! shell_window {
                                         enabled: head.enabled,
                                         disabled_reason: head.disabled_reason,
                                         pressed: head.pressed,
+                                        checkable: head.checkable,
                                         children: ModelRc::new(VecModel::from(node.children.iter().map(entry).collect::<Vec<_>>())),
                                     }
                                 })
@@ -347,6 +350,7 @@ macro_rules! shell_window {
                         enabled: view.enabled,
                         disabled_reason: view.disabled_reason.as_str().into(),
                         pressed: view.pressed,
+                        checkable: view.checkable,
                     })
                     .collect();
                 let global = self.global::<ShellCommands>();
