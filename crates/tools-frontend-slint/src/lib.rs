@@ -254,6 +254,18 @@ macro_rules! shell_window {
                     })
                     .collect();
                 let global = self.global::<ShellCommands>();
+                // Items run with the catalogue they were resolved from.
+                let catalogue = ::std::rc::Rc::new(commands.clone());
+                let weak = self.as_weak();
+                global.on_context_invoke(move |id| {
+                    if id == $crate::commands::SETTINGS_ACTION_ID {
+                        if let Some(window) = weak.upgrade() {
+                            window.global::<ShellSettings>().invoke_request_open();
+                        }
+                        return;
+                    }
+                    catalogue.invoke(&id);
+                });
                 global.set_context_items(ModelRc::new(VecModel::from(entries)));
                 global.set_context_x(x);
                 global.set_context_y(y);
@@ -294,7 +306,9 @@ macro_rules! shell_window {
                 global.on_dismiss(move |id| dismiss($crate::toasts::ToastEvent::Dismiss(id.to_string())));
                 let action = handler.clone();
                 global.on_action(move |id| action($crate::toasts::ToastEvent::Action(id.to_string())));
-                global.on_hover_changed(move |id, hovered| handler($crate::toasts::ToastEvent::Hover(id.to_string(), hovered)));
+                let hover = handler.clone();
+                global.on_hover_changed(move |id, hovered| hover($crate::toasts::ToastEvent::Hover(id.to_string(), hovered)));
+                global.on_modal_changed(move |open| handler($crate::toasts::ToastEvent::ModalChanged(open)));
             }
 
             fn publish_settings(&self, view: &$crate::settings::SettingsView) {

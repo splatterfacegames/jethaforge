@@ -102,6 +102,8 @@ pub enum ToastEvent {
     Dismiss(String),
     Action(String),
     Hover(String, bool),
+    /// A modal opened (true) or the last one closed (false).
+    ModalChanged(bool),
 }
 
 /// Where a manager publishes toasts. [`ShellWindow`](crate::ShellWindow)
@@ -270,6 +272,22 @@ impl ToastManager {
                     self.remove(&id);
                 }
             }
+            ToastEvent::ModalChanged(open) => {
+                // Action toasts are hidden while a modal is open: their timers
+                // pause and resume with the time they had left.
+                let ids: Vec<String> = self.state.borrow().entries.iter().filter(|entry| entry.action.is_some()).map(|entry| entry.view.id.clone()).collect();
+                if open {
+                    let mut state = self.state.borrow_mut();
+                    let now = state.sink.now();
+                    for entry in state.entries.iter_mut().filter(|entry| entry.action.is_some()) {
+                        Self::pause(entry, now);
+                    }
+                } else {
+                    for id in ids {
+                        self.schedule(&id);
+                    }
+                }
+            }
             ToastEvent::Hover(id, hovered) => {
                 {
                     let mut state = self.state.borrow_mut();
@@ -422,6 +440,23 @@ mod tests {
         toasts.handle(ToastEvent::Action(id));
         assert!(ran.get());
         assert!(recorder.published.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_modal_opening_pauses_a_running_action_toast() {
+        let (toasts, recorder) = manager();
+        toasts.show("retry", ToastOptions::default().duration(Some(Duration::from_millis(1000))).action(ToastAction::new("Retry", || {})));
+        advance(Duration::from_millis(400));
+        recorder.modal.set(true);
+        toasts.handle(ToastEvent::ModalChanged(true));
+        advance(Duration::from_secs(5));
+        assert!(!recorder.published.borrow()[0].exiting, "the hidden toast keeps its action");
+        recorder.modal.set(false);
+        toasts.handle(ToastEvent::ModalChanged(false));
+        advance(Duration::from_millis(590));
+        assert!(!recorder.published.borrow()[0].exiting);
+        advance(Duration::from_millis(20));
+        assert!(recorder.published.borrow()[0].exiting);
     }
 
     #[test]

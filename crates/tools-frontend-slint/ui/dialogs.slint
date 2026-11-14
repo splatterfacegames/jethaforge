@@ -472,6 +472,10 @@ export component ToastLayer {
     callback action(id: string);
     /// Pointer over a toast: its timer pauses, as in Toast.tsx.
     callback hover-changed(id: string, hovered: bool);
+    /// A modal opened or the last one closed (action toasts pause meanwhile).
+    callback modal-changed(open: bool);
+    private property <bool> modal-open: ShellRuntime.modal-depth > 0;
+    changed modal-open => { self.modal-changed(self.modal-open); }
     width: 100%;
     height: 100%;
 

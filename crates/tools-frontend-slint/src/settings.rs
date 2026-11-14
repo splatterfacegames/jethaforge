@@ -326,7 +326,8 @@ impl<F: Fn(&SettingsView)> SettingsSink for F {
 
 struct State {
     registration: SettingsRegistration,
-    initial: SettingsDraft,
+    /// The app's `initial_values`, applied over every fresh read of the store.
+    overrides: SettingsDraft,
     draft: SettingsDraft,
     errors: BTreeMap<String, String>,
     save_error: Option<String>,
@@ -351,12 +352,12 @@ impl SettingsController {
     /// over anything stored (`initialValues` in SettingsScreen.tsx).
     pub fn new(registration: SettingsRegistration, initial_values: SettingsDraft, sink: impl SettingsSink + 'static) -> Self {
         let mut initial = default_draft(&registration);
-        initial.extend(initial_values);
+        initial.extend(initial_values.clone());
         let active = registration.categories.first().map(|category| category.id.clone()).unwrap_or_default();
         let state = State {
             registration,
-            draft: initial.clone(),
-            initial,
+            draft: initial,
+            overrides: initial_values,
             errors: BTreeMap::new(),
             save_error: None,
             saving: false,
@@ -388,10 +389,11 @@ impl SettingsController {
             if state.open {
                 return;
             }
+            // Always read the store afresh (another window may have saved),
+            // then apply the app's own values on top.
             let (loaded, error) = load_draft(&state.registration);
             let mut draft = loaded;
-            let initial_overrides: Vec<_> = state.initial.iter().filter(|(id, value)| default_draft(&state.registration).get(*id) != Some(*value)).map(|(id, value)| (id.clone(), value.clone())).collect();
-            draft.extend(initial_overrides);
+            draft.extend(state.overrides.clone());
             state.appearance_baseline = Self::appearance_value(&state.registration, &draft);
             state.appearance_previewed = false;
             state.draft = draft;
@@ -468,7 +470,9 @@ impl SettingsController {
     fn close(&self) {
         let mut state = self.state.borrow_mut();
         state.open = false;
-        state.draft = state.initial.clone();
+        let mut draft = default_draft(&state.registration);
+        draft.extend(state.overrides.clone());
+        state.draft = draft;
         state.errors.clear();
         state.save_error = None;
         state.saving = false;
@@ -493,8 +497,7 @@ impl SettingsController {
             Ok(_) => {
                 let mut state = self.state.borrow_mut();
                 state.appearance_previewed = false;
-                // The saved values are what the next open starts from.
-                state.initial = draft;
+                // The next open reads the saved values back from the store.
                 state.open = false;
                 state.saving = false;
                 state.errors.clear();
@@ -696,6 +699,36 @@ mod tests {
         controller.handle(SettingsEvent::Cancel);
         assert_eq!(*applied.borrow(), ["dark", "light"]);
         assert!(!recorder.0.borrow().open);
+    }
+
+    #[test]
+    fn reopening_reads_values_another_window_saved() {
+        let store = Arc::new(MemoryPreferenceStore::new());
+        let recorder = Recorder::default();
+        let controller = SettingsController::new(registration_with_save(store.clone()), SettingsDraft::new(), recorder.sink());
+        controller.open();
+        controller.handle(SettingsEvent::ValueChanged { field_id: "theme".into(), checked: false, text: "dark".into() });
+        controller.handle(SettingsEvent::Save);
+        assert!(!controller.is_open());
+        // Another window stores "light"; reopening shows it, so a later Save
+        // can't write the stale "dark" back.
+        let mut values = store.read("atelier", 1).unwrap();
+        values.insert("theme".into(), PreferenceValue::String("light".into()));
+        store.write("atelier", 1, &values).unwrap();
+        controller.open();
+        assert_eq!(controller.draft()["theme"], DraftValue::Text("light".into()));
+        // App-supplied values still win over the store, even when they equal the default.
+        values.insert("theme".into(), PreferenceValue::String("dark".into()));
+        store.write("atelier", 1, &values).unwrap();
+        let pinned = SettingsController::new(registration_with_save(store), SettingsDraft::from([("theme".into(), DraftValue::Text("light".into()))]), recorder.sink());
+        pinned.open();
+        assert_eq!(pinned.draft()["theme"], DraftValue::Text("light".into()));
+    }
+
+    fn registration_with_save(store: Arc<MemoryPreferenceStore>) -> SettingsRegistration {
+        let mut registration = registration(Some(store));
+        registration.on_save = Some(Rc::new(|_: &SemanticValues| Ok(())));
+        registration
     }
 
     #[test]

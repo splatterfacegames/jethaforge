@@ -27,6 +27,7 @@ export global ShellToasts {
     callback dismiss(id: string);
     callback action(id: string);
     callback hover-changed(id: string, hovered: bool);
+    callback modal-changed(open: bool);
 }
 
 /// `.atelier-command-trigger`: opens the palette. In the header it sits in
@@ -216,6 +217,8 @@ export component WorkspaceShell inherits Window {
     // `ShellWindow::show_context_menu` shows this one.
     context-menu := ContextMenu {
         items: ShellCommands.context-items;
+        dispatch: false;
+        invoked(id) => { ShellCommands.context-invoke(id); }
         property <int> serial: ShellCommands.context-serial;
         changed serial => { self.show(ShellCommands.context-x * 1px, ShellCommands.context-y * 1px); }
     }
@@ -224,5 +227,6 @@ export component WorkspaceShell inherits Window {
         dismiss(id) => { ShellToasts.dismiss(id); }
         action(id) => { ShellToasts.action(id); }
         hover-changed(id, hovered) => { ShellToasts.hover-changed(id, hovered); }
+        modal-changed(open) => { ShellToasts.modal-changed(open); }
     }
 }

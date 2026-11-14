@@ -55,8 +55,10 @@ export global ShellCommands {
     in property <[MenuDefinition]> menus;
     /// Runs an action. Disabled actions are never invoked.
     callback invoke(action-id: string);
-    /// The shell's context menu (`ShellWindow::show_context_menu`).
+    /// The shell's context menu (`ShellWindow::show_context_menu`), which
+    /// runs its items with the catalogue it was shown from.
     in property <[MenuEntry]> context-items;
+    callback context-invoke(action-id: string);
     in property <float> context-x;
     in property <float> context-y;
     in property <int> context-serial;

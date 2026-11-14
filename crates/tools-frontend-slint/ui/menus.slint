@@ -340,6 +340,9 @@ export component MenuBar inherits HorizontalLayout {
 export component ContextMenu {
     in property <[MenuEntry]> items;
     in property <string> label: "Context menu";
+    /// Run chosen items through `ShellCommands.invoke`. Turn off to handle
+    /// `invoked` yourself.
+    in property <bool> dispatch: true;
     callback invoked(action-id: string);
     width: 100%;
     height: 100%;
@@ -362,7 +365,7 @@ export component ContextMenu {
         let entry = ShellRuntime.find-entry(self.items, entry-key);
         if (entry.kind == MenuItemKind.action && entry.enabled && entry.key != "") {
             popup.close();
-            ShellCommands.invoke(entry.action-id);
+            if (self.dispatch) { ShellCommands.invoke(entry.action-id); }
             self.invoked(entry.action-id);
         }
     }
