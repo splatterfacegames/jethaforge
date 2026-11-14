@@ -1,0 +1,170 @@
+//! GPU tests: render to a texture and read the pixels back. Skipped where no
+//! GPU adapter exists (CI runners); they run on the build box.
+
+use glam::{Mat4, Vec3};
+
+use super::*;
+use crate::gpu::{GpuContext, GpuOptions};
+use crate::viewport::camera3d::OrbitCamera;
+use crate::viewport::types::{CameraMode, MeshIndices, Revision};
+
+fn gpu() -> Option<GpuContext> {
+    match GpuContext::new(&GpuOptions::default()) {
+        Ok(gpu) => Some(gpu),
+        Err(error) => {
+            eprintln!("skipping GPU test: {error}");
+            None
+        }
+    }
+}
+
+fn pixel(pixels: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
+    let i = ((y * width + x) * 4) as usize;
+    [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]]
+}
+
+fn close(actual: [u8; 4], expected: u32) -> bool {
+    let e = [(expected >> 16) as u8, (expected >> 8) as u8, expected as u8];
+    (0..3).all(|c| actual[c].abs_diff(e[c]) <= 2)
+}
+
+fn square(id: &str, x: f64, y: f64, size: f64) -> PathDescriptor {
+    PathDescriptor {
+        entity_id: id.into(),
+        revision: Revision::Number(1.0),
+        points: vec![Point2D::new(x, y), Point2D::new(x + size, y), Point2D::new(x + size, y + size), Point2D::new(x, y + size)],
+        closed: true,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn renders_2d_fills_strokes_and_the_background() {
+    let Some(gpu) = gpu() else { return };
+    let target = Target::new(&gpu, 128, 96);
+    let mut renderer = Renderer2D::new(&gpu);
+    let paths = vec![square("a", 20.0, 20.0, 40.0)];
+    renderer.set_paths(&paths);
+    let scene = Scene2D { paths, grid: false, ..Default::default() };
+    renderer.render(&target, &scene, &Camera2D::default(), 1.0);
+    let pixels = target.read_pixels(&gpu);
+    assert!(close(pixel(&pixels, 128, 5, 5), 0x161c23), "background {:?}", pixel(&pixels, 128, 5, 5));
+    assert!(close(pixel(&pixels, 128, 40, 40), 0x263d4c), "fill {:?}", pixel(&pixels, 128, 40, 40));
+    // The 1.5px stroke centred on x = 20 covers three quarters of column 20
+    // (antialiased, as Chromium draws it).
+    let edge = pixel(&pixels, 128, 20, 40);
+    assert!(edge[0] > 140 && edge[0] < 0xbd, "stroke {edge:?}");
+    // Selected paths are stroked 2.5px wide in the accent: columns 19 and 20 are covered.
+    let selected = Scene2D { selected: vec!["a".into()], ..scene.clone() };
+    renderer.render(&target, &selected, &Camera2D::default(), 1.0);
+    assert!(close(pixel(&target.read_pixels(&gpu), 128, 19, 40), 0x6fc8ff));
+}
+
+#[test]
+fn camera_moves_do_not_need_new_geometry() {
+    let Some(gpu) = gpu() else { return };
+    let target = Target::new(&gpu, 128, 96);
+    let mut renderer = Renderer2D::new(&gpu);
+    let paths = vec![square("a", 0.0, 0.0, 10.0)];
+    renderer.set_paths(&paths);
+    let scene = Scene2D { paths, ..Default::default() };
+    // zoom 4, offset (30, 20): the square covers screen (30..70, 20..60).
+    renderer.render(&target, &scene, &Camera2D { x: 30.0, y: 20.0, zoom: 4.0 }, 1.0);
+    let pixels = target.read_pixels(&gpu);
+    assert!(close(pixel(&pixels, 128, 50, 40), 0x263d4c));
+    assert!(close(pixel(&pixels, 128, 80, 40), 0x161c23));
+}
+
+#[test]
+fn draws_an_apps_own_2d_vertex_buffer() {
+    let Some(gpu) = gpu() else { return };
+    let target = Target::new(&gpu, 64, 64);
+    let renderer = Renderer2D::new(&gpu);
+    // A triangle the app built on the GPU: vec4 positions, 16-byte stride.
+    let vertices: [[f32; 4]; 3] = [[4.0, 4.0, 0.0, 1.0], [60.0, 4.0, 0.0, 1.0], [4.0, 60.0, 0.0, 1.0]];
+    let buffer = vertex_buffer(&gpu, bytes(&vertices), "app triangle");
+    let scene = Scene2D { external: vec![ExternalPath2D { vertices: buffer, vertex_count: 3, topology: wgpu::PrimitiveTopology::TriangleList, color: hex(0xff8800) }], ..Default::default() };
+    renderer.render(&target, &scene, &Camera2D::default(), 1.0);
+    let pixels = target.read_pixels(&gpu);
+    assert!(close(pixel(&pixels, 64, 12, 12), 0xff8800));
+    assert!(close(pixel(&pixels, 64, 58, 58), 0x161c23));
+}
+
+fn quad(id: &str) -> MeshDescriptor {
+    MeshDescriptor {
+        entity_id: id.into(),
+        revision: Revision::Number(1.0),
+        positions: vec![-1.0, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 1.0, 0.0],
+        indices: Some(MeshIndices::U16(vec![0, 1, 2, 0, 2, 3])),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn renders_lit_meshes_helpers_and_external_buffers_in_3d() {
+    let Some(gpu) = gpu() else { return };
+    let target = Target::new(&gpu, 160, 120);
+    let mut renderer = Renderer3D::new(&gpu);
+    let meshes = vec![quad("quad")];
+    renderer.set_meshes(&meshes);
+    let mut scene = MeshScene::new();
+    scene.update(&meshes).unwrap();
+    let mut camera = OrbitCamera::looking_at(CameraMode::Perspective, Vec3::new(0.0, 0.0, 6.0), Vec3::ZERO);
+    camera.set_viewport(160.0, 120.0);
+    // An app-owned triangle off to the right, red.
+    let vertices: [[f32; 4]; 3] = [[1.6, -0.5, 0.0, 1.0], [2.6, -0.5, 0.0, 1.0], [2.1, 0.5, 0.0, 1.0]];
+    let external = ExternalMesh {
+        id: "app".into(),
+        positions: vertex_buffer(&gpu, bytes(&vertices), "app mesh"),
+        vertex_count: 3,
+        normals: None,
+        indices: None,
+        topology: wgpu::PrimitiveTopology::TriangleList,
+        color: hex(0xff0000),
+        transform: Mat4::IDENTITY,
+    };
+    let frame = Frame3D { view_proj: camera.view_projection(), eye: camera.eye(), grid: true, axes: true, external: vec![external] };
+    renderer.render(&target, &scene, &frame);
+    let pixels = target.read_pixels(&gpu);
+    let center = pixel(&pixels, 160, 80, 60);
+    assert!(!close(center, 0x161c23), "the quad covers the centre: {center:?}");
+    // Lit grey-blue: brighter than the background, roughly neutral.
+    assert!(center[0] > 60 && center[2] > 60, "{center:?}");
+    let screen = camera.world_to_screen(Vec3::new(2.1, -0.1, 0.0)).unwrap();
+    let app = pixel(&pixels, 160, screen.x as u32, screen.y as u32);
+    assert!(app[0] > 120 && app[1] < 80 && app[2] < 80, "the app's triangle is red: {app:?}");
+    // Selection adds the emissive highlight.
+    scene.set_selection(&["quad"]);
+    renderer.render(&target, &scene, &Frame3D { external: Vec::new(), ..frame });
+    let selected = pixel(&target.read_pixels(&gpu), 160, 80, 60);
+    assert!(selected[2] > center[2], "{selected:?} vs {center:?}");
+}
+
+#[test]
+fn rejects_malformed_colours_and_honours_fill_none() {
+    assert_eq!(css_color("#é0"), None);
+    assert_eq!(css_color("#ééé"), None);
+    let Some(gpu) = gpu() else { return };
+    let target = Target::new(&gpu, 96, 96);
+    let mut renderer = Renderer2D::new(&gpu);
+    let mut outline = square("a", 20.0, 20.0, 40.0);
+    outline.fill = Some("none".into());
+    renderer.set_paths(&[outline.clone()]);
+    renderer.render(&target, &Scene2D { paths: vec![outline], ..Default::default() }, &Camera2D::default(), 1.0);
+    assert!(close(pixel(&target.read_pixels(&gpu), 96, 40, 40), 0x161c23), "unfilled interior shows the background");
+}
+
+#[test]
+fn an_upper_path_covers_a_lower_paths_stroke() {
+    let Some(gpu) = gpu() else { return };
+    let target = Target::new(&gpu, 96, 96);
+    let mut renderer = Renderer2D::new(&gpu);
+    let lower = square("lower", 10.0, 10.0, 40.0);
+    let mut upper = square("upper", 30.0, 30.0, 40.0);
+    upper.fill = Some("#ff0000".into());
+    let paths = vec![lower, upper];
+    renderer.set_paths(&paths);
+    renderer.render(&target, &Scene2D { paths, ..Default::default() }, &Camera2D::default(), 1.0);
+    // The lower square's right edge (x = 50) runs inside the upper square.
+    assert!(close(pixel(&target.read_pixels(&gpu), 96, 50, 40), 0xff0000));
+}

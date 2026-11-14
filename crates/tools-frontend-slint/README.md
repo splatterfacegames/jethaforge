@@ -195,6 +195,66 @@ host.open_main()?;
 slint::run_event_loop()?;
 ```
 
+### GPU device and viewports
+
+The host creates the wgpu 30 instance, adapter, device and queue
+(`gpu::GpuContext::new`, with the adapter's full limits) and hands the same
+objects to Slint with `require_wgpu_30(WGPUConfiguration::Manual { .. })`
+(`GpuContext::select_slint_backend`). Slint's `Automatic` configuration asks for
+WebGL2-level limits, which is why the shell doesn't use it. Apps use the same
+device for their own GPU work, which for Atelier means its `GpuContext`, also
+wgpu 30.
+
+```rust
+let gpu = GpuContext::new(&GpuOptions::default())?;
+gpu.select_slint_backend()?; // before any window exists
+let window = AppWindow::new()?;
+let viewports = tools_frontend_slint::install_viewports(&window, gpu.clone());
+let plan = viewports.add_2d("plan");     // Viewport2D { viewport-id: "plan"; }
+plan.set_paths(paths);
+plan.on_pick(|hit| { /* ... */ });
+let model = viewports.add_3d("model");   // Viewport3D { viewport-id: "model"; }
+model.set_meshes(meshes);
+// The app's own buffers: vec4<f32> positions, 16-byte stride, no CPU copy.
+model.set_external(vec![ExternalMesh { positions: my_buffer, vertex_count, normals: None, indices: None,
+    topology: wgpu::PrimitiveTopology::TriangleList, color: [0.4, 0.8, 1.0, 1.0], transform: Mat4::IDENTITY, id: "mine".into() }]);
+```
+
+`Viewport2D` is the React SVG viewport:
+- pan, wheel zoom about the cursor, fit-all (button and F), grid and picking;
+- select drags with start/move/end/cancel, and draw-tool points;
+- paths filled with the earcut port of `triangulatePath` and stroked at a fixed screen width;
+- control points, and the help line and error banner.
+
+`Viewport3D` follows the three.js controller:
+- an orbit camera with OrbitControls damping, perspective or orthographic;
+- ray picking, fit all and fit selection;
+- `MeshStandardMaterial` lighting (ambient 1.8, directional 3) with vertex or flat normals;
+- the selection's emissive highlight, `GridHelper(20, 20)` and `AxesHelper(2)`;
+- wireframe and translucent meshes, and instances.
+
+Gizmos and texture maps are not ported yet.
+
+**Texture, not underlay.** Each viewport renders into its own `Rgba8Unorm`
+texture (4× MSAA, resolved), and Slint shows it through
+`slint::Image::try_from(wgpu::Texture)`. The rendering notifier was not an
+option. In this Slint revision, `GraphicsAPI::WGPU30` passes the
+callback the instance, device and queue but not the frame's surface texture.
+An underlay therefore has no target to draw into, and the texture path is the only one
+that works. It also composites like any other element: viewports clip, stack
+under dialogs and sit inside docked or floating panels.
+
+On the build box (Radeon 8060S, RADV, under a headless Weston at 60 Hz), the
+example orbits the 3D viewport every frame:
+
+```
+frames 598 | frame interval ms: median 16.67, p95 18.02, max 19.74 | viewport render submit ms: median 0.151, p95 0.266
+```
+
+Every frame is presented on time. Re-rendering the viewport costs about
+0.15 ms of CPU time to record and submit; the GPU then works asynchronously.
+Reproduce it with `slint-shell-example --bench 600`.
+
 ### Known differences from the React shell
 
 - The modal overlay has no 4px backdrop blur (Slint has no `backdrop-filter`).

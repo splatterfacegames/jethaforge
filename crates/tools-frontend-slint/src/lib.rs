@@ -22,12 +22,14 @@
 
 pub mod commands;
 pub mod docking;
+pub mod gpu;
 pub mod preferences;
 pub mod runtime;
 pub mod settings;
 pub mod theme;
 pub mod toasts;
 pub mod tokens;
+pub mod viewport;
 pub mod windows;
 
 use std::rc::Rc;
@@ -71,6 +73,38 @@ pub trait ShellWindow: slint::ComponentHandle + 'static {
     /// Fills `ShellDock`. Use [`install_dock`] rather than calling it.
     fn publish_dock(&self, view: &docking::DockView);
     fn on_dock_event(&self, handler: Box<dyn Fn(docking::DockEvent)>);
+    /// Fills `ShellViewports`. Use [`install_viewports`] rather than calling it.
+    fn publish_viewport_frames(&self, frames: &[viewport::controller::FrameView]);
+    fn on_viewport_event(&self, handler: Box<dyn Fn(viewport::controller::ViewportEvent)>);
+}
+
+struct WindowViewportSink<W: ShellWindow> {
+    window: slint::Weak<W>,
+}
+
+impl<W: ShellWindow> viewport::controller::ViewportSink for WindowViewportSink<W> {
+    fn publish(&self, frames: &[viewport::controller::FrameView]) {
+        if let Some(window) = self.window.upgrade() {
+            window.publish_viewport_frames(frames);
+        }
+    }
+    fn scale_factor(&self) -> f32 {
+        self.window.upgrade().map_or(1.0, |window| window.window().scale_factor())
+    }
+    fn request_redraw(&self) {
+        if let Some(window) = self.window.upgrade() {
+            window.window().request_redraw();
+        }
+    }
+}
+
+/// Creates the viewports of `window` on the shared device. Register each
+/// Slint `Viewport2D`/`Viewport3D` with `add_2d`/`add_3d` and its `viewport-id`.
+pub fn install_viewports<W: ShellWindow>(window: &W, gpu: gpu::GpuContext) -> viewport::controller::ViewportHost {
+    let host = viewport::controller::ViewportHost::new(gpu, WindowViewportSink { window: window.as_weak() });
+    let handler = host.clone();
+    window.on_viewport_event(Box::new(move |event| handler.handle(event)));
+    host
 }
 
 /// Opens a native window for a panel at a window-relative point.
@@ -521,6 +555,38 @@ macro_rules! shell_window {
                     global.set_hotbox_x(px(x));
                     global.set_hotbox_y(px(y));
                 }
+            }
+
+            fn publish_viewport_frames(&self, frames: &[$crate::viewport::controller::FrameView]) {
+                use $crate::slint::{ComponentHandle as _, ModelRc, VecModel};
+                let rows: Vec<ViewportFrame> = frames
+                    .iter()
+                    .map(|frame| ViewportFrame {
+                        id: frame.id.as_str().into(),
+                        image: frame.image.clone(),
+                        error: frame.error.as_str().into(),
+                        hint: frame.hint.as_str().into(),
+                        can_fit_selection: frame.can_fit_selection,
+                    })
+                    .collect();
+                self.global::<ShellViewports>().set_frames(ModelRc::new(VecModel::from(rows)));
+            }
+
+            fn on_viewport_event(&self, handler: ::std::boxed::Box<dyn Fn($crate::viewport::controller::ViewportEvent)>) {
+                use $crate::slint::{ComponentHandle as _, Model as _};
+                use $crate::viewport::controller::{Modifiers, ViewportEvent};
+                let handler = ::std::rc::Rc::new(handler);
+                let global = self.global::<ShellViewports>();
+                global.on_frame(|frames, id| frames.iter().find(|frame| frame.id == id).unwrap_or_default());
+                let h = handler.clone();
+                global.on_pointer(move |id, kind, button, x, y, modifiers| h(ViewportEvent::pointer(&id, kind, button, f64::from(x), f64::from(y), modifiers)));
+                let h = handler.clone();
+                global.on_wheel(move |id, delta_y, x, y, modifiers| h(ViewportEvent::Wheel { id: id.to_string(), delta_y: f64::from(delta_y), x: f64::from(x), y: f64::from(y), modifiers: Modifiers::from_bits(modifiers) }));
+                let h = handler.clone();
+                global.on_resized(move |id, width, height| h(ViewportEvent::Resized { id: id.to_string(), width: f64::from(width), height: f64::from(height) }));
+                global.on_command(move |id, command| handler(ViewportEvent::Command { id: id.to_string(), command: command.to_string() }));
+                // Viewports reported their size before these handlers existed.
+                global.set_size_request(global.get_size_request() + 1);
             }
 
             fn on_dock_event(&self, handler: ::std::boxed::Box<dyn Fn($crate::docking::DockEvent)>) {

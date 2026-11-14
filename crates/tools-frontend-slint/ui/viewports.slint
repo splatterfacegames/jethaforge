@@ -1,0 +1,195 @@
+// Viewport2D and Viewport3D, ported from packages/viewports. Rust
+// (`viewport::ViewportHost`) renders each viewport with wgpu into a texture on
+// the shared device and publishes it here; these components show it, draw
+// the React overlays (Fit all, the help line, the error banner) and report
+// input back.
+import { Theme } from "theme/theme.slint";
+import { Label, Paragraph } from "text.slint";
+import { FocusRing, ButtonFocus } from "primitives.slint";
+
+export struct ViewportFrame {
+    id: string,
+    image: image,
+    error: string,
+    hint: string,
+    can-fit-selection: bool,
+}
+
+/// Per window. `ViewportHost` (Rust) fills it and handles the callbacks.
+export global ShellViewports {
+    in property <[ViewportFrame]> frames;
+    /// The frame for `id` (pass `ShellViewports.frames` so bindings update).
+    pure callback frame(frames: [ViewportFrame], id: string) -> ViewportFrame;
+    /// kind: 0 down, 1 move, 2 up, 3 cancel; button: 0 left, 1 middle, 2 right;
+    /// modifiers: 1 shift, 2 alt, 4 ctrl, 8 meta. Logical pixels.
+    callback pointer(id: string, kind: int, button: int, x: float, y: float, modifiers: int);
+    /// DOM sign: positive scrolls down (zooms out).
+    callback wheel(id: string, delta-y: float, x: float, y: float, modifiers: int);
+    callback resized(id: string, width: float, height: float);
+    /// "fit-all", "fit-selection", "key-f".
+    callback command(id: string, command: string);
+    /// Bumped by Rust after installing the handlers: every viewport reports
+    /// its size again (the first report can precede them).
+    in property <int> size-request;
+}
+
+/// `viewportControlStyle`: the raised buttons over a viewport.
+component ViewportButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked();
+    background: Theme.color.surface-raised;
+    border-width: 1px;
+    border-color: Theme.color.border;
+    border-radius: Theme.radius;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-blur: 3px;
+    drop-shadow-color: #0000002e;
+    opacity: self.enabled ? 1 : 0.65;
+    width: label.preferred-width + 18px;
+    height: max(26px, Theme.font-size * Theme.line-height + 10px);
+    accessible-role: button;
+    accessible-label: self.text;
+    accessible-enabled: self.enabled;
+    accessible-action-default => { if (self.enabled) { self.clicked(); } }
+    forward-focus: focus;
+    focus := ButtonFocus { enabled: root.enabled; activated => { root.clicked(); } }
+    TouchArea { enabled: root.enabled; mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default; clicked => { root.clicked(); } }
+    label := Label { x: 9px; text: root.text; color: root.enabled ? Theme.color.text : Theme.color.text-muted; }
+    if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
+}
+
+/// The picture, input and the shared overlays of both viewports.
+component ViewportSurface inherits Rectangle {
+    in property <string> viewport-id;
+    in property <string> label;
+    in property <MouseCursor> cursor: MouseCursor.default;
+    out property <ViewportFrame> frame: ShellViewports.frame(ShellViewports.frames, self.viewport-id);
+    /// Called with the pointer position, for the dock's Space keys.
+    callback pointer-moved(x: length, y: length);
+    background: #161c23;
+    min-height: 180px;
+    // Fixed preferences: the picture follows the viewport's size, never the
+    // other way round (an Image's preferred height follows its width).
+    preferred-width: 240px;
+    preferred-height: 180px;
+    clip: true;
+
+    function modifiers(event: PointerEvent) -> int {
+        (event.modifiers.shift ? 1 : 0) + (event.modifiers.alt ? 2 : 0) + (event.modifiers.control ? 4 : 0) + (event.modifiers.meta ? 8 : 0)
+    }
+    function button(event: PointerEvent) -> int {
+        event.button == PointerEventButton.left ? 0 : event.button == PointerEventButton.middle ? 1 : event.button == PointerEventButton.right ? 2 : 3
+    }
+    function report-size() { ShellViewports.resized(self.viewport-id, self.width / 1px, self.height / 1px); }
+    init => { self.report-size(); }
+    private property <int> size-request: ShellViewports.size-request;
+    changed size-request => { self.report-size(); }
+    /// Modifier bits of the latest pointer event, sent with moves.
+    private property <int> held-modifiers;
+    changed width => { self.report-size(); }
+    changed height => { self.report-size(); }
+
+    Image {
+        width: root.width;
+        height: root.height;
+        source: root.frame.image;
+        image-fit: fill;
+        preferred-width: 0px;
+        preferred-height: 0px;
+        accessible-role: none;
+    }
+    keys := FocusScope {
+        accessible-role: groupbox;
+        accessible-label: root.label;
+        key-pressed(event) => {
+            if (event.text == "f" || event.text == "F") {
+                ShellViewports.command(root.viewport-id, "key-f");
+                return accept;
+            }
+            reject
+        }
+    }
+    TouchArea {
+        mouse-cursor: root.cursor;
+        pointer-event(event) => {
+            root.held-modifiers = root.modifiers(event);
+            if (event.kind == PointerEventKind.down) {
+                keys.focus();
+                ShellViewports.pointer(root.viewport-id, 0, root.button(event), self.mouse-x / 1px, self.mouse-y / 1px, root.modifiers(event));
+            } else if (event.kind == PointerEventKind.up) {
+                ShellViewports.pointer(root.viewport-id, 2, root.button(event), self.mouse-x / 1px, self.mouse-y / 1px, root.modifiers(event));
+            } else if (event.kind == PointerEventKind.cancel) {
+                ShellViewports.pointer(root.viewport-id, 3, root.button(event), self.mouse-x / 1px, self.mouse-y / 1px, 0);
+            }
+        }
+        moved => {
+            ShellViewports.pointer(root.viewport-id, 1, 0, self.mouse-x / 1px, self.mouse-y / 1px, root.held-modifiers);
+            root.pointer-moved(self.mouse-x, self.mouse-y);
+        }
+        scroll-event(event) => {
+            // Slint's delta is positive scrolling up; the DOM's is the reverse.
+            ShellViewports.wheel(root.viewport-id, -event.delta-y / 1px, self.mouse-x / 1px, self.mouse-y / 1px,
+                (event.modifiers.shift ? 1 : 0) + (event.modifiers.alt ? 2 : 0) + (event.modifiers.control ? 4 : 0) + (event.modifiers.meta ? 8 : 0));
+            accept
+        }
+    }
+    // The help line: 11px sans-serif, #b9c4d0.
+    Label {
+        x: 8px;
+        y: parent.height - 8px - self.height;
+        width: parent.width - 16px;
+        text: root.frame.hint;
+        font-family: "sans-serif";
+        font-size: 11px;
+        line-height-factor: 1.15;
+        color: #b9c4d0;
+        overflow: elide;
+    }
+    @children
+    if root.frame.error != "": Rectangle {
+        x: 12px;
+        y: 48px;
+        width: parent.width - 24px;
+        height: error-text.preferred-height + 24px;
+        background: #45272d;
+        accessible-role: groupbox;
+        accessible-label: root.frame.error;
+        error-text := Paragraph { x: 12px; y: 12px; width: parent.width - 24px; text: root.frame.error; color: #ffd9d9; }
+    }
+}
+
+/// `Viewport2D`: register it in Rust with `ViewportHost::add_2d(viewport-id)`.
+export component Viewport2D inherits ViewportSurface {
+    /// The cursor for the active tool (grab for pan, crosshair for draw).
+    in property <string> tool: "select";
+    label: "2D viewport";
+    cursor: self.tool == "pan" ? MouseCursor.grab : self.tool == "draw" ? MouseCursor.crosshair : MouseCursor.default;
+    ViewportButton {
+        x: 8px;
+        y: 8px;
+        text: "Fit all";
+        clicked => { ShellViewports.command(root.viewport-id, "fit-all"); }
+    }
+}
+
+/// `Viewport3D`: register it in Rust with `ViewportHost::add_3d(viewport-id)`.
+export component Viewport3D inherits ViewportSurface {
+    label: "3D viewport";
+    HorizontalLayout {
+        x: 8px;
+        y: 8px;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        spacing: 4px;
+        ViewportButton {
+            text: "Fit all";
+            clicked => { ShellViewports.command(root.viewport-id, "fit-all"); }
+        }
+        ViewportButton {
+            text: "Fit selection";
+            enabled: root.frame.can-fit-selection;
+            clicked => { ShellViewports.command(root.viewport-id, "fit-selection"); }
+        }
+    }
+}

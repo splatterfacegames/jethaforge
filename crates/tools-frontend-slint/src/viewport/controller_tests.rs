@@ -1,0 +1,184 @@
+//! Viewport behaviour, after `viewports.test.tsx`. Rendering needs a GPU;
+//! the tests skip without one.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use super::*;
+use crate::gpu::GpuOptions;
+use crate::viewport::types::{MeshIndices, Revision};
+
+#[derive(Clone, Default)]
+struct Sink {
+    frames: Rc<RefCell<Vec<FrameView>>>,
+    redraws: Rc<Cell<u32>>,
+}
+
+impl ViewportSink for Sink {
+    fn publish(&self, frames: &[FrameView]) {
+        *self.frames.borrow_mut() = frames.to_vec();
+    }
+    fn scale_factor(&self) -> f32 {
+        1.0
+    }
+    fn request_redraw(&self) {
+        self.redraws.set(self.redraws.get() + 1);
+    }
+}
+
+fn host() -> Option<(ViewportHost, Sink)> {
+    thread_local!(static PLATFORM: () = i_slint_backend_testing::init_no_event_loop());
+    PLATFORM.with(|_| ());
+    let gpu = match GpuContext::new(&GpuOptions::default()) {
+        Ok(gpu) => gpu,
+        Err(error) => {
+            eprintln!("skipping viewport test: {error}");
+            return None;
+        }
+    };
+    let sink = Sink::default();
+    Some((ViewportHost::new(gpu, sink.clone()), sink))
+}
+
+fn square(id: &str, x: f64, y: f64, size: f64) -> PathDescriptor {
+    PathDescriptor {
+        entity_id: id.into(),
+        revision: Revision::Number(1.0),
+        points: vec![Point2D::new(x, y), Point2D::new(x + size, y), Point2D::new(x + size, y + size), Point2D::new(x, y + size)],
+        closed: true,
+        ..Default::default()
+    }
+}
+
+fn pointer(id: &str, kind: i32, button: i32, x: f64, y: f64) -> ViewportEvent {
+    ViewportEvent::pointer(id, kind, button, x, y, 0)
+}
+
+#[test]
+fn the_2d_viewport_fits_on_first_layout_and_publishes_its_frame() {
+    let Some((host, sink)) = host() else { return };
+    let view = host.add_2d("plan");
+    view.set_paths(vec![square("a", 0.0, 0.0, 100.0)]);
+    host.handle(ViewportEvent::Resized { id: "plan".into(), width: 400.0, height: 300.0 });
+    host.flush();
+    let camera = view.camera();
+    // fitBounds2D centres the square with padding.
+    let center = view.world_to_screen(Point2D::new(50.0, 50.0)).unwrap();
+    assert!((center.x - 200.0).abs() < 1e-6 && (center.y - 150.0).abs() < 1e-6, "{camera:?}");
+    let frame = sink.frames.borrow()[0].clone();
+    assert_eq!(frame.id, "plan");
+    assert!(frame.image.size().width == 400);
+    assert!(frame.hint.starts_with("+X right / +Y down · Grid "));
+    assert!(sink.redraws.get() > 0);
+    assert!(host.last_render_time("plan").is_some());
+}
+
+#[test]
+fn wheel_zooms_about_the_cursor_and_right_drag_pans() {
+    let Some((host, _)) = host() else { return };
+    let view = host.add_2d("plan");
+    view.set_paths(vec![square("a", 0.0, 0.0, 100.0)]);
+    host.handle(ViewportEvent::Resized { id: "plan".into(), width: 400.0, height: 300.0 });
+    let cursor = Point2D::new(120.0, 80.0);
+    let under = view.screen_to_world(cursor).unwrap();
+    host.handle(ViewportEvent::Wheel { id: "plan".into(), delta_y: -200.0, x: cursor.x, y: cursor.y, modifiers: Modifiers::default() });
+    let after = view.world_to_screen(under).unwrap();
+    assert!((after.x - cursor.x).abs() < 1e-6 && (after.y - cursor.y).abs() < 1e-6);
+    assert!(view.camera().zoom > 1.0);
+    let before = view.camera();
+    host.handle(pointer("plan", 0, 2, 10.0, 10.0));
+    host.handle(pointer("plan", 1, 2, 40.0, 25.0));
+    host.handle(pointer("plan", 2, 2, 40.0, 25.0));
+    let panned = view.camera();
+    assert!((panned.x - before.x - 30.0).abs() < 1e-9 && (panned.y - before.y - 15.0).abs() < 1e-9);
+}
+
+#[test]
+fn clicks_pick_drags_report_phases_and_the_draw_tool_reports_points() {
+    let Some((host, _)) = host() else { return };
+    let view = host.add_2d("plan");
+    view.set_paths(vec![square("a", 0.0, 0.0, 100.0)]);
+    host.handle(ViewportEvent::Resized { id: "plan".into(), width: 400.0, height: 300.0 });
+    let picks = Rc::new(RefCell::new(Vec::new()));
+    let log = picks.clone();
+    view.on_pick(move |hit| log.borrow_mut().push(hit.as_ref().map(|hit| hit.entity_id.clone())));
+    let phases = Rc::new(RefCell::new(Vec::new()));
+    let log = phases.clone();
+    view.on_drag(move |drag| log.borrow_mut().push(drag.phase));
+    let inside = view.world_to_screen(Point2D::new(50.0, 50.0)).unwrap();
+    host.handle(pointer("plan", 0, 0, inside.x, inside.y));
+    host.handle(pointer("plan", 2, 0, inside.x + 1.0, inside.y));
+    assert_eq!(*picks.borrow(), [Some("a".to_owned())]);
+    host.handle(pointer("plan", 0, 0, 5.0, 5.0));
+    host.handle(pointer("plan", 2, 0, 5.0, 5.0));
+    assert_eq!(picks.borrow().last().cloned(), Some(None));
+    // A drag reports start, move, end and does not pick.
+    phases.borrow_mut().clear();
+    host.handle(pointer("plan", 0, 0, inside.x, inside.y));
+    host.handle(pointer("plan", 1, 0, inside.x + 20.0, inside.y));
+    host.handle(pointer("plan", 2, 0, inside.x + 20.0, inside.y));
+    assert_eq!(*phases.borrow(), [DragPhase::Start, DragPhase::Move, DragPhase::End]);
+    assert_eq!(picks.borrow().len(), 2);
+    // Draw tool: clicks are points.
+    let points = Rc::new(Cell::new(0));
+    let count = points.clone();
+    view.on_point(move |_| count.set(count.get() + 1));
+    view.set_tool(Tool2D::Draw);
+    host.handle(pointer("plan", 0, 0, 30.0, 30.0));
+    host.handle(pointer("plan", 2, 0, 30.0, 30.0));
+    assert_eq!(points.get(), 1);
+}
+
+#[test]
+fn invalid_paths_show_the_error_banner() {
+    let Some((host, sink)) = host() else { return };
+    let view = host.add_2d("plan");
+    let errors = Rc::new(RefCell::new(Vec::new()));
+    let log = errors.clone();
+    view.on_error(move |error| log.borrow_mut().push(error.clone()));
+    view.set_paths(vec![PathDescriptor { entity_id: String::new(), ..Default::default() }]);
+    host.flush();
+    assert_eq!(errors.borrow().len(), 1);
+    assert!(sink.frames.borrow()[0].error.starts_with("2D viewport: "));
+}
+
+fn cube(id: &str) -> MeshDescriptor {
+    // Two triangles facing +Z at z = 0.5 are enough to pick.
+    MeshDescriptor {
+        entity_id: id.into(),
+        revision: Revision::Number(1.0),
+        positions: vec![-1.0, -1.0, 0.5, 1.0, -1.0, 0.5, 1.0, 1.0, 0.5, -1.0, 1.0, 0.5],
+        indices: Some(MeshIndices::U16(vec![0, 1, 2, 0, 2, 3])),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_3d_viewport_fits_orbits_and_picks() {
+    let Some((host, sink)) = host() else { return };
+    let view = host.add_3d("model");
+    view.set_meshes(vec![cube("box")]);
+    host.handle(ViewportEvent::Resized { id: "model".into(), width: 320.0, height: 240.0 });
+    host.flush();
+    let frame = sink.frames.borrow()[0].clone();
+    assert_eq!(frame.hint, "X / +Y up / −Z forward · Drag: orbit · Right drag: pan · Wheel: zoom");
+    assert!(!frame.can_fit_selection);
+    let picks = Rc::new(RefCell::new(Vec::new()));
+    let log = picks.clone();
+    view.on_pick(move |hit| log.borrow_mut().push(hit.as_ref().map(|hit| hit.entity_id.clone())));
+    // The fitted camera looks at the box: the centre picks it, a corner doesn't.
+    host.handle(pointer("model", 0, 0, 160.0, 120.0));
+    host.handle(pointer("model", 2, 0, 160.0, 120.0));
+    host.handle(pointer("model", 0, 0, 2.0, 2.0));
+    host.handle(pointer("model", 2, 0, 2.0, 2.0));
+    assert_eq!(*picks.borrow(), [Some("box".to_owned()), None]);
+    // Orbiting moves the eye.
+    let eye = view.camera().unwrap().eye();
+    host.handle(pointer("model", 0, 0, 100.0, 100.0));
+    host.handle(pointer("model", 1, 0, 160.0, 100.0));
+    host.handle(pointer("model", 2, 0, 160.0, 100.0));
+    assert!(view.camera().unwrap().eye().distance(eye) > 0.1);
+    view.set_selection(&["box"]);
+    host.flush();
+    assert!(sink.frames.borrow()[0].can_fit_selection);
+}
