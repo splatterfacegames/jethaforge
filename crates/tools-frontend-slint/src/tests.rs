@@ -345,3 +345,61 @@ fn the_maximise_button_fills_the_surface_with_a_viewport() {
     assert!(dock.maximized().is_none());
 }
 
+/// Real windows: the dock's drag-out opens a second window through the host,
+/// and closing that window gives the panel back.
+#[test]
+fn dragging_a_panel_out_opens_a_window_and_closing_it_returns_the_panel() {
+    use crate::docking::{create_named_slot_layout, DockEvent, DockPanelSpec, NamedSlotWidths};
+    use crate::windows::{HostedWindow, ShellHostedWindow, WindowFactory, WindowHost, WindowIdentity};
+    i_slint_backend_testing::init_no_event_loop();
+    let windows: Rc<RefCell<Vec<Rc<ShellHostedWindow<DockTestWindow>>>>> = Rc::default();
+    let created = windows.clone();
+    let factory: WindowFactory = Rc::new(move |host: &WindowHost, identity: &WindowIdentity, _panels: &[String]| {
+        let window = DockTestWindow::new().map_err(|error| error.to_string())?;
+        window.install_runtime();
+        let detach_host = host.clone();
+        let window_id = identity.window_id.clone();
+        let hooks = crate::DockHooks {
+            detach: Some(Rc::new(move |panel_id: &str, at: (f64, f64)| detach_host.detach(&window_id, panel_id, Some(at)).map(|_| ()).map_err(|error| error.to_string()))),
+            layout_changed: None,
+        };
+        let dock = crate::install_dock(
+            &window,
+            vec![DockPanelSpec::new("library", "Library"), DockPanelSpec::new("view-3d", "3D view").viewport(), DockPanelSpec::new("objects", "Objects"), DockPanelSpec::new("inspector", "Inspector")],
+            create_named_slot_layout(NamedSlotWidths::default()),
+            None,
+            hooks,
+        );
+        let hosted = ShellHostedWindow::new(host, identity, window, dock);
+        created.borrow_mut().push(hosted.clone());
+        Ok(hosted as Rc<dyn HostedWindow>)
+    });
+    let host = WindowHost::new("test", "project", vec!["library".into(), "view-3d".into(), "objects".into(), "inspector".into()], factory);
+    host.open_main().unwrap();
+    settle();
+    let main = windows.borrow()[0].clone();
+    // "Move to new window" is offered once the host can detach.
+    main.dock.handle(DockEvent::OpenMove("objects".into()));
+    assert!(main.window.global::<ShellDock>().get_can_detach());
+    // Drag the Objects header out past the right edge of the window.
+    let objects = main.dock.view().panels.into_iter().find(|panel| panel.id == "objects").unwrap();
+    let (x, y) = (objects.rect.x + 20.0, objects.rect.y + 10.0);
+    main.dock.handle(DockEvent::CancelMove);
+    main.dock.handle(DockEvent::HeaderPressed { panel_id: "objects".into(), x, y });
+    main.dock.handle(DockEvent::PointerMoved { x: 1200.0, y });
+    main.dock.handle(DockEvent::PointerReleased { x: 1200.0, y });
+    settle();
+    assert_eq!(windows.borrow().len(), 2);
+    let child_id = host.owner_of("objects").unwrap();
+    assert_ne!(child_id, "main");
+    let child = windows.borrow()[1].clone();
+    let visible = |window: &ShellHostedWindow<DockTestWindow>, id: &str| window.dock.view().panels.into_iter().find(|panel| panel.id == id).unwrap().visible;
+    assert!(visible(&child, "objects") && !visible(&child, "library"));
+    assert!(!visible(&main, "objects") && visible(&main, "library"));
+    // The window's own close button returns the panel.
+    child.window.window().dispatch_event(slint::platform::WindowEvent::CloseRequested);
+    settle();
+    assert_eq!(host.owner_of("objects").as_deref(), Some("main"));
+    assert!(visible(&main, "objects"));
+    assert_eq!(host.window_ids(), ["main"]);
+}

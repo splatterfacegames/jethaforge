@@ -28,6 +28,9 @@ pub struct Action {
     /// Shown under the label (palette) or as the description (menus).
     pub disabled_reason: Option<String>,
     on_invoke: Option<Rc<dyn Fn()>>,
+    /// A live check (`get disabled()` in windowCommands.ts): `Some(reason)`
+    /// while the action is unavailable. Read whenever the action is shown or run.
+    availability: Option<Rc<dyn Fn() -> Option<String>>>,
 }
 
 impl fmt::Debug for Action {
@@ -46,7 +49,7 @@ impl fmt::Debug for Action {
 
 impl Action {
     pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
-        Self { id: id.into(), label: label.into(), aliases: Vec::new(), shortcut: None, group: None, disabled: false, disabled_reason: None, on_invoke: None }
+        Self { id: id.into(), label: label.into(), aliases: Vec::new(), shortcut: None, group: None, disabled: false, disabled_reason: None, on_invoke: None, availability: None }
     }
 
     pub fn aliases<I: IntoIterator<Item = S>, S: Into<String>>(mut self, aliases: I) -> Self {
@@ -76,9 +79,29 @@ impl Action {
         self
     }
 
+    /// Adds a live availability check; it returns the disabled reason, or
+    /// `None` while the action can run.
+    pub fn availability(mut self, check: impl Fn() -> Option<String> + 'static) -> Self {
+        self.availability = Some(Rc::new(check));
+        self
+    }
+
+    /// Disabled now: statically, or by its availability check.
+    pub fn is_disabled(&self) -> bool {
+        self.disabled || self.availability.as_ref().is_some_and(|check| check().is_some())
+    }
+
+    /// Why the action is disabled now, if it says.
+    pub fn reason(&self) -> Option<String> {
+        if self.disabled {
+            return self.disabled_reason.clone();
+        }
+        self.availability.as_ref().and_then(|check| check())
+    }
+
     /// Runs the callback. Returns false (and does nothing) when disabled.
     pub fn invoke(&self) -> bool {
-        if self.disabled {
+        if self.is_disabled() {
             return false;
         }
         if let Some(callback) = &self.on_invoke {
@@ -178,8 +201,8 @@ impl Commands {
                 aliases: action.aliases.join("\n"),
                 shortcut: action.shortcut.clone().unwrap_or_default(),
                 group: action.group.clone().unwrap_or_default(),
-                enabled: !action.disabled,
-                disabled_reason: action.disabled_reason.clone().unwrap_or_default(),
+                enabled: !action.is_disabled(),
+                disabled_reason: action.reason().unwrap_or_default(),
             })
             .collect()
     }
@@ -234,8 +257,8 @@ impl Commands {
                 action_id: action.id.clone(),
                 label: action.label.clone(),
                 shortcut: action.shortcut.clone().unwrap_or_default(),
-                enabled: !action.disabled,
-                disabled_reason: action.disabled_reason.clone().unwrap_or_default(),
+                enabled: !action.is_disabled(),
+                disabled_reason: action.reason().unwrap_or_default(),
             }),
             MenuItem::Submenu { .. } => None,
         }
