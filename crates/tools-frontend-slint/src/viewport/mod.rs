@@ -10,6 +10,7 @@
 
 pub mod camera3d;
 pub mod controller;
+pub mod gizmo;
 pub mod math2d;
 pub mod pick;
 pub mod render;
