@@ -20,7 +20,7 @@ use slint::ComponentHandle;
 use tools_frontend_slint::docking::{create_named_slot_layout, DockPanelSpec, DockingRegistration, NamedSlotWidths};
 use tools_frontend_slint::gpu::{wgpu, GpuContext, GpuOptions};
 use tools_frontend_slint::preferences::JsonFilePreferenceStore;
-use tools_frontend_slint::settings::{SettingField, SettingKind as FieldKind, SettingScope, SettingsCategory, SettingsDraft, SettingsRegistration};
+use tools_frontend_slint::settings::{load_draft, DraftValue, SettingField, SettingKind as FieldKind, SettingScope, SettingsCategory, SettingsDraft, SettingsRegistration};
 use tools_frontend_slint::toasts::{ToastAction, ToastKind as Kind, ToastOptions};
 use tools_frontend_slint::viewport::controller::{ViewportEvent, ViewportHost};
 use tools_frontend_slint::viewport::render::{ExternalMesh, ExternalPath2D};
@@ -247,20 +247,31 @@ fn setup_viewports(gpu: &GpuContext, viewports: &ViewportHost, window: &slint::W
     });
 }
 
+/// One open window and its viewports (which own GPU textures and buffers).
+struct OpenWindow {
+    id: String,
+    hosted: Rc<ShellHostedWindow<AppWindow>>,
+    viewports: ViewportHost,
+}
+
 struct App {
     gpu: GpuContext,
     dark: Rc<Cell<bool>>,
-    windows: RefCell<Vec<Rc<ShellHostedWindow<AppWindow>>>>,
-    viewports: RefCell<Vec<ViewportHost>>,
+    windows: RefCell<Vec<OpenWindow>>,
 }
 
 impl App {
     fn set_theme(&self, dark: bool) {
         self.dark.set(dark);
         let theme = if dark { ThemeName::Dark } else { ThemeName::Light };
-        for window in self.windows.borrow().iter() {
-            window.window.set_theme(theme);
+        for open in self.windows.borrow().iter() {
+            open.hosted.window.set_theme(theme);
         }
+    }
+
+    /// Drops windows the host no longer has, with their viewport resources.
+    fn prune(&self, open: &[String]) {
+        self.windows.borrow_mut().retain(|window| open.contains(&window.id));
     }
 }
 
@@ -343,11 +354,10 @@ fn factory(app: Rc<App>) -> WindowFactory {
 
         let viewports = tools_frontend_slint::install_viewports(&window, app.gpu.clone());
         setup_viewports(&app.gpu, &viewports, &window.as_weak());
-        app.viewports.borrow_mut().push(viewports);
         let hosted = ShellHostedWindow::new(host, identity, window, dock);
         // Set through the hosted window so the Window menu stays current as panels move.
         hosted.set_commands(catalogue);
-        app.windows.borrow_mut().push(hosted.clone());
+        app.windows.borrow_mut().push(OpenWindow { id: identity.window_id.clone(), hosted: hosted.clone(), viewports });
         Ok(hosted as Rc<dyn HostedWindow>)
     })
 }
@@ -359,14 +369,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("GPU: {}", gpu.describe());
     gpu.select_slint_backend()?;
 
-    let app = Rc::new(App { gpu, dark: Rc::new(Cell::new(options.dark)), windows: RefCell::default(), viewports: RefCell::default() });
+    // `--dark` wins; otherwise start in the theme saved in Settings.
+    let (saved, _) = load_draft(&settings_registration(Rc::new(|_: &str| {})));
+    let dark = options.dark || matches!(saved.get("theme"), Some(DraftValue::Text(theme)) if theme == "dark");
+    let app = Rc::new(App { gpu, dark: Rc::new(Cell::new(dark)), windows: RefCell::default() });
     let host = WindowHost::new("slint-shell-example", "example-project", PANELS.iter().map(|(id, _, _)| (*id).to_owned()).collect(), factory(app.clone()));
+    // A closed window leaves the host; release it after its close handler returns.
+    let (prune_app, prune_host) = (Rc::downgrade(&app), host.clone());
+    host.subscribe(move |_, _| {
+        let (app, host) = (prune_app.clone(), prune_host.clone());
+        slint::Timer::single_shot(Duration::ZERO, move || {
+            if let Some(app) = app.upgrade() {
+                app.prune(&host.window_ids());
+            }
+        });
+    });
     host.open_main()?;
 
     if let Some(path) = options.screenshot.clone() {
         let app = app.clone();
         slint::Timer::single_shot(Duration::from_millis(1500), move || {
-            let window = app.windows.borrow()[0].clone();
+            let window = app.windows.borrow()[0].hosted.clone();
             match window.window.window().take_snapshot() {
                 Ok(snapshot) => match write_png(&path, snapshot.width(), snapshot.height(), snapshot.as_bytes()) {
                     Ok(()) => eprintln!("wrote {path}"),
@@ -395,7 +418,7 @@ fn write_png(path: &str, width: u32, height: u32, rgba: &[u8]) -> Result<(), Box
 /// Orbits the 3D viewport every frame and reports frame-to-frame times (from
 /// Slint's rendering notifier) and the viewport's render submission time.
 fn bench(app: Rc<App>, frames: u32) {
-    let window = app.windows.borrow()[0].window.as_weak();
+    let window = app.windows.borrow()[0].hosted.window.as_weak();
     let stamps: Rc<RefCell<Vec<Instant>>> = Rc::default();
     let record = stamps.clone();
     if let Some(window) = window.upgrade() {
@@ -405,7 +428,7 @@ fn bench(app: Rc<App>, frames: u32) {
             }
         });
     }
-    let viewports = app.viewports.borrow()[0].clone();
+    let viewports = app.windows.borrow()[0].viewports.clone();
     let renders: Rc<RefCell<Vec<Duration>>> = Rc::default();
     let tick = Rc::new(Cell::new(0u32));
     let timer = Rc::new(slint::Timer::default());
