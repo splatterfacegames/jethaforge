@@ -1,8 +1,8 @@
 // One window that shows a single parity scenario; ids match ../scenarios.json
 // and the React side (../react/scenarios.tsx). Keep both in step.
-import { Theme, ShellRuntime, Panel, Toolbar, ToolbarButton, IconButton, Icons, Label, Button, ButtonVariant, ControlSize, ButtonGroup, GroupPosition, TextField, TextArea, Select, Checkbox, Switch, FieldVariant, ShellHeader, StatusBar, ContextMenu, Modal, ModalMessage, ConfirmModal, DialogButtonKind, ToastLayer, CommandPalette, SettingsScreen, ShellCommands, ShellToasts } from "@jethaforge";
+import { Theme, ShellRuntime, Panel, Toolbar, ToolbarButton, IconButton, Icons, Label, Button, ButtonVariant, ControlSize, ButtonGroup, GroupPosition, TextField, TextArea, Select, Checkbox, Switch, FieldVariant, ShellHeader, StatusBar, ContextMenu, Modal, ModalMessage, ConfirmModal, DialogButtonKind, ToastLayer, CommandPalette, SettingsScreen, ShellCommands, ShellToasts, DockWorkspace, DockSlot } from "@jethaforge";
 // The globals and structs the Rust side drives.
-export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption } from "@jethaforge";
+export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView } from "@jethaforge";
 
 component PanelScenario inherits Panel {
     panel-title: "Objects";
@@ -225,6 +225,23 @@ component SettingsScenario inherits Rectangle {
     SettingsScreen { }
 }
 
+// WorkspaceShell's docking body with the six named slots; Rust installs the
+// dock with the default named-slot layout.
+component DockScenario inherits VerticalLayout {
+    // WorkspaceShell without a settings registration has no settings button.
+    ShellHeader { title-text: "Atelier"; show-settings: false; }
+    DockWorkspace {
+        vertical-stretch: 1;
+        DockSlot { panel-id: "library"; VerticalLayout { alignment: start; Label { text: "Library items"; } } }
+        DockSlot { panel-id: "view-3d"; }
+        DockSlot { panel-id: "view-2d"; }
+        DockSlot { panel-id: "objects"; VerticalLayout { alignment: start; Label { text: "3 objects"; } } }
+        DockSlot { panel-id: "inspector"; VerticalLayout { alignment: start; Label { text: "Nothing selected"; } } }
+        DockSlot { panel-id: "bottom"; VerticalLayout { alignment: start; Label { text: "No activity"; } } }
+    }
+    StatusBar { items: ["Ready"]; }
+}
+
 export component Harness inherits Window {
     in property <string> scenario;
     default-font-family: Theme.font-sans;
@@ -258,4 +275,5 @@ export component Harness inherits Window {
     if root.scenario == "toasts": ToastsScenario { }
     if root.scenario == "palette": PaletteScenario { }
     if root.scenario == "settings": SettingsScenario { }
+    if root.scenario == "docking": DockScenario { width: parent.width; height: parent.height; }
 }

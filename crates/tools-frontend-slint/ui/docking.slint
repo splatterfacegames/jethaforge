@@ -1,0 +1,670 @@
+// DockWorkspace and DockSlot, ported from DockWorkspace.tsx and docking.css.
+//
+// Rust (`docking::DockController`) owns the layout and publishes where every
+// panel goes through the `ShellDock` global. Apps declare their panels'
+// content as DockSlots inside a DockWorkspace:
+//
+//     DockWorkspace {
+//         DockSlot { panel-id: "objects"; ObjectsView { } }
+//         DockSlot { panel-id: "view-3d"; MyViewport { } }
+//     }
+import { Theme } from "theme/theme.slint";
+import { Label, Paragraph } from "text.slint";
+import { FocusRing, ButtonFocus, PanelTool } from "primitives.slint";
+import { Button, ButtonVariant, ControlSize, Select, SelectOption } from "controls.slint";
+import { SearchInput } from "palette.slint";
+import { MenuBar } from "menus.slint";
+import { ShellRuntime } from "runtime.slint";
+
+export struct DockTab {
+    id: string,
+    title: string,
+    active: bool,
+}
+
+export struct DockPanelView {
+    id: string,
+    title: string,
+    viewport: bool,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    visible: bool,
+    floating: bool,
+    maximized: bool,
+    z: float,
+    group-id: string,
+    tabs: [DockTab],
+    failed: bool,
+    moving: bool,
+}
+
+export struct DockSeparatorView {
+    id: string,
+    /// Side-by-side split: a vertical bar resized horizontally.
+    horizontal: bool,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    label: string,
+    value: float,
+    min: float,
+    max: float,
+}
+
+/// Per window. `DockController` (Rust) fills it and handles `event`.
+export global ShellDock {
+    in property <[DockPanelView]> panels;
+    in property <[DockSeparatorView]> separators;
+    in property <length> canvas-width;
+    in property <length> canvas-height;
+    in property <bool> maximized;
+    in property <bool> drop-visible;
+    in property <length> drop-x;
+    in property <length> drop-y;
+    in property <length> drop-width;
+    in property <length> drop-height;
+    in property <string> drop-placement;
+    in property <string> drop-label;
+    in property <bool> layouts-open;
+    in property <string> selected-layout;
+    in property <[SelectOption]> layout-options;
+    in-out property <string> layout-name;
+    in property <bool> persistent;
+    in property <string> hint;
+    in property <string> dismissed-hint;
+    in property <string> error;
+    in property <string> notice;
+    in property <string> detaching;
+    in property <string> moving-id;
+    in property <string> moving-title;
+    in property <[SelectOption]> move-targets;
+    in property <string> move-target;
+    in property <bool> can-detach;
+    in property <bool> hotbox-visible;
+    in property <length> hotbox-x;
+    in property <length> hotbox-y;
+    /// The panel view for `id` (pass `ShellDock.panels` so bindings update).
+    pure callback panel(panels: [DockPanelView], id: string) -> DockPanelView;
+    /// Every interaction, by kind (see `docking::controller::DockEvent`).
+    callback event(kind: string, id: string, x: float, y: float);
+    callback resized(width: float, height: float, window-x: float, window-y: float, window-width: float, window-height: float);
+    /// Bumped by Rust after installing the handlers: the surface reports its size again.
+    in property <int> size-request;
+}
+
+/// `.atelier-layout-bar button` and friends: bordered, raised, 3px radius.
+component DockButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <string> label: self.text;
+    /// Buttons inherit their font (`.atelier-shell button { font: inherit }`).
+    in property <length> font-size: Theme.font-size;
+    callback clicked();
+    border-width: 1px;
+    border-color: Theme.color.border;
+    border-radius: 3px;
+    background: Theme.color.surface-raised;
+    opacity: self.enabled ? 1 : 0.55;
+    min-width: text.preferred-width + 18px;
+    height: self.font-size * Theme.line-height + 8px;
+    accessible-role: button;
+    accessible-label: self.label;
+    accessible-enabled: self.enabled;
+    accessible-action-default => { if (self.enabled) { self.clicked(); } }
+    forward-focus: focus;
+    focus := ButtonFocus { enabled: root.enabled; activated => { root.clicked(); } }
+    TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    text := Label { x: 9px; width: parent.width - 18px; text: root.text; font-size: root.font-size; horizontal-alignment: center; }
+    if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
+}
+
+/// `.atelier-dock-panel__tools > button`: bare, 22 x 24.
+component ToolButton inherits Rectangle {
+    in property <string> text;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+    opacity: self.enabled ? 1 : 0.55;
+    accessible-enabled: self.enabled;
+    min-width: max(22px, glyph.preferred-width + 12px);
+    height: 24px;
+    accessible-role: button;
+    accessible-label: self.label;
+    accessible-action-default => { if (self.enabled) { self.clicked(); } }
+    forward-focus: focus;
+    focus := ButtonFocus { enabled: root.enabled; activated => { root.clicked(); } }
+    TouchArea { enabled: root.enabled; mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.not-allowed; clicked => { root.clicked(); } }
+    glyph := Label { text: root.text; horizontal-alignment: center; }
+    if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
+}
+
+/// The plain text box of the layouts panel (4px padding, 3px radius).
+component DockInput inherits Rectangle {
+    in-out property <string> text;
+    in property <string> label;
+    callback edited(text: string);
+    border-width: 1px;
+    border-color: Theme.color.border;
+    border-radius: 3px;
+    background: Theme.color.surface-raised;
+    width: 160px;
+    height: Theme.font-size * Theme.line-height + 10px;
+    SearchInput {
+        x: 5px;
+        width: parent.width - 10px;
+        height: parent.height;
+        font-size: Theme.font-size;
+        text <=> root.text;
+        label: root.label;
+        edited(text) => { root.edited(text); }
+    }
+}
+
+/// One panel of the workspace: its frame, tabs and tools, around the app's
+/// content (`@children`). Place it inside a DockWorkspace.
+export component DockSlot inherits Rectangle {
+    in property <string> panel-id;
+    /// Header tools (React's `toolbar`), reported through `tool-clicked`.
+    in property <[PanelTool]> tools;
+    callback tool-clicked(id: string);
+    /// The app retried a failed panel (`Retry panel`).
+    callback retried();
+    out property <DockPanelView> view: ShellDock.panel(ShellDock.panels, self.panel-id);
+    /// Tell the workspace the pointer is over this panel (viewports call this
+    /// from their own TouchArea so Space can maximise them).
+    public function note-pointer(x: length, y: length) {
+        ShellDock.event("panel-hovered", root.panel-id, (root.view.x + x) / 1px, (root.view.y + y) / 1px);
+    }
+
+    x: self.view.x;
+    y: self.view.y;
+    width: self.view.width;
+    height: self.view.height;
+    visible: self.view.visible;
+    z: self.view.z;
+    background: Theme.color.surface;
+    border-width: 1px;
+    border-color: self.view.floating ? Theme.color.accent : Theme.color.border;
+    border-radius: self.view.floating ? 5px : 0px;
+    drop-shadow-blur: self.view.floating ? 35px : 0px;
+    drop-shadow-offset-y: self.view.floating ? 10px : 0px;
+    drop-shadow-color: #00000055;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: self.view.title;
+    forward-focus: panel-focus;
+
+    // `article tabindex=0`: focusable, and focus makes it the Space target.
+    panel-focus := FocusScope {
+        focus-gained => { ShellDock.event("panel-focused", root.panel-id, 0, 0); }
+    }
+    // Pointer anywhere the content doesn't take it.
+    TouchArea {
+        moved => { root.note-pointer(self.mouse-x, self.mouse-y); }
+        changed has-hover => { if (self.has-hover) { root.note-pointer(self.mouse-x, self.mouse-y); } }
+    }
+    VerticalLayout {
+        padding: 1px;
+        header := Rectangle {
+            height: 30px;
+            background: Theme.color.surface-raised;
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.color.border; }
+            // The header drags the panel.
+            drag := TouchArea {
+                mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                        ShellDock.event("header-pressed", root.panel-id, (root.view.x + self.mouse-x) / 1px, (root.view.y + self.mouse-y) / 1px);
+                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                        ShellDock.event("pointer-released", root.panel-id, (root.view.x + self.mouse-x) / 1px, (root.view.y + self.mouse-y) / 1px);
+                    } else if (event.kind == PointerEventKind.cancel) {
+                        ShellDock.event("pointer-cancelled", root.panel-id, 0, 0);
+                    }
+                }
+                moved => { ShellDock.event("pointer-moved", root.panel-id, (root.view.x + self.mouse-x) / 1px, (root.view.y + self.mouse-y) / 1px); }
+            }
+            HorizontalLayout {
+                padding-bottom: 1px;
+                // `.atelier-dock-tabs`
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    alignment: start;
+                    accessible-role: tab-list;
+                    accessible-label: root.view.title + " tabs";
+                    for tab in root.view.tabs: tab-button := Rectangle {
+                        background: tab.active ? Theme.color.surface : transparent;
+                        min-width: tab-text.preferred-width + 18px;
+                        accessible-role: AccessibleRole.tab;
+                        accessible-label: tab.title;
+                        accessible-item-selected: tab.active;
+                        accessible-action-default => { ShellDock.event("tab-clicked", tab.id, 0, 0); }
+                        forward-focus: tab-focus;
+                        tab-focus := ButtonFocus {
+                            activation-enabled: false;
+                            enabled: tab.active;
+                            key-pressed(event) => {
+                                if (event.text == Key.LeftArrow) { ShellDock.event("tab-key", tab.id, -1, 0); return accept; }
+                                if (event.text == Key.RightArrow) { ShellDock.event("tab-key", tab.id, 1, 0); return accept; }
+                                if (event.text == Key.Home) { ShellDock.event("tab-key", tab.id, -2, 0); return accept; }
+                                if (event.text == Key.End) { ShellDock.event("tab-key", tab.id, 2, 0); return accept; }
+                                reject
+                            }
+                        }
+                        // A press starts a drag of that tab's panel; a click activates it.
+                        TouchArea {
+                            mouse-cursor: MouseCursor.grab;
+                            pointer-event(event) => {
+                                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                                    ShellDock.event("header-pressed", tab.id, (root.view.x + tab-button.x + self.mouse-x) / 1px, (root.view.y + self.mouse-y) / 1px);
+                                } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                                    ShellDock.event("pointer-released", tab.id, (root.view.x + tab-button.x + self.mouse-x) / 1px, (root.view.y + self.mouse-y) / 1px);
+                                }
+                            }
+                            moved => { ShellDock.event("pointer-moved", tab.id, (root.view.x + tab-button.x + self.mouse-x) / 1px, (root.view.y + self.mouse-y) / 1px); }
+                            clicked => { ShellDock.event("tab-clicked", tab.id, 0, 0); }
+                        }
+                        // border-right and the selected tab's 2px accent underline.
+                        Rectangle { x: parent.width - 1px; width: 1px; background: Theme.color.border; }
+                        if tab.active: Rectangle { y: parent.height - 2px; height: 2px; width: parent.width - 1px; x: 0; background: Theme.color.accent; }
+                        tab-text := Label {
+                            x: 9px;
+                            width: parent.width - 18px;
+                            text: tab.title;
+                            font-size: 11px;
+                            font-weight: tab.active ? 650 : 400;
+                        }
+                        if tab-focus.focus-visible: FocusRing { target-width: parent.width; target-height: parent.height; offset: -2px; }
+                    }
+                }
+                // `.atelier-dock-panel__tools`
+                HorizontalLayout {
+                    spacing: 3px;
+                    padding-right: 3px;
+                    alignment: end;
+                    cross-axis-alignment: center;
+                    for tool in root.tools: ToolButton {
+                        text: tool.label;
+                        label: tool.label;
+                        enabled: tool.enabled;
+                        clicked => { root.tool-clicked(tool.id); }
+                    }
+                    if root.view.viewport: ToolButton {
+                        text: root.view.maximized ? "↙" : "↗";
+                        label: (root.view.maximized ? "Restore " : "Maximize ") + root.view.title;
+                        clicked => { ShellDock.event("toggle-maximize", root.panel-id, 0, 0); }
+                    }
+                    ToolButton {
+                        text: "⋮";
+                        label: "Move " + root.view.title;
+                        clicked => { ShellDock.event("open-move", root.panel-id, 0, 0); }
+                    }
+                }
+            }
+        }
+        // `.atelier-dock-panel__content`; viewports get no padding.
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            // Failed content stays mounted but hidden, like PanelErrorBoundary.
+            Rectangle {
+                visible: !root.view.failed;
+                x: root.view.viewport ? 0 : 8px;
+                y: root.view.viewport ? 0 : 8px;
+                width: parent.width - (root.view.viewport ? 0 : 16px);
+                height: parent.height - (root.view.viewport ? 0 : 16px);
+                @children
+            }
+            // `PanelErrorBoundary`
+            if root.view.failed: VerticalLayout {
+                padding: Theme.space-4;
+                spacing: Theme.space-3;
+                alignment: start;
+                accessible-role: groupbox;
+                accessible-label: "Panel unavailable";
+                Label { text: "Panel unavailable"; }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: "Retry panel";
+                        variant: ButtonVariant.secondary;
+                        size: ControlSize.sm;
+                        clicked => {
+                            ShellDock.event("retry-panel", root.panel-id, 0, 0);
+                            root.retried();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // `.atelier-dock-float-resize`: a 15px accent hatch in the corner.
+    if root.view.floating && !ShellDock.maximized: Rectangle {
+        x: parent.width - 15px;
+        y: parent.height - 15px;
+        width: 15px;
+        height: 15px;
+        accessible-role: slider;
+        accessible-label: "Resize floating " + root.view.title;
+        Path {
+            width: 15px;
+            height: 15px;
+            viewbox-width: 15;
+            viewbox-height: 15;
+            fill: Theme.color.accent;
+            commands: "M 15 7.5 L 15 9 L 9 15 L 7.5 15 Z";
+        }
+        resize-focus := FocusScope {
+            key-pressed(event) => {
+                if (event.text == Key.RightArrow) { ShellDock.event("float-resize-key", root.panel-id, 16, 0); return accept; }
+                if (event.text == Key.LeftArrow) { ShellDock.event("float-resize-key", root.panel-id, -16, 0); return accept; }
+                if (event.text == Key.DownArrow) { ShellDock.event("float-resize-key", root.panel-id, 0, 16); return accept; }
+                if (event.text == Key.UpArrow) { ShellDock.event("float-resize-key", root.panel-id, 0, -16); return accept; }
+                reject
+            }
+        }
+        TouchArea {
+            mouse-cursor: MouseCursor.nwse-resize;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    resize-focus.focus();
+                    ShellDock.event("float-resize-pressed", root.panel-id, (root.view.x + parent.x + self.mouse-x) / 1px, (root.view.y + parent.y + self.mouse-y) / 1px);
+                } else if (event.kind == PointerEventKind.up) {
+                    ShellDock.event("pointer-released", root.panel-id, (root.view.x + parent.x + self.mouse-x) / 1px, (root.view.y + parent.y + self.mouse-y) / 1px);
+                }
+            }
+            moved => { ShellDock.event("pointer-moved", root.panel-id, (root.view.x + parent.x + self.mouse-x) / 1px, (root.view.y + parent.y + self.mouse-y) / 1px); }
+        }
+    }
+}
+
+/// `DockWorkspace`: the layout bar, the saved-layouts panel, the docking
+/// surface with the app's DockSlots, separators, drop preview, move dialog
+/// and the hold-Space hotbox. Place it in WorkspaceShell's body.
+export component DockWorkspace inherits Rectangle {
+    background: Theme.color.canvas;
+    accessible-role: region;
+    accessible-label: "Docking workspace";
+
+    VerticalLayout {
+        // `.atelier-layout-bar`
+        Rectangle {
+            background: Theme.color.surface;
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.color.border; }
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-top: 3px;
+                padding-bottom: 4px;
+                spacing: 10px;
+                alignment: start;
+                cross-axis-alignment: center;
+                min-height: 27px;
+                DockButton {
+                    text: ShellDock.selected-layout != "" ? "Layouts · " + ShellDock.selected-layout : "Layouts";
+                    accessible-expanded: ShellDock.layouts-open;
+                    clicked => { ShellDock.event("toggle-layouts", "", 0, 0); }
+                }
+                if ShellDock.hint != "": HorizontalLayout {
+                    spacing: 4px;
+                    cross-axis-alignment: center;
+                    Label { text: ShellDock.hint; font-size: 10px; color: Theme.color.text-muted; }
+                    DockButton { text: "×"; font-size: 10px; label: "Dismiss docking hints"; clicked => { ShellDock.event("dismiss-hints", "", 0, 0); } }
+                }
+                if ShellDock.maximized: DockButton {
+                    text: "Restore layout";
+                    clicked => { ShellDock.event("restore", "", 0, 0); }
+                }
+                if ShellDock.detaching != "": Label { text: ShellDock.detaching; font-size: 10px; color: Theme.color.text-muted; }
+                if ShellDock.error != "": HorizontalLayout {
+                    spacing: 4px;
+                    cross-axis-alignment: center;
+                    Label { text: ShellDock.error; font-size: 10px; color: Theme.color.text-muted; }
+                    DockButton { text: "×"; font-size: 10px; label: "Dismiss layout error"; clicked => { ShellDock.event("dismiss-error", "", 0, 0); } }
+                }
+            }
+        }
+        // `.atelier-layout-controls`
+        if ShellDock.layouts-open: Rectangle {
+            background: Theme.color.surface;
+            accessible-role: region;
+            accessible-label: "Saved layouts";
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.color.border; }
+            HorizontalLayout {
+                padding: 8px;
+                padding-bottom: 9px;
+                spacing: 8px;
+                alignment: start;
+                cross-axis-alignment: end;
+                VerticalLayout {
+                    spacing: 3px;
+                    Label { text: "Saved layout"; }
+                    Select {
+                        width: 180px;
+                        size: ControlSize.sm;
+                        label: "";
+                        placeholder: "Choose a layout";
+                        options: ShellDock.layout-options;
+                        value: ShellDock.selected-layout;
+                        changed(value) => { ShellDock.event("select-layout", value, 0, 0); }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 3px;
+                    Label { text: "Layout name"; }
+                    DockInput {
+                        label: "Layout name";
+                        text <=> ShellDock.layout-name;
+                        edited(text) => { ShellDock.event("layout-name-edited", text, 0, 0); }
+                    }
+                }
+                DockButton { text: "Save layout"; clicked => { ShellDock.event("save-layout", "", 0, 0); } }
+                DockButton { text: "Rename layout"; enabled: ShellDock.selected-layout != ""; clicked => { ShellDock.event("rename-layout", "", 0, 0); } }
+                DockButton { text: "Delete layout"; enabled: ShellDock.selected-layout != ""; clicked => { ShellDock.event("delete-layout", "", 0, 0); } }
+                DockButton { text: "Reset layout"; clicked => { ShellDock.event("reset-layout", "", 0, 0); } }
+                if ShellDock.dismissed-hint != "": Label { text: ShellDock.dismissed-hint; font-size: 10px; }
+                if !ShellDock.persistent: Label { text: "Layouts stay in this session."; font-size: 10px; }
+            }
+        }
+        // `.atelier-dock-surface`: 3px margin, scrolls when the layout's
+        // minimum sizes exceed the space.
+        Rectangle {
+            vertical-stretch: 1;
+            surface := Rectangle {
+                x: 3px;
+                y: 3px;
+                width: parent.width - 6px;
+                height: parent.height - 6px;
+                clip: true;
+                function report() {
+                    ShellDock.resized(self.width / 1px, self.height / 1px, self.absolute-position.x / 1px, self.absolute-position.y / 1px,
+                        ShellRuntime.window-width / 1px, ShellRuntime.window-height / 1px);
+                }
+                init => { self.report(); }
+                property <int> size-request: ShellDock.size-request;
+                changed size-request => { self.report(); }
+                changed width => { self.report(); }
+                changed height => { self.report(); }
+                // Leaving the surface clears the Space target. The wheel scrolls
+                // the canvas when the panels' minimum sizes exceed the space
+                // (`overflow: auto`); dragging stays with the panels.
+                TouchArea {
+                    changed has-hover => { if (!self.has-hover) { ShellDock.event("pointer-left", "", 0, 0); } }
+                    scroll-event(event) => {
+                        let dx = event.modifiers.shift ? event.delta-y : event.delta-x;
+                        let dy = event.modifiers.shift ? 0px : event.delta-y;
+                        flick.content-x = clamp(flick.content-x + dx, min(0px, flick.width - flick.content-width), 0px);
+                        flick.content-y = clamp(flick.content-y + dy, min(0px, flick.height - flick.content-height), 0px);
+                        accept
+                    }
+                }
+                property <bool> maximized: ShellDock.maximized;
+                // A maximised panel fills the visible surface.
+                changed maximized => { flick.content-x = 0; flick.content-y = 0; }
+                flick := Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    interactive: false;
+                    content-width: max(self.width, ShellDock.canvas-width);
+                    content-height: max(self.height, ShellDock.canvas-height);
+                    canvas := Rectangle {
+                        width: max(surface.width, ShellDock.canvas-width);
+                        height: max(surface.height, ShellDock.canvas-height);
+                        @children
+                        // `.atelier-dock-separator`
+                        for separator in ShellDock.separators: Rectangle {
+                            x: separator.x;
+                            y: separator.y;
+                            width: separator.width;
+                            height: separator.height;
+                            z: 3;
+                            background: separator-touch.has-hover || separator-touch.pressed || separator-focus.has-focus ? Theme.color.accent : Theme.color.canvas;
+                            accessible-role: slider;
+                            accessible-label: separator.label;
+                            accessible-value: separator.value;
+                            accessible-value-minimum: separator.min;
+                            accessible-value-maximum: separator.max;
+                            separator-focus := FocusScope {
+                                key-pressed(event) => {
+                                    if (event.text == (separator.horizontal ? Key.RightArrow : Key.DownArrow)) { ShellDock.event("separator-key", separator.id, 1, 0); return accept; }
+                                    if (event.text == (separator.horizontal ? Key.LeftArrow : Key.UpArrow)) { ShellDock.event("separator-key", separator.id, -1, 0); return accept; }
+                                    if (event.text == Key.Home) { ShellDock.event("separator-key", separator.id, -2, 0); return accept; }
+                                    if (event.text == Key.End) { ShellDock.event("separator-key", separator.id, 2, 0); return accept; }
+                                    reject
+                                }
+                            }
+                            separator-touch := TouchArea {
+                                mouse-cursor: separator.horizontal ? MouseCursor.col-resize : MouseCursor.row-resize;
+                                pointer-event(event) => {
+                                    if (event.kind == PointerEventKind.down) {
+                                        separator-focus.focus();
+                                        ShellDock.event("separator-pressed", separator.id, (separator.x + self.mouse-x) / 1px, (separator.y + self.mouse-y) / 1px);
+                                    } else if (event.kind == PointerEventKind.up) {
+                                        ShellDock.event("pointer-released", separator.id, (separator.x + self.mouse-x) / 1px, (separator.y + self.mouse-y) / 1px);
+                                    }
+                                }
+                                moved => { ShellDock.event("pointer-moved", separator.id, (separator.x + self.mouse-x) / 1px, (separator.y + self.mouse-y) / 1px); }
+                            }
+                        }
+                        // `.atelier-dock-drop`: the target outline, the half it
+                        // fills and the label.
+                        if ShellDock.drop-visible: Rectangle {
+                            x: ShellDock.drop-x - 2px;
+                            y: ShellDock.drop-y - 2px;
+                            width: ShellDock.drop-width + 4px;
+                            height: ShellDock.drop-height + 4px;
+                            z: 150;
+                            border-width: 2px;
+                            border-color: Theme.color.accent;
+                            Rectangle {
+                                x: 2px + (ShellDock.drop-placement == "right" ? ShellDock.drop-width / 2 : 0);
+                                y: 2px + (ShellDock.drop-placement == "bottom" ? ShellDock.drop-height / 2 : 0);
+                                width: ShellDock.drop-placement == "left" || ShellDock.drop-placement == "right" ? ShellDock.drop-width / 2 : ShellDock.drop-width;
+                                height: ShellDock.drop-placement == "top" || ShellDock.drop-placement == "bottom" ? ShellDock.drop-height / 2 : ShellDock.drop-height;
+                                background: Theme.color.accent.with-alpha(0.25);
+                            }
+                            Rectangle {
+                                width: drop-text.preferred-width + 24px;
+                                height: drop-text.preferred-height + 12px;
+                                y: (parent.height - self.height) / 2 + 50px;
+                                border-radius: 4px;
+                                background: Theme.color.surface;
+                                drop-text := Label { x: 12px; text: ShellDock.drop-label; }
+                            }
+                        }
+                    }
+                }
+                // `.atelier-dock-move`
+                if ShellDock.moving-id != "": Rectangle {
+                    x: 12px;
+                    y: 12px;
+                    z: 200;
+                    width: min(330px, surface.width - 24px);
+                    height: move-layout.preferred-height;
+                    border-width: 1px;
+                    border-color: Theme.color.border;
+                    border-radius: 5px;
+                    background: Theme.color.surface;
+                    drop-shadow-offset-y: 8px;
+                    drop-shadow-blur: 30px;
+                    drop-shadow-color: #00000055;
+                    accessible-role: groupbox;
+                    accessible-label: "Move " + ShellDock.moving-title;
+                    TouchArea { }
+                    move-layout := VerticalLayout {
+                        padding: 15px;
+                        spacing: 10px;
+                        Label { text: "Move " + ShellDock.moving-title; font-weight: 700; }
+                        VerticalLayout {
+                            spacing: 3px;
+                            Label { text: "Target panel"; }
+                            Select {
+                                size: ControlSize.sm;
+                                label: "";
+                                options: ShellDock.move-targets;
+                                value: ShellDock.move-target;
+                                changed(value) => { ShellDock.event("move-target-chosen", value, 0, 0); }
+                            }
+                        }
+                        // React wraps these; two rows fit the 330px dialog.
+                        HorizontalLayout {
+                            spacing: 5px;
+                            alignment: start;
+                            DockButton { text: "Dock left"; enabled: ShellDock.move-target != ""; clicked => { ShellDock.event("move-to", "left", 0, 0); } }
+                            DockButton { text: "Dock right"; enabled: ShellDock.move-target != ""; clicked => { ShellDock.event("move-to", "right", 0, 0); } }
+                            DockButton { text: "Dock top"; enabled: ShellDock.move-target != ""; clicked => { ShellDock.event("move-to", "top", 0, 0); } }
+                        }
+                        HorizontalLayout {
+                            spacing: 5px;
+                            alignment: start;
+                            DockButton { text: "Dock bottom"; enabled: ShellDock.move-target != ""; clicked => { ShellDock.event("move-to", "bottom", 0, 0); } }
+                            DockButton { text: "Add as tab"; enabled: ShellDock.move-target != ""; clicked => { ShellDock.event("move-to", "center", 0, 0); } }
+                            DockButton { text: "Swap panels"; enabled: ShellDock.move-target != ""; clicked => { ShellDock.event("swap", "", 0, 0); } }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            DockButton { text: "Float in workspace"; clicked => { ShellDock.event("move-to", "float", 0, 0); } }
+                        }
+                        if ShellDock.can-detach: HorizontalLayout {
+                            alignment: start;
+                            DockButton { text: "Move to new window"; enabled: ShellDock.detaching == ""; clicked => { ShellDock.event("detach-moving", "", 0, 0); } }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            DockButton { text: "Cancel"; clicked => { ShellDock.event("cancel-move", "", 0, 0); } }
+                        }
+                    }
+                }
+                // `.atelier-hotbox`: shown while Space is held over a viewport.
+                if ShellDock.hotbox-visible: Rectangle {
+                    x: ShellDock.hotbox-x;
+                    y: ShellDock.hotbox-y;
+                    z: 2000;
+                    width: min(400px, surface.width - 16px);
+                    height: hotbox-layout.preferred-height;
+                    border-width: 1px;
+                    border-color: Theme.color.border;
+                    border-radius: 8px;
+                    background: Theme.color.surface;
+                    drop-shadow-offset-y: 14px;
+                    drop-shadow-blur: 45px;
+                    drop-shadow-color: #00000077;
+                    accessible-role: groupbox;
+                    accessible-label: "Hotbox";
+                    TouchArea { }
+                    hotbox-layout := VerticalLayout {
+                        padding: 13px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            Label { text: "Hotbox"; font-weight: 700; }
+                            Label { horizontal-stretch: 1; horizontal-alignment: right; text: "Release Space to close"; font-size: 10px; color: Theme.color.text-muted; }
+                        }
+                        MenuBar { }
+                    }
+                }
+            }
+        }
+    }
+}

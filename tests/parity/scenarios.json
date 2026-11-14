@@ -121,6 +121,12 @@
       "component": "SettingsScreen",
       "width": 760,
       "height": 520
+    },
+    {
+      "id": "docking",
+      "component": "DockWorkspace",
+      "width": 1100,
+      "height": 640
     }
   ]
 }

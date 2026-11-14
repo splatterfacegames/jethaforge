@@ -13,6 +13,7 @@ import { CommandPalette } from "palette.slint";
 import { SettingsScreen, ShellSettings } from "settings.slint";
 import { ToastLayer, ToastEntry } from "dialogs.slint";
 import { ContextMenu } from "menus.slint";
+import { ShellDock } from "docking.slint";
 
 /// An icon button in the header toolbar (`headerTools`).
 export struct HeaderTool {
@@ -81,6 +82,8 @@ export component ShellHeader inherits Rectangle {
     in property <string> title-text: "Workspace";
     in property <[HeaderTool]> header-tools;
     in property <string> command-shortcut-hint: "Ctrl K";
+    /// The settings button; shown once a settings screen is installed.
+    in property <bool> show-settings: ShellSettings.available;
     callback header-tool-clicked(id: string);
     /// Opens a menu of the menu bar (parity scenarios and tests).
     public function show-menu(index: int) { menus.show-menu(index); }
@@ -124,7 +127,7 @@ export component ShellHeader inherits Rectangle {
                 shortcut-hint: root.command-shortcut-hint;
                 clicked => { ShellCommands.palette-open = true; }
             }
-            if ShellSettings.available: IconButton {
+            if root.show-settings: IconButton {
                 icon: Icons.settings;
                 label: "Workspace settings";
                 clicked => { ShellSettings.request-open(); }
@@ -191,6 +194,26 @@ export component WorkspaceShell inherits Window {
             if ((event.text == "k" || event.text == "K") && event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift
                 && ShellRuntime.modal-depth == 0) {
                 ShellCommands.palette-open = true;
+                return accept;
+            }
+            reject
+        }
+        // Space and Escape that nothing focused took (text fields and buttons
+        // take Space) drive the dock's maximise and hotbox (`useSpaceHotbox`).
+        key-pressed(event) => {
+            if (event.text == " " && !event.repeat && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && !event.modifiers.meta
+                && ShellRuntime.modal-depth == 0) {
+                ShellDock.event("space-pressed", "", 0, 0);
+                return accept;
+            }
+            if (event.text == Key.Escape) {
+                ShellDock.event("escape", "", 0, 0);
+            }
+            reject
+        }
+        key-released(event) => {
+            if (event.text == " ") {
+                ShellDock.event("space-released", "", 0, 0);
                 return accept;
             }
             reject

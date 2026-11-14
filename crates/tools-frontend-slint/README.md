@@ -120,6 +120,45 @@ from inside another stacks above it. `ShellRuntime.modal-depth` counts open
 modal layers: the Ctrl+K shortcut and toasts with actions wait while it is
 above zero.
 
+### Docking
+
+`DockWorkspace` is the React `DockWorkspace`: the layout bar (saved layouts,
+the onboarding hint, "Restore layout"), drag-to-dock with drop previews,
+split and floating-window resizing, the move dialog, tap-Space maximise and
+the hold-Space hotbox. Slint can't create components from data, so the app
+declares each panel's content as a `DockSlot` and Rust places them:
+
+```slint
+export component AppWindow inherits WorkspaceShell {
+    DockWorkspace {
+        DockSlot { panel-id: "library"; LibraryView { } }
+        DockSlot { panel-id: "view-3d"; viewport := MyViewport { } }
+    }
+}
+```
+
+```rust
+use tools_frontend_slint::docking::{create_named_slot_layout, DockPanelSpec, DockingRegistration, NamedSlotWidths};
+
+let mut registration = DockingRegistration::new("atelier");
+registration.preference_store = Some(store); // named layouts persist here
+let dock = tools_frontend_slint::install_dock(
+    &window,
+    vec![DockPanelSpec::new("library", "Library"), DockPanelSpec::new("view-3d", "3D view").viewport()],
+    create_named_slot_layout(NamedSlotWidths::default()),
+    Some(registration),
+    Default::default(),
+);
+dock.activate("view-3d")?;                  // DockCommand activate
+dock.guard("library", || refresh_library()); // a panic marks only that panel failed
+```
+
+Layouts use the React shell's JSON format and preference keys, so layouts a
+user saved in the React shell load here. A panel whose code fails shows "Panel
+unavailable" with "Retry panel" (`PanelErrorBoundary`) while the rest of the
+workspace keeps working. Viewports call `slot.note-pointer(x, y)` from their
+own TouchArea so Space maximises the one under the pointer.
+
 ### Known differences from the React shell
 
 - The modal overlay has no 4px backdrop blur (Slint has no `backdrop-filter`).

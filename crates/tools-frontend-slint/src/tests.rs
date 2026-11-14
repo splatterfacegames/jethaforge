@@ -273,3 +273,75 @@ fn by_label_in(window: &ShellTestWindow, label: &str) -> ElementHandle {
         .unwrap_or_else(|| panic!("no control labelled {label:?}"))
 }
 
+
+crate::shell_window!(DockTestWindow);
+
+fn dock_window() -> (DockTestWindow, crate::docking::DockController) {
+    use crate::docking::{create_named_slot_layout, DockPanelSpec, NamedSlotWidths};
+    i_slint_backend_testing::init_no_event_loop();
+    let window = DockTestWindow::new().unwrap();
+    window.install_runtime();
+    window.show().unwrap();
+    let dock = crate::install_dock(
+        &window,
+        vec![
+            DockPanelSpec::new("library", "Library"),
+            DockPanelSpec::new("view-3d", "3D view").viewport(),
+            DockPanelSpec::new("objects", "Objects"),
+            DockPanelSpec::new("inspector", "Inspector"),
+        ],
+        create_named_slot_layout(NamedSlotWidths::default()),
+        None,
+        crate::DockHooks::default(),
+    );
+    settle();
+    (window, dock)
+}
+
+fn control(window: &DockTestWindow, label: &str) -> ElementHandle {
+    use i_slint_backend_testing::AccessibleRole;
+    i_slint_backend_testing::ElementQuery::from_root(window)
+        .match_descendants()
+        .match_accessible_label(label)
+        .find_all()
+        .into_iter()
+        .find(|element| matches!(element.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::Tab)))
+        .unwrap_or_else(|| panic!("no control labelled {label:?}"))
+}
+
+#[test]
+fn dock_slots_follow_the_controller_layout() {
+    let (window, _dock) = dock_window();
+    let library = ElementHandle::find_by_accessible_label(&window, "Library content").next().unwrap();
+    let objects = ElementHandle::find_by_accessible_label(&window, "Objects content").next().unwrap();
+    // Library is the left column; objects sits in the right dock.
+    assert!(library.absolute_position().x < 100.0);
+    assert!(objects.absolute_position().x > 600.0);
+    assert!(library.size().width > 0.0);
+}
+
+#[test]
+fn the_move_dialog_floats_a_panel_from_the_window() {
+    let (window, dock) = dock_window();
+    control(&window, "Move Objects").invoke_accessible_default_action();
+    settle();
+    assert_eq!(window.global::<ShellDock>().get_moving_title(), "Objects");
+    control(&window, "Float in workspace").invoke_accessible_default_action();
+    settle();
+    assert!(dock.layout().floating.iter().any(|window| window.group.panels.contains(&"objects".to_owned())));
+    let objects = window.global::<ShellDock>().invoke_panel(window.global::<ShellDock>().get_panels(), "objects".into());
+    assert!(objects.floating);
+    assert_eq!((objects.x, objects.y), (60.0, 60.0));
+}
+
+#[test]
+fn the_maximise_button_fills_the_surface_with_a_viewport() {
+    let (window, dock) = dock_window();
+    control(&window, "Maximize 3D view").invoke_accessible_default_action();
+    settle();
+    assert_eq!(dock.maximized().as_deref(), Some("view-3d"));
+    assert!(window.global::<ShellDock>().get_maximized());
+    control(&window, "Restore 3D view").invoke_accessible_default_action();
+    assert!(dock.maximized().is_none());
+}
+
