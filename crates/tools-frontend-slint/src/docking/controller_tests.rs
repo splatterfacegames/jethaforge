@@ -285,3 +285,19 @@ fn layout_names_are_limited_in_utf16_units() {
     assert_eq!(recorder.view.borrow().error, "Enter a layout name between 1 and 80 characters.");
     assert!(controller.library().layouts.is_empty());
 }
+
+#[test]
+fn presets_reseat_the_layout_and_keep_every_panel() {
+    let (controller, recorder) = controller(None);
+    // A preset naming only two panels: the others are added back as tabs.
+    let preset = DockLayout::new(
+        Some(crate::docking::model::DockNode::Tabs(crate::docking::model::DockTabs::with_id("preset", vec!["view-3d".into(), "objects".into()]))),
+        Vec::new(),
+    );
+    controller.apply_layout(&preset);
+    let ids: Vec<String> = recorder.view.borrow().panels.iter().map(|panel| panel.id.clone()).collect();
+    assert_eq!(ids.len(), 4);
+    let tabs = &panel(&recorder, "view-3d").tabs;
+    assert!(tabs.iter().any(|tab| tab.id == "library") && tabs.iter().any(|tab| tab.id == "inspector"), "{tabs:?}");
+    assert_eq!(controller.surface_size().width, 1200.0);
+}

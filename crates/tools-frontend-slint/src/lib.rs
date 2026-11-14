@@ -120,6 +120,9 @@ pub struct DockHooks {
     pub detach: Option<DetachHook>,
     /// The visible layout changed (`onLayoutChange`).
     pub layout_changed: Option<LayoutHook>,
+    /// The docking surface was resized (width, height in logical pixels):
+    /// run a responsive policy here and call `DockController::apply_layout`.
+    pub resized: Option<Rc<dyn Fn(f64, f64)>>,
 }
 
 struct WindowDockSink<W: ShellWindow> {
@@ -142,6 +145,11 @@ impl<W: ShellWindow> docking::DockSink for WindowDockSink<W> {
     fn layout_changed(&self, layout: &docking::DockLayout) {
         if let Some(changed) = &self.hooks.layout_changed {
             changed(layout);
+        }
+    }
+    fn resized(&self, width: f64, height: f64) {
+        if let Some(resized) = &self.hooks.resized {
+            resized(width, height);
         }
     }
 }
@@ -203,17 +211,6 @@ macro_rules! shell_window {
         impl $crate::ShellWindow for $window {
             fn install_runtime(&self) {
                 use $crate::slint::{ComponentHandle as _, Model as _};
-                fn action_view(action: &ShellAction) -> $crate::commands::ActionView {
-                    $crate::commands::ActionView {
-                        id: action.id.to_string(),
-                        label: action.label.to_string(),
-                        aliases: action.aliases.to_string(),
-                        shortcut: action.shortcut.to_string(),
-                        group: action.group.to_string(),
-                        enabled: action.enabled,
-                        disabled_reason: action.disabled_reason.to_string(),
-                    }
-                }
                 fn matches(action: &ShellAction, query: &str) -> bool {
                     $crate::commands::action_matches(&action.label, action.aliases.split('\n').filter(|alias| !alias.is_empty()), query)
                 }
@@ -246,7 +243,6 @@ macro_rules! shell_window {
                 runtime.on_find_menu(|items, key| items.iter().find(|item| item.key == key).unwrap_or_default());
                 runtime.on_find_entry(|items, key| items.iter().find(|item| item.key == key).unwrap_or_default());
                 runtime.on_find_action(|actions, id| actions.iter().find(|action| action.id == id).unwrap_or_default());
-                let _ = action_view;
             }
 
             fn set_theme(&self, theme: $crate::ThemeName) {
@@ -275,6 +271,7 @@ macro_rules! shell_window {
                         shortcut: view.shortcut.as_str().into(),
                         enabled: view.enabled,
                         disabled_reason: view.disabled_reason.as_str().into(),
+                        pressed: view.pressed,
                     }
                 }
                 let global = self.global::<ShellCommands>();
@@ -289,6 +286,7 @@ macro_rules! shell_window {
                         group: action.group.as_str().into(),
                         enabled: action.enabled,
                         disabled_reason: action.disabled_reason.as_str().into(),
+                        pressed: action.pressed,
                     })
                     .collect();
                 global.set_actions(ModelRc::new(VecModel::from(actions)));
@@ -311,6 +309,7 @@ macro_rules! shell_window {
                                         shortcut: head.shortcut,
                                         enabled: head.enabled,
                                         disabled_reason: head.disabled_reason,
+                                        pressed: head.pressed,
                                         children: ModelRc::new(VecModel::from(node.children.iter().map(entry).collect::<Vec<_>>())),
                                     }
                                 })
@@ -347,6 +346,7 @@ macro_rules! shell_window {
                         shortcut: view.shortcut.as_str().into(),
                         enabled: view.enabled,
                         disabled_reason: view.disabled_reason.as_str().into(),
+                        pressed: view.pressed,
                     })
                     .collect();
                 let global = self.global::<ShellCommands>();
@@ -567,6 +567,7 @@ macro_rules! shell_window {
                         error: frame.error.as_str().into(),
                         hint: frame.hint.as_str().into(),
                         can_fit_selection: frame.can_fit_selection,
+                        badge: frame.badge.as_str().into(),
                     })
                     .collect();
                 self.global::<ShellViewports>().set_frames(ModelRc::new(VecModel::from(rows)));

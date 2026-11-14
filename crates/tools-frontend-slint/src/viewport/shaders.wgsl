@@ -154,6 +154,9 @@ struct Draw3D {
     // x: 1 lit (MeshStandardMaterial), 0 unlit (lines, helpers).
     // y: 1 when the second vertex stream holds normals; else flat shading.
     flags: vec4<f32>,
+    // External meshes: x first position (vec4 index into the storage
+    // buffer), y first normal, z 1 when normals are bound, w 1 for preview.
+    extra: vec4<u32>,
 };
 
 @group(0) @binding(0) var<uniform> camera3d: Camera3D;
@@ -208,6 +211,25 @@ fn standard(albedo: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
     return direct + ambient;
 }
 
+// App-owned buffers bound as read-only storage (engines create them with
+// STORAGE usage): positions are pulled by vertex index from a byte offset.
+@group(2) @binding(0) var<storage, read> external_positions: array<vec4<f32>>;
+@group(2) @binding(1) var<storage, read> external_normals: array<vec4<f32>>;
+
+@vertex
+fn external_vs(@builtin(vertex_index) index: u32) -> MeshOut {
+    let position = external_positions[draw3d.extra.x + index];
+    let world = draw3d.model * vec4<f32>(position.xyz, 1.0);
+    var out: MeshOut;
+    out.clip = camera3d.view_proj * world;
+    out.world = world.xyz;
+    out.normal = vec3<f32>(0.0);
+    if (draw3d.extra.z == 1u) {
+        out.normal = (draw3d.normal_matrix * vec4<f32>(external_normals[draw3d.extra.y + index].xyz, 0.0)).xyz;
+    }
+    return out;
+}
+
 @fragment
 fn mesh_fs(input: MeshOut) -> @location(0) vec4<f32> {
     var color = draw3d.color.rgb;
@@ -227,6 +249,12 @@ fn mesh_fs(input: MeshOut) -> @location(0) vec4<f32> {
     // alphaTest: fragments below the threshold are cut out.
     if (draw3d.flags.z > 0.0 && draw3d.color.a < draw3d.flags.z) {
         discard;
+    }
+    if (draw3d.extra.w == 1u) {
+        // Preview (unconverged): desaturated and washed toward amber, so it
+        // never reads as a final result.
+        let grey = vec3<f32>(dot(color, vec3<f32>(0.2126, 0.7152, 0.0722)));
+        color = mix(mix(color, grey, 0.75), vec3<f32>(0.9, 0.55, 0.12), 0.18);
     }
     return vec4<f32>(linear_to_srgb(max(color, vec3<f32>(0.0))), draw3d.color.a);
 }

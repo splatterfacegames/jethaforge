@@ -56,6 +56,8 @@ export component Button inherits Rectangle {
     /// Show the icon only; `text` becomes the accessible label.
     in property <bool> icon-only: false;
     in property <GroupPosition> group-position: GroupPosition.alone;
+    /// Why the button is disabled (`accessible-description`).
+    in property <string> disabled-reason;
     out property <bool> has-hover: touch.has-hover;
     callback clicked();
 
@@ -97,6 +99,7 @@ export component Button inherits Rectangle {
     accessible-role: button;
     accessible-label: self.text;
     accessible-enabled: self.active;
+    accessible-description: self.active ? "" : self.disabled-reason;
     accessible-action-default => { if (self.active) { self.clicked(); } }
     forward-focus: focus;
 
@@ -162,6 +165,7 @@ component FieldFrame inherits VerticalLayout {
                 : root.frame-state == FieldState.success ? Theme.color.success
                 : root.frame-state == FieldState.warning ? Theme.color.warning
                 : Theme.color.text-muted;
+            accessible-description: root.frame-state == FieldState.error ? "alert" : "";
         }
     }
 }

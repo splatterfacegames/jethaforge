@@ -323,6 +323,10 @@ pub struct Scene2D {
     pub grid_color: Option<String>,
     pub show_control_points: bool,
     pub external: Vec<ExternalPath2D>,
+    /// The app's in-progress outline (draw tool), in world coordinates.
+    pub overlay: Vec<Point2D>,
+    /// Draw the segment from the last overlay point back to the first, dashed.
+    pub overlay_closing: bool,
 }
 
 struct PathGeometry {
@@ -474,6 +478,28 @@ impl Renderer2D {
         }
         let path_segments = world_segments.len() as u32;
         let path_discs = discs.len() as u32;
+        // The overlay: an accent polyline, its points, and a dashed closing
+        // segment (6px dashes, 4px gaps on screen).
+        let accent = hex(0x6fc8ff);
+        for pair in scene.overlay.windows(2) {
+            world_segments.push(Segment { ends: [pair[0].x as f32, pair[0].y as f32, pair[1].x as f32, pair[1].y as f32], color: accent, style: [1.5, 1.0, 0.0, 0.0] });
+        }
+        discs.extend(scene.overlay.iter().map(|point| Disc { center: [point.x as f32, point.y as f32, 3.0, 1.0], fill: accent, outline: hex(0x16232d) }));
+        if scene.overlay_closing && scene.overlay.len() > 2 && camera.zoom > 0.0 {
+            let (last, first) = (scene.overlay[scene.overlay.len() - 1], scene.overlay[0]);
+            let (dx, dy) = (first.x - last.x, first.y - last.y);
+            let length = dx.hypot(dy);
+            let (dash, gap) = (6.0 / camera.zoom, 4.0 / camera.zoom);
+            let mut t = 0.0;
+            while t < length {
+                let end = (t + dash).min(length);
+                let at = |d: f64| [(last.x + dx * d / length) as f32, (last.y + dy * d / length) as f32];
+                let (a, b) = (at(t), at(end));
+                world_segments.push(Segment { ends: [a[0], a[1], b[0], b[1]], color: accent, style: [1.5, 0.0, 0.0, 0.0] });
+                t += dash + gap;
+            }
+        }
+
         // Per-draw uniforms: 0 screen space, 1 world space, then one per fill
         // colour and one per external primitive.
         let mut draws = vec![
@@ -566,23 +592,56 @@ struct Draw3DUniform {
     color: [f32; 4],
     emissive: [f32; 4],
     flags: [f32; 4],
+    extra: [u32; 4],
 }
 
-/// A mesh the app keeps in its own GPU buffers: `vec4<f32>` positions with a
-/// 16-byte stride (w ignored), optionally indexed and with `vec4<f32>`
-/// normals. Drawn with the scene's lighting; never copied to the CPU.
+/// A mesh drawn straight from the app's GPU buffers, never copied to the CPU.
+///
+/// Positions are `vec4<f32>` (16-byte stride, `w` ignored) read through a
+/// read-only **storage** binding, so the buffer needs `STORAGE` usage (an
+/// engine's simulation buffer as published); `VERTEX` isn't required.
+/// `offset` (bytes, a multiple of 16) and `vertex_count` select the range.
+/// Bind groups are cached per `id` and `generation`: publish a new
+/// generation whenever the buffer or offset changes, and swapping costs no
+/// uploads. Optional normals work the same way; without them the shader
+/// derives flat normals from screen-space derivatives. `indices` is the
+/// app's own index buffer (`INDEX` usage) giving the topology.
 #[derive(Clone, Debug)]
 pub struct ExternalMesh {
     pub id: String,
     pub positions: wgpu::Buffer,
+    pub offset: u64,
     pub vertex_count: u32,
-    pub normals: Option<wgpu::Buffer>,
+    pub generation: u64,
+    pub normals: Option<(wgpu::Buffer, u64)>,
     pub indices: Option<(wgpu::Buffer, wgpu::IndexFormat, u32)>,
     /// `TriangleList` (lit) or `LineList` (unlit).
     pub topology: wgpu::PrimitiveTopology,
     /// sRGB-encoded RGBA; alpha is the opacity.
     pub color: [f32; 4],
     pub transform: Mat4,
+    /// Unconverged ("preview") results are desaturated and tinted so they
+    /// look visibly different from final ones.
+    pub preview: bool,
+}
+
+impl ExternalMesh {
+    /// A lit triangle mesh over `vertex_count` positions at byte `offset`.
+    pub fn new(id: impl Into<String>, positions: wgpu::Buffer, offset: u64, vertex_count: u32, generation: u64) -> Self {
+        Self {
+            id: id.into(),
+            positions,
+            offset,
+            vertex_count,
+            generation,
+            normals: None,
+            indices: None,
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            color: hex(0x9daec1),
+            transform: Mat4::IDENTITY,
+            preview: false,
+        }
+    }
 }
 
 struct MeshGeometry {
@@ -648,6 +707,12 @@ pub struct Renderer3D {
     draw_layout: wgpu::BindGroupLayout,
     meshes: Vec<MeshGeometry>,
     helpers: (wgpu::Buffer, u32, wgpu::Buffer),
+    external_lit: wgpu::RenderPipeline,
+    external_translucent: wgpu::RenderPipeline,
+    external_lines: wgpu::RenderPipeline,
+    storage_layout: wgpu::BindGroupLayout,
+    /// Storage bind groups by external mesh id, with their generation.
+    storage_groups: std::cell::RefCell<std::collections::HashMap<String, (u64, wgpu::BindGroup)>>,
 }
 
 /// A colour and the vertex range drawn with it.
@@ -710,12 +775,43 @@ impl Renderer3D {
         let lit = pipeline(device, spec("3d meshes", wgpu::PrimitiveTopology::TriangleList, true));
         let translucent = pipeline(device, spec("3d translucent", wgpu::PrimitiveTopology::TriangleList, false));
         let lines = pipeline(device, spec("3d lines", wgpu::PrimitiveTopology::LineList, true));
+        let storage_entry = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::VERTEX,
+            ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None },
+            count: None,
+        };
+        let storage_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("external storage"), entries: &[storage_entry(0), storage_entry(1)] });
+        let external_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("3d external"),
+            bind_group_layouts: &[Some(&camera_layout), Some(&draw_layout), Some(&storage_layout)],
+            immediate_size: 0,
+        });
+        let external_spec = |label, topology, depth| PipelineSpec { label, layout: &external_layout, module: &module, vertex: "external_vs", fragment: "mesh_fs", buffers: &[], topology, depth: Some(depth) };
+        let external_lit = pipeline(device, external_spec("3d external", wgpu::PrimitiveTopology::TriangleList, true));
+        let external_translucent = pipeline(device, external_spec("3d external translucent", wgpu::PrimitiveTopology::TriangleList, false));
+        let external_lines = pipeline(device, external_spec("3d external lines", wgpu::PrimitiveTopology::LineList, true));
         let camera_buffer = uniform_buffer(device, std::mem::size_of::<Camera3DUniform>() as u64, "camera3d");
         let camera_group = bind(device, &camera_layout, &camera_buffer, None);
         let (vertices, _) = helper_lines();
         let helper_buffer = vertex_buffer(gpu_ref, bytes(&vertices), "helpers");
         let zero_normals = vertex_buffer(gpu_ref, bytes(&vec![[0.0f32; 4]; vertices.len()]), "helper normals");
-        Self { gpu: gpu.clone(), lit, translucent, lines, camera_buffer, camera_group, draw_layout, meshes: Vec::new(), helpers: (helper_buffer, vertices.len() as u32, zero_normals) }
+        Self {
+            gpu: gpu.clone(),
+            lit,
+            translucent,
+            lines,
+            camera_buffer,
+            camera_group,
+            draw_layout,
+            meshes: Vec::new(),
+            helpers: (helper_buffer, vertices.len() as u32, zero_normals),
+            external_lit,
+            external_translucent,
+            external_lines,
+            storage_layout,
+            storage_groups: Default::default(),
+        }
     }
 
     /// Uploads the scene's meshes (positions widened to `vec4`, normals
@@ -765,6 +861,8 @@ impl Renderer3D {
             range: std::ops::Range<u32>,
             indices: Option<(&'a wgpu::Buffer, wgpu::IndexFormat)>,
             kind: u8,
+            /// Set for external meshes, which pull positions from storage.
+            storage: Option<wgpu::BindGroup>,
         }
         let unlit = |color: [f32; 4]| Draw3DUniform {
             model: Mat4::IDENTITY.to_cols_array_2d(),
@@ -772,12 +870,13 @@ impl Renderer3D {
             color: linear(color),
             emissive: [0.0; 4],
             flags: [0.0; 4],
+            extra: [0; 4],
         };
         let mut draws: Vec<Draw<'_>> = Vec::new();
         let (_, runs) = helper_lines();
         for (index, (color, range)) in runs.into_iter().enumerate() {
             if (index < 2 && frame.grid) || (index >= 2 && frame.axes) {
-                draws.push(Draw { uniform: unlit(color), positions: &self.helpers.0, normals: &self.helpers.2, range, indices: None, kind: 2 });
+                draws.push(Draw { uniform: unlit(color), positions: &self.helpers.0, normals: &self.helpers.2, range, indices: None, kind: 2, storage: None });
             }
         }
         let emissive = linear(hex(0x225588)).map(|c| c * 0.7);
@@ -791,34 +890,61 @@ impl Renderer3D {
                     emissive: if selected { emissive } else { [0.0; 4] },
                     // z: alphaTest (cutout, still opaque-sorted).
                     flags: [1.0, 1.0, mesh.alpha_test, 0.0],
+                    extra: [0; 4],
                 };
                 if mesh.wireframe {
                     if let Some((edges, count)) = &mesh.edges {
-                        draws.push(Draw { uniform, positions: &mesh.positions, normals: &mesh.normals, range: 0..*count, indices: Some((edges, wgpu::IndexFormat::Uint32)), kind: 2 });
+                        draws.push(Draw { uniform, positions: &mesh.positions, normals: &mesh.normals, range: 0..*count, indices: Some((edges, wgpu::IndexFormat::Uint32)), kind: 2, storage: None });
                     }
                     continue;
                 }
                 let kind = if mesh.color[3] < 1.0 { 1 } else { 0 };
                 match &mesh.indices {
-                    Some((buffer, count)) => draws.push(Draw { uniform, positions: &mesh.positions, normals: &mesh.normals, range: 0..*count, indices: Some((buffer, wgpu::IndexFormat::Uint32)), kind }),
-                    None => draws.push(Draw { uniform, positions: &mesh.positions, normals: &mesh.normals, range: 0..mesh.vertex_count, indices: None, kind }),
+                    Some((buffer, count)) => draws.push(Draw { uniform, positions: &mesh.positions, normals: &mesh.normals, range: 0..*count, indices: Some((buffer, wgpu::IndexFormat::Uint32)), kind, storage: None }),
+                    None => draws.push(Draw { uniform, positions: &mesh.positions, normals: &mesh.normals, range: 0..mesh.vertex_count, indices: None, kind, storage: None }),
                 }
             }
         }
-        for external in &frame.external {
-            let lit = external.topology != wgpu::PrimitiveTopology::LineList;
-            let uniform = Draw3DUniform {
-                model: external.transform.to_cols_array_2d(),
-                normal_matrix: external.transform.inverse().transpose().to_cols_array_2d(),
-                color: linear(external.color),
-                emissive: [0.0; 4],
-                flags: [if lit { 1.0 } else { 0.0 }, if external.normals.is_some() { 1.0 } else { 0.0 }, 0.0, 0.0],
-            };
-            let normals = external.normals.as_ref().unwrap_or(&external.positions);
-            let kind = if !lit { 2 } else if external.color[3] < 1.0 { 1 } else { 0 };
-            match &external.indices {
-                Some((buffer, format, count)) => draws.push(Draw { uniform, positions: &external.positions, normals, range: 0..*count, indices: Some((buffer, *format)), kind }),
-                None => draws.push(Draw { uniform, positions: &external.positions, normals, range: 0..external.vertex_count, indices: None, kind }),
+        {
+            let mut cache = self.storage_groups.borrow_mut();
+            cache.retain(|id, _| frame.external.iter().any(|external| external.id == *id));
+            for external in &frame.external {
+                let lit = external.topology != wgpu::PrimitiveTopology::LineList;
+                let group = match cache.get(&external.id) {
+                    Some((generation, group)) if *generation == external.generation => group.clone(),
+                    _ => {
+                        let normals = external.normals.as_ref().map_or(&external.positions, |(buffer, _)| buffer);
+                        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                            label: Some("external mesh"),
+                            layout: &self.storage_layout,
+                            entries: &[
+                                wgpu::BindGroupEntry { binding: 0, resource: external.positions.as_entire_binding() },
+                                wgpu::BindGroupEntry { binding: 1, resource: normals.as_entire_binding() },
+                            ],
+                        });
+                        cache.insert(external.id.clone(), (external.generation, group.clone()));
+                        group
+                    }
+                };
+                let uniform = Draw3DUniform {
+                    model: external.transform.to_cols_array_2d(),
+                    normal_matrix: external.transform.inverse().transpose().to_cols_array_2d(),
+                    color: linear(external.color),
+                    emissive: [0.0; 4],
+                    flags: [if lit { 1.0 } else { 0.0 }, if external.normals.is_some() { 1.0 } else { 0.0 }, 0.0, 0.0],
+                    extra: [
+                        (external.offset / 16) as u32,
+                        external.normals.as_ref().map_or(0, |(_, offset)| (offset / 16) as u32),
+                        u32::from(external.normals.is_some()),
+                        u32::from(external.preview),
+                    ],
+                };
+                let kind = if !lit { 2 } else if external.color[3] < 1.0 { 1 } else { 0 };
+                let (range, indices) = match &external.indices {
+                    Some((buffer, format, count)) => (0..*count, Some((buffer, *format))),
+                    None => (0..external.vertex_count, None),
+                };
+                draws.push(Draw { uniform, positions: &external.positions, normals: &external.positions, range, indices, kind, storage: Some(group) });
             }
         }
         // Opaque, then lines, then translucent surfaces (three.js renders
@@ -847,14 +973,23 @@ impl Renderer3D {
             let mut pass = target.pass(&mut encoder, true);
             pass.set_bind_group(0, &self.camera_group, &[]);
             for (index, draw) in draws.iter().enumerate() {
-                pass.set_pipeline(match draw.kind {
-                    0 => &self.lit,
-                    1 => &self.translucent,
-                    _ => &self.lines,
-                });
                 pass.set_bind_group(1, &draw_group, &[(DRAW_STRIDE * index as u64) as u32]);
-                pass.set_vertex_buffer(0, draw.positions.slice(..));
-                pass.set_vertex_buffer(1, draw.normals.slice(..));
+                if let Some(storage) = &draw.storage {
+                    pass.set_pipeline(match draw.kind {
+                        0 => &self.external_lit,
+                        1 => &self.external_translucent,
+                        _ => &self.external_lines,
+                    });
+                    pass.set_bind_group(2, storage, &[]);
+                } else {
+                    pass.set_pipeline(match draw.kind {
+                        0 => &self.lit,
+                        1 => &self.translucent,
+                        _ => &self.lines,
+                    });
+                    pass.set_vertex_buffer(0, draw.positions.slice(..));
+                    pass.set_vertex_buffer(1, draw.normals.slice(..));
+                }
                 match draw.indices {
                     Some((buffer, format)) => {
                         pass.set_index_buffer(buffer.slice(..), format);

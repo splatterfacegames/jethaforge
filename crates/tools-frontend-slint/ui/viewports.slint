@@ -13,6 +13,8 @@ export struct ViewportFrame {
     error: string,
     hint: string,
     can-fit-selection: bool,
+    /// The app's status badge, top right; empty hides it.
+    badge: string,
 }
 
 /// Per window. `ViewportHost` (Rust) fills it and handles the callbacks.
@@ -147,6 +149,17 @@ component ViewportSurface inherits Rectangle {
         overflow: elide;
     }
     @children
+    if root.frame.badge != "": Rectangle {
+        x: parent.width - self.width - 8px;
+        y: 8px;
+        width: badge-text.preferred-width + 16px;
+        height: 22px;
+        border-radius: 11px;
+        background: #000000a6;
+        accessible-role: text;
+        accessible-label: root.frame.badge;
+        badge-text := Label { x: 8px; text: root.frame.badge; font-size: 11px; font-weight: 600; color: #ffd27a; }
+    }
     if root.frame.error != "": Rectangle {
         x: 12px;
         y: 48px;
@@ -155,6 +168,7 @@ component ViewportSurface inherits Rectangle {
         background: #45272d;
         accessible-role: groupbox;
         accessible-label: root.frame.error;
+        accessible-description: "alert";
         error-text := Paragraph { x: 12px; y: 12px; width: parent.width - 24px; text: root.frame.error; color: #ffd9d9; }
     }
 }

@@ -25,6 +25,9 @@ pub enum GpuError {
     NoAdapter(String),
     Device(String),
     Backend(String),
+    /// The adapter can't serve what was required: the missing features and
+    /// each limit as `(name, required, available)`.
+    Unsupported { missing_features: wgpu::Features, limits: Vec<(&'static str, u64, u64)> },
 }
 
 impl fmt::Display for GpuError {
@@ -33,6 +36,16 @@ impl fmt::Display for GpuError {
             Self::NoAdapter(message) => write!(f, "No suitable GPU adapter: {message}"),
             Self::Device(message) => write!(f, "Could not create the GPU device: {message}"),
             Self::Backend(message) => write!(f, "Could not select the Slint wgpu backend: {message}"),
+            Self::Unsupported { missing_features, limits } => {
+                write!(f, "The GPU can't provide what is required:")?;
+                if !missing_features.is_empty() {
+                    write!(f, " features {missing_features:?}")?;
+                }
+                for (name, required, available) in limits {
+                    write!(f, " {name} {required} (has {available})")?;
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -64,6 +77,31 @@ impl Default for GpuOptions {
 }
 
 impl GpuContext {
+    /// Wraps objects the application created itself (Atelier builds its device
+    /// from its engines' requirements). They must come from one instance.
+    pub fn from_parts(instance: wgpu::Instance, adapter: wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        Self { instance, adapter, device, queue }
+    }
+
+    /// What `adapter` lacks of `features` and `limits` (`None` when it can
+    /// serve them), for reporting engines a machine can't run.
+    pub fn shortfall(adapter: &wgpu::Adapter, features: wgpu::Features, limits: &wgpu::Limits) -> Option<GpuError> {
+        let missing_features = features - adapter.features();
+        let mut missing_limits = Vec::new();
+        limits.check_limits_with_fail_fn(&adapter.limits(), false, |name, required, available| missing_limits.push((name, required, available)));
+        (!missing_features.is_empty() || !missing_limits.is_empty()).then_some(GpuError::Unsupported { missing_features, limits: missing_limits })
+    }
+
+    /// Like [`GpuContext::new`], but requests exactly `features` and
+    /// `limits` (for example the union of every engine's requirements) and
+    /// fails with [`GpuError::Unsupported`] naming what the adapter lacks.
+    pub fn with_requirements(options: &GpuOptions, features: wgpu::Features, limits: wgpu::Limits) -> Result<Self, GpuError> {
+        let mut options = options.clone();
+        options.required_features |= features;
+        options.required_limits = Some(limits);
+        Self::new(&options)
+    }
+
     /// Creates the instance, picks a hardware adapter and opens a device with
     /// its full limits.
     pub fn new(options: &GpuOptions) -> Result<Self, GpuError> {
@@ -82,6 +120,9 @@ impl GpuContext {
         }))
         .map_err(|error| GpuError::NoAdapter(error.to_string()))?;
         let limits = options.required_limits.clone().unwrap_or_else(|| adapter.limits());
+        if let Some(shortfall) = Self::shortfall(&adapter, options.required_features, &limits) {
+            return Err(shortfall);
+        }
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: options.label,
             required_features: options.required_features,
@@ -111,5 +152,28 @@ impl GpuContext {
     pub fn describe(&self) -> String {
         let info = self.adapter.get_info();
         format!("{} ({:?}, {})", info.name, info.backend, info.driver)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_what_the_adapter_cannot_serve_and_wraps_an_apps_device() {
+        let gpu = match GpuContext::new(&GpuOptions::default()) {
+            Ok(gpu) => gpu,
+            Err(error) => return eprintln!("skipping GPU test: {error}"),
+        };
+        assert!(GpuContext::shortfall(&gpu.adapter, wgpu::Features::empty(), &gpu.adapter.limits()).is_none());
+        let mut limits = gpu.adapter.limits();
+        limits.max_bind_groups = limits.max_bind_groups.saturating_add(1000);
+        let Some(GpuError::Unsupported { limits: missing, .. }) = GpuContext::shortfall(&gpu.adapter, wgpu::Features::empty(), &limits) else { panic!("expected a shortfall") };
+        assert!(missing.iter().any(|(name, _, _)| *name == "max_bind_groups"), "{missing:?}");
+        let error = GpuContext::with_requirements(&GpuOptions::default(), wgpu::Features::empty(), limits).unwrap_err();
+        assert!(error.to_string().contains("max_bind_groups"), "{error}");
+        // An app that built its own device hands it over unchanged.
+        let shared = GpuContext::from_parts(gpu.instance.clone(), gpu.adapter.clone(), gpu.device.clone(), gpu.queue.clone());
+        assert_eq!(shared.device, gpu.device);
     }
 }

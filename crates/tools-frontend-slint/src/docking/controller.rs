@@ -266,6 +266,8 @@ pub trait DockSink {
     }
     /// The layout changed (`onLayoutChange`).
     fn layout_changed(&self, _layout: &DockLayout) {}
+    /// The docking surface's size changed (responsive layout policies).
+    fn resized(&self, _width: f64, _height: f64) {}
 }
 
 enum Drag {
@@ -555,6 +557,24 @@ impl DockController {
     }
 
     /// Restores the default layout (`DockCommand` `reset`).
+    /// Replaces the whole layout (an app preset: split ratios and active
+    /// tabs), normalised against the registered panels: missing panels are
+    /// added and unknown ones dropped, so every panel stays reachable.
+    pub fn apply_layout(&self, layout: &DockLayout) {
+        let layout = {
+            let mut state = self.state.borrow_mut();
+            state.library.selected.clear();
+            state.maximized = None;
+            normalized(layout, &state.ids(), Some(&state.initial))
+        };
+        self.update_current(layout, true);
+    }
+
+    /// The docking surface's current size.
+    pub fn surface_size(&self) -> DockSize {
+        self.state.borrow().bounds
+    }
+
     pub fn reset(&self) {
         let initial = self.state.borrow().initial.clone();
         {
@@ -568,12 +588,16 @@ impl DockController {
     pub fn handle(&self, event: DockEvent) {
         match event {
             DockEvent::Resized { width, height, window_x, window_y, window_width, window_height } => {
-                let mut state = self.state.borrow_mut();
-                if width > 0.0 && height > 0.0 {
-                    state.bounds = DockSize { width, height };
-                }
-                state.window_origin = (window_x, window_y);
-                state.window_size = (window_width, window_height);
+                let sink = {
+                    let mut state = self.state.borrow_mut();
+                    if width > 0.0 && height > 0.0 {
+                        state.bounds = DockSize { width, height };
+                    }
+                    state.window_origin = (window_x, window_y);
+                    state.window_size = (window_width, window_height);
+                    state.sink.clone()
+                };
+                sink.resized(width, height);
             }
             DockEvent::HeaderPressed { panel_id, x, y } => {
                 let mut state = self.state.borrow_mut();

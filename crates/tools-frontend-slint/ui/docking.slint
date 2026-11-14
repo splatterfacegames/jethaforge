@@ -325,6 +325,7 @@ export component DockSlot inherits Rectangle {
                 alignment: start;
                 accessible-role: groupbox;
                 accessible-label: "Panel unavailable";
+                accessible-description: "alert";
                 Label { text: "Panel unavailable"; }
                 HorizontalLayout {
                     alignment: start;
@@ -422,7 +423,7 @@ export component DockWorkspace inherits Rectangle {
                 if ShellDock.error != "": HorizontalLayout {
                     spacing: 4px;
                     cross-axis-alignment: center;
-                    Label { text: ShellDock.error; font-size: 10px; color: Theme.color.text-muted; }
+                    Label { text: ShellDock.error; font-size: 10px; color: Theme.color.text-muted; accessible-description: "alert"; }
                     DockButton { text: "×"; font-size: 10px; label: "Dismiss layout error"; clicked => { ShellDock.event("dismiss-error", "", 0, 0); } }
                 }
             }
@@ -593,6 +594,7 @@ export component DockWorkspace inherits Rectangle {
                     drop-shadow-color: #00000055;
                     accessible-role: groupbox;
                     accessible-label: "Move " + ShellDock.moving-title;
+                    accessible-description: "dialog";
                     TouchArea { }
                     move-layout := VerticalLayout {
                         padding: 15px;
@@ -654,6 +656,7 @@ export component DockWorkspace inherits Rectangle {
                     drop-shadow-color: #00000077;
                     accessible-role: groupbox;
                     accessible-label: "Hotbox";
+                    accessible-description: "dialog";
                     TouchArea { }
                     hotbox-layout := VerticalLayout {
                         padding: 13px;

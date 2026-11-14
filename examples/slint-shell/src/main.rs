@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use glam::{Mat4, Vec3};
+use glam::Vec3;
 use slint::ComponentHandle;
 use tools_frontend_slint::docking::{create_named_slot_layout, DockPanelSpec, DockingRegistration, NamedSlotWidths};
 use tools_frontend_slint::gpu::{wgpu, GpuContext, GpuOptions};
@@ -182,6 +182,19 @@ fn paths() -> Vec<PathDescriptor> {
     ]
 }
 
+/// An engine-style buffer (STORAGE usage) of vec4<f32> positions.
+fn storage_buffer(gpu: &GpuContext, vertices: &[[f32; 4]], label: &str) -> wgpu::Buffer {
+    let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size: (vertices.len() * 16) as u64,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let bytes: Vec<u8> = vertices.iter().flatten().flat_map(|value| value.to_le_bytes()).collect();
+    gpu.queue.write_buffer(&buffer, 0, &bytes);
+    buffer
+}
+
 /// App-owned GPU geometry: vec4<f32> positions, 16-byte stride, uploaded
 /// once and drawn by the viewports straight from the buffer.
 fn gpu_buffer(gpu: &GpuContext, vertices: &[[f32; 4]], label: &str) -> wgpu::Buffer {
@@ -226,16 +239,9 @@ fn setup_viewports(gpu: &GpuContext, viewports: &ViewportHost, window: &slint::W
         }
     }
     let count = ring.len() as u32;
-    model.set_external(vec![ExternalMesh {
-        id: "ring".into(),
-        positions: gpu_buffer(gpu, &ring, "ring"),
-        vertex_count: count,
-        normals: None,
-        indices: None,
-        topology: wgpu::PrimitiveTopology::TriangleList,
-        color: [0.43, 0.78, 1.0, 1.0],
-        transform: Mat4::IDENTITY,
-    }]);
+    let mut ring_mesh = ExternalMesh::new("ring", storage_buffer(gpu, &ring, "ring"), 0, count, 1);
+    ring_mesh.color = [0.43, 0.78, 1.0, 1.0];
+    model.set_external(vec![ring_mesh]);
     let weak = window.clone();
     let selection_model = model.clone();
     model.on_pick(move |hit| {
@@ -346,7 +352,7 @@ fn factory(app: Rc<App>) -> WindowFactory {
         let _settings = tools_frontend_slint::install_settings(&window, settings_registration(theme_preview), SettingsDraft::new());
 
         let (detach_host, window_id) = (host.clone(), identity.window_id.clone());
-        let hooks = DockHooks { detach: Some(Rc::new(move |panel: &str, at: (f64, f64)| detach_host.detach(&window_id, panel, Some(at)).map(|_| ()).map_err(|error| error.to_string()))), layout_changed: None };
+        let hooks = DockHooks { detach: Some(Rc::new(move |panel: &str, at: (f64, f64)| detach_host.detach(&window_id, panel, Some(at)).map(|_| ()).map_err(|error| error.to_string()))), ..Default::default() };
         let mut registration = DockingRegistration::new("slint-shell-example");
         registration.preference_store = Some(Arc::new(JsonFilePreferenceStore::new(std::env::temp_dir().join("slint-shell-example"))));
         registration.host_scope = Some(identity.persistence_scope());
