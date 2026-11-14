@@ -139,3 +139,32 @@ fn renders_lit_meshes_helpers_and_external_buffers_in_3d() {
     let selected = pixel(&target.read_pixels(&gpu), 160, 80, 60);
     assert!(selected[2] > center[2], "{selected:?} vs {center:?}");
 }
+
+#[test]
+fn rejects_malformed_colours_and_honours_fill_none() {
+    assert_eq!(css_color("#é0"), None);
+    assert_eq!(css_color("#ééé"), None);
+    let Some(gpu) = gpu() else { return };
+    let target = Target::new(&gpu, 96, 96);
+    let mut renderer = Renderer2D::new(&gpu);
+    let mut outline = square("a", 20.0, 20.0, 40.0);
+    outline.fill = Some("none".into());
+    renderer.set_paths(&[outline.clone()]);
+    renderer.render(&target, &Scene2D { paths: vec![outline], ..Default::default() }, &Camera2D::default(), 1.0);
+    assert!(close(pixel(&target.read_pixels(&gpu), 96, 40, 40), 0x161c23), "unfilled interior shows the background");
+}
+
+#[test]
+fn an_upper_path_covers_a_lower_paths_stroke() {
+    let Some(gpu) = gpu() else { return };
+    let target = Target::new(&gpu, 96, 96);
+    let mut renderer = Renderer2D::new(&gpu);
+    let lower = square("lower", 10.0, 10.0, 40.0);
+    let mut upper = square("upper", 30.0, 30.0, 40.0);
+    upper.fill = Some("#ff0000".into());
+    let paths = vec![lower, upper];
+    renderer.set_paths(&paths);
+    renderer.render(&target, &Scene2D { paths, ..Default::default() }, &Camera2D::default(), 1.0);
+    // The lower square's right edge (x = 50) runs inside the upper square.
+    assert!(close(pixel(&target.read_pixels(&gpu), 96, 50, 40), 0xff0000));
+}

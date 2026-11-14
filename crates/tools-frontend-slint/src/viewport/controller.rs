@@ -214,6 +214,13 @@ struct Slot {
     image: slint::Image,
 }
 
+impl Drop for HostState {
+    fn drop(&mut self) {
+        let address = self as *const HostState as usize;
+        let _ = CALLBACKS.try_with(|registry| registry.borrow_mut().retain(|(host, _), _| *host != address));
+    }
+}
+
 struct HostState {
     gpu: GpuContext,
     slots: BTreeMap<String, Slot>,
@@ -312,7 +319,7 @@ impl ViewportHost {
         let id = match &event {
             ViewportEvent::Resized { id, .. } | ViewportEvent::Pointer { id, .. } | ViewportEvent::Wheel { id, .. } | ViewportEvent::Command { id, .. } => id.clone(),
         };
-        let callbacks = CALLBACKS.with(|registry| registry.borrow().get(&id).cloned());
+        let callbacks = CALLBACKS.with(|registry| registry.borrow().get(&callback_key(&Rc::downgrade(&self.state), &id)).cloned());
         let is_3d = matches!(self.state.borrow().slots.get(&id).map(|slot| &slot.kind), Some(Kind::Three(_)));
         if is_3d {
             Viewport3D { host: Rc::downgrade(&self.state), id: id.clone(), callbacks: callbacks.and_then(|callbacks| callbacks.three).unwrap_or_default() }.handle(event);
@@ -329,9 +336,14 @@ struct RegisteredCallbacks {
 }
 
 thread_local! {
-    /// Callbacks by viewport id, so input routed through the host reaches
-    /// the handlers the app installed on its `Viewport2D`/`Viewport3D` handle.
-    static CALLBACKS: RefCell<BTreeMap<String, RegisteredCallbacks>> = const { RefCell::new(BTreeMap::new()) };
+    /// Callbacks by host and viewport id, so input routed through a window's
+    /// host reaches the handlers installed on that window's viewport (two
+    /// windows may use the same viewport ids).
+    static CALLBACKS: RefCell<BTreeMap<(usize, String), RegisteredCallbacks>> = const { RefCell::new(BTreeMap::new()) };
+}
+
+fn callback_key(host: &Weak<RefCell<HostState>>, id: &str) -> (usize, String) {
+    (host.as_ptr() as usize, id.to_owned())
 }
 
 fn mark(state: &Rc<RefCell<HostState>>, id: &str) {
@@ -466,7 +478,7 @@ impl Viewport2D {
     fn registered(mut self) -> Self {
         self.callbacks = Callbacks2D::new_slots();
         let callbacks = self.callbacks.clone();
-        CALLBACKS.with(|registry| registry.borrow_mut().entry(self.id.clone()).or_default().two = Some(callbacks));
+        CALLBACKS.with(|registry| registry.borrow_mut().entry(callback_key(&self.host, &self.id)).or_default().two = Some(callbacks));
         self
     }
 
@@ -725,7 +737,7 @@ impl Viewport3D {
 
     fn register(&self) {
         let callbacks = self.callbacks.clone();
-        CALLBACKS.with(|registry| registry.borrow_mut().entry(self.id.clone()).or_default().three = Some(callbacks));
+        CALLBACKS.with(|registry| registry.borrow_mut().entry(callback_key(&self.host, &self.id)).or_default().three = Some(callbacks));
     }
 
     /// Replaces the meshes. Invalid meshes show the error banner.

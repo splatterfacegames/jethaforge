@@ -28,6 +28,9 @@ export global ShellViewports {
     callback resized(id: string, width: float, height: float);
     /// "fit-all", "fit-selection", "key-f".
     callback command(id: string, command: string);
+    /// Bumped by Rust after installing the handlers: every viewport reports
+    /// its size again (the first report can precede them).
+    in property <int> size-request;
 }
 
 /// `viewportControlStyle`: the raised buttons over a viewport.
@@ -80,6 +83,10 @@ component ViewportSurface inherits Rectangle {
     }
     function report-size() { ShellViewports.resized(self.viewport-id, self.width / 1px, self.height / 1px); }
     init => { self.report-size(); }
+    private property <int> size-request: ShellViewports.size-request;
+    changed size-request => { self.report-size(); }
+    /// Modifier bits of the latest pointer event, sent with moves.
+    private property <int> held-modifiers;
     changed width => { self.report-size(); }
     changed height => { self.report-size(); }
 
@@ -106,6 +113,7 @@ component ViewportSurface inherits Rectangle {
     TouchArea {
         mouse-cursor: root.cursor;
         pointer-event(event) => {
+            root.held-modifiers = root.modifiers(event);
             if (event.kind == PointerEventKind.down) {
                 keys.focus();
                 ShellViewports.pointer(root.viewport-id, 0, root.button(event), self.mouse-x / 1px, self.mouse-y / 1px, root.modifiers(event));
@@ -116,7 +124,7 @@ component ViewportSurface inherits Rectangle {
             }
         }
         moved => {
-            ShellViewports.pointer(root.viewport-id, 1, 0, self.mouse-x / 1px, self.mouse-y / 1px, 0);
+            ShellViewports.pointer(root.viewport-id, 1, 0, self.mouse-x / 1px, self.mouse-y / 1px, root.held-modifiers);
             root.pointer-moved(self.mouse-x, self.mouse-y);
         }
         scroll-event(event) => {

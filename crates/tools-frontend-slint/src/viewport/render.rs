@@ -31,6 +31,9 @@ pub const BACKGROUND: [f32; 4] = [0x16 as f32 / 255.0, 0x1c as f32 / 255.0, 0x23
 pub fn css_color(text: &str) -> Option<[f32; 4]> {
     let text = text.trim();
     if let Some(hex) = text.strip_prefix('#') {
+        if !hex.is_ascii() {
+            return None;
+        }
         let digit = |i: usize, len: usize| u8::from_str_radix(&hex[i..i + len], 16).ok();
         return match hex.len() {
             3 => Some([digit(0, 1)? as f32 * 17.0 / 255.0, digit(1, 1)? as f32 * 17.0 / 255.0, digit(2, 1)? as f32 * 17.0 / 255.0, 1.0]),
@@ -323,7 +326,10 @@ pub struct Scene2D {
 }
 
 struct PathGeometry {
+    /// `None` also for `fill: "none"`.
     fills: Option<(wgpu::Buffer, u32)>,
+    /// `stroke: "none"` draws no outline.
+    stroked: bool,
     fill_color: [f32; 4],
     outline: Vec<[f32; 4]>,
     stroke: [f32; 4],
@@ -379,7 +385,8 @@ impl Renderer2D {
             .iter()
             .filter(|path| path.visible)
             .map(|path| {
-                let fills = path.closed.then(|| triangulate_path(path).ok()).flatten().and_then(|mesh| {
+                let filled = path.closed && !path.fill.as_deref().is_some_and(|fill| fill.trim() == "none");
+                let fills = filled.then(|| triangulate_path(path).ok()).flatten().and_then(|mesh| {
                     let indices: Vec<u32> = mesh.indices.as_ref().map(|indices| indices.iter().collect()).unwrap_or_else(|| (0..(mesh.positions.len() / 3) as u32).collect());
                     let vertices: Vec<[f32; 4]> = indices
                         .iter()
@@ -402,6 +409,7 @@ impl Renderer2D {
                 }
                 PathGeometry {
                     fills,
+                    stroked: !path.stroke.as_deref().is_some_and(|stroke| stroke.trim() == "none"),
                     fill_color: path.fill.as_deref().and_then(css_color).unwrap_or(hex(0x263d4c)),
                     outline,
                     stroke: path.stroke.as_deref().and_then(css_color).unwrap_or(hex(0xbdcbd8)),
@@ -446,17 +454,26 @@ impl Renderer2D {
                 }
             }
         }
+        // Each path paints fill, outline, then control points before the next
+        // path (SVG document order): instance ranges per path.
         let mut world_segments = Vec::new();
         let mut discs = Vec::new();
+        let mut ranges: Vec<(std::ops::Range<u32>, std::ops::Range<u32>)> = Vec::new();
         for path in &self.paths {
             let selected = scene.selected.contains(&path.entity_id);
             let (color, width) = if selected { (hex(0x6fc8ff), 2.5) } else { (path.stroke, 1.5) };
-            world_segments.extend(path.outline.iter().map(|ends| Segment { ends: *ends, color, style: [width, 1.0, 0.0, 0.0] }));
+            let segment_start = world_segments.len() as u32;
+            if path.stroked || selected {
+                world_segments.extend(path.outline.iter().map(|ends| Segment { ends: *ends, color, style: [width, 1.0, 0.0, 0.0] }));
+            }
+            let disc_start = discs.len() as u32;
             if scene.show_control_points {
                 discs.extend(path.points.iter().map(|point| Disc { center: [point.x as f32, point.y as f32, 3.0, 1.0], fill: hex(0xd9e7f1), outline: hex(0x16232d) }));
             }
+            ranges.push((segment_start..world_segments.len() as u32, disc_start..discs.len() as u32));
         }
-
+        let path_segments = world_segments.len() as u32;
+        let path_discs = discs.len() as u32;
         // Per-draw uniforms: 0 screen space, 1 world space, then one per fill
         // colour and one per external primitive.
         let mut draws = vec![
@@ -487,19 +504,26 @@ impl Renderer2D {
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..6, 0..screen_segments.len() as u32);
             }
-            pass.set_pipeline(&self.fill);
             for (index, path) in self.paths.iter().enumerate() {
                 if let Some((buffer, count)) = &path.fills {
+                    pass.set_pipeline(&self.fill);
                     pass.set_bind_group(1, &draw_group, &[offset(fill_base + index)]);
                     pass.set_vertex_buffer(0, buffer.slice(..));
                     pass.draw(0..*count, 0..1);
                 }
-            }
-            if let Some(buffer) = &world_buffer {
-                pass.set_pipeline(&self.segments);
-                pass.set_bind_group(1, &draw_group, &[offset(1)]);
-                pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..6, 0..world_segments.len() as u32);
+                let (segments, points) = ranges[index].clone();
+                if let Some(buffer) = world_buffer.as_ref().filter(|_| !segments.is_empty()) {
+                    pass.set_pipeline(&self.segments);
+                    pass.set_bind_group(1, &draw_group, &[offset(1)]);
+                    pass.set_vertex_buffer(0, buffer.slice(..));
+                    pass.draw(0..6, segments);
+                }
+                if let Some(buffer) = disc_buffer.as_ref().filter(|_| !points.is_empty()) {
+                    pass.set_pipeline(&self.discs);
+                    pass.set_bind_group(1, &draw_group, &[offset(1)]);
+                    pass.set_vertex_buffer(0, buffer.slice(..));
+                    pass.draw(0..6, points);
+                }
             }
             for (index, external) in scene.external.iter().enumerate() {
                 pass.set_pipeline(if external.topology == wgpu::PrimitiveTopology::LineList { &self.lines } else { &self.fill });
@@ -507,11 +531,18 @@ impl Renderer2D {
                 pass.set_vertex_buffer(0, external.vertices.slice(..));
                 pass.draw(0..external.vertex_count, 0..1);
             }
-            if let Some(buffer) = &disc_buffer {
+            // Anything after the paths (the overlay): its segments, then its points.
+            if let Some(buffer) = world_buffer.as_ref().filter(|_| world_segments.len() as u32 > path_segments) {
+                pass.set_pipeline(&self.segments);
+                pass.set_bind_group(1, &draw_group, &[offset(1)]);
+                pass.set_vertex_buffer(0, buffer.slice(..));
+                pass.draw(0..6, path_segments..world_segments.len() as u32);
+            }
+            if let Some(buffer) = disc_buffer.as_ref().filter(|_| discs.len() as u32 > path_discs) {
                 pass.set_pipeline(&self.discs);
                 pass.set_bind_group(1, &draw_group, &[offset(1)]);
                 pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..6, 0..discs.len() as u32);
+                pass.draw(0..6, path_discs..discs.len() as u32);
             }
         }
         self.gpu.queue.submit([encoder.finish()]);
@@ -563,6 +594,7 @@ struct MeshGeometry {
     edges: Option<(wgpu::Buffer, u32)>,
     color: [f32; 4],
     wireframe: bool,
+    alpha_test: f32,
 }
 
 fn to_vec4(values: &[f32]) -> Vec<[f32; 4]> {
@@ -715,6 +747,7 @@ impl Renderer3D {
                     edges,
                     color,
                     wireframe: mesh.wireframe,
+                    alpha_test: mesh.alpha_test.unwrap_or(0.0),
                 }
             })
             .collect();
@@ -756,7 +789,8 @@ impl Renderer3D {
                     normal_matrix: model.inverse().transpose().to_cols_array_2d(),
                     color: linear(mesh.color),
                     emissive: if selected { emissive } else { [0.0; 4] },
-                    flags: [1.0, 1.0, 0.0, 0.0],
+                    // z: alphaTest (cutout, still opaque-sorted).
+                    flags: [1.0, 1.0, mesh.alpha_test, 0.0],
                 };
                 if mesh.wireframe {
                     if let Some((edges, count)) = &mesh.edges {
@@ -789,10 +823,18 @@ impl Renderer3D {
         }
         // Opaque, then lines, then translucent surfaces (three.js renders
         // transparent objects last).
-        draws.sort_by_key(|draw| match draw.kind {
-            0 => 0,
-            2 => 1,
-            _ => 2,
+        // Translucent surfaces back to front (by distance of their origin).
+        let distance = |draw: &Draw<'_>| {
+            let origin = Vec3::new(draw.uniform.model[3][0], draw.uniform.model[3][1], draw.uniform.model[3][2]);
+            -origin.distance(frame.eye)
+        };
+        draws.sort_by(|a, b| {
+            let rank = |kind: u8| match kind {
+                0 => 0,
+                2 => 1,
+                _ => 2,
+            };
+            rank(a.kind).cmp(&rank(b.kind)).then_with(|| if a.kind == 1 && b.kind == 1 { distance(a).total_cmp(&distance(b)) } else { std::cmp::Ordering::Equal })
         });
         let draw_buffer = uniform_buffer(device, DRAW_STRIDE * draws.len().max(1) as u64, "draw3d");
         for (index, draw) in draws.iter().enumerate() {

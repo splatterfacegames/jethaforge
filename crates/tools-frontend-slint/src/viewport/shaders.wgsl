@@ -224,5 +224,9 @@ fn mesh_fs(input: MeshOut) -> @location(0) vec4<f32> {
         }
         color = standard(draw3d.color.rgb, n, v) + draw3d.emissive.rgb;
     }
+    // alphaTest: fragments below the threshold are cut out.
+    if (draw3d.flags.z > 0.0 && draw3d.color.a < draw3d.flags.z) {
+        discard;
+    }
     return vec4<f32>(linear_to_srgb(max(color, vec3<f32>(0.0))), draw3d.color.a);
 }

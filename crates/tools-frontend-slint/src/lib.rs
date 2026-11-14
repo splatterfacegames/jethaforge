@@ -585,6 +585,8 @@ macro_rules! shell_window {
                 let h = handler.clone();
                 global.on_resized(move |id, width, height| h(ViewportEvent::Resized { id: id.to_string(), width: f64::from(width), height: f64::from(height) }));
                 global.on_command(move |id, command| handler(ViewportEvent::Command { id: id.to_string(), command: command.to_string() }));
+                // Viewports reported their size before these handlers existed.
+                global.set_size_request(global.get_size_request() + 1);
             }
 
             fn on_dock_event(&self, handler: ::std::boxed::Box<dyn Fn($crate::docking::DockEvent)>) {
