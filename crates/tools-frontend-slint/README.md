@@ -248,11 +248,11 @@ On the build box (Radeon 8060S, RADV, under a headless Weston at 60 Hz), the
 example orbits the 3D viewport every frame:
 
 ```
-frames 598 | frame interval ms: median 16.67, p95 18.02, max 19.74 | viewport render submit ms: median 0.151, p95 0.266
+frames 598 | frame interval ms: median 16.66, p95 16.73, max 17.75 | viewport render submit ms: median 0.062, p95 0.072
 ```
 
 Every frame is presented on time. Re-rendering the viewport costs about
-0.15 ms of CPU time to record and submit; the GPU then works asynchronously.
+0.06 ms of CPU time to record and submit; the GPU then works asynchronously.
 Reproduce it with `slint-shell-example --bench 600`.
 
 ### Known differences from the React shell

@@ -17,8 +17,8 @@ members = [".", "../../tests/parity/slint-render", "../../examples/slint-shell"]
 resolver = "3"
 
 [workspace.dependencies]
-# jethac/slint fork, pinned. Repin after the 2026-11-13 upstream rebase lands on master.
-slint = { git = "https://github.com/jethac/slint.git", rev = "56ba0eb37589ac315b8a6b91a36fb0d2da72a776", default-features = false, features = [
+# jethac/slint fork, pinned to master after the 2026-11-13 upstream rebase (Slint 1.20).
+slint = { git = "https://github.com/jethac/slint.git", rev = "f40541c88eefb16bf6f8544fc87ad65f27469772", default-features = false, features = [
   "std",
   "compat-1-2",
   "backend-winit",
@@ -26,7 +26,7 @@ slint = { git = "https://github.com/jethac/slint.git", rev = "56ba0eb37589ac315b
   "accessibility",
   "unstable-wgpu-30",
 ] }
-slint-build = { git = "https://github.com/jethac/slint.git", rev = "56ba0eb37589ac315b8a6b91a36fb0d2da72a776" }
+slint-build = { git = "https://github.com/jethac/slint.git", rev = "f40541c88eefb16bf6f8544fc87ad65f27469772" }
 tools-frontend-slint = { path = "." }
 
 [dependencies]
@@ -40,7 +40,7 @@ pollster = "0.4"
 wgpu = { version = "30", default-features = false, features = ["wgsl"] }
 
 [dev-dependencies]
-i-slint-backend-testing = { git = "https://github.com/jethac/slint.git", rev = "56ba0eb37589ac315b8a6b91a36fb0d2da72a776", features = ["internal"] }
+i-slint-backend-testing = { git = "https://github.com/jethac/slint.git", rev = "f40541c88eefb16bf6f8544fc87ad65f27469772", features = ["internal"] }
 
 [build-dependencies]
 slint-build = { workspace = true }
