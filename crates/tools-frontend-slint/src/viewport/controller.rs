@@ -967,12 +967,12 @@ impl Viewport3D {
             match kind {
                 PointerKind::Down if button == PointerButton::Left && state.gizmo_drag.is_none() => match gizmo::hit(&state.camera, options.mode, origin, point) {
                     Some(axis) => {
-                        state.gizmo_drag = Some(GizmoDrag { axis, start_pointer: point, start: transform });
+                        state.gizmo_drag = Some(GizmoDrag::new(axis, point, transform));
                         Outcome::Event(options.target.clone(), TransformPhase::Start, transform)
                     }
                     None => Outcome::Ignored,
                 },
-                PointerKind::Move => match &state.gizmo_drag {
+                PointerKind::Move => match &mut state.gizmo_drag {
                     Some(drag) => {
                         let next = gizmo::dragged(&state.camera, &options, drag, point);
                         if let Some(mesh) = state.meshes.iter_mut().find(|mesh| mesh.entity_id == options.target) {
