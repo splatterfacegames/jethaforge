@@ -64,7 +64,7 @@ pub type WindowFactory = Rc<dyn Fn(&WindowHost, &WindowIdentity, &[String]) -> R
 /// Called with a window id and the panels it now owns.
 pub type OwnershipListener = Rc<dyn Fn(&str, &[String])>;
 /// Runs an intent at the owner against its current selection.
-pub type IntentExecutor<S, I> = Box<dyn Fn(&I, &S) -> Result<(), String>>;
+pub type IntentExecutor<S, I> = Rc<dyn Fn(&I, &S) -> Result<(), String>>;
 type SelectionListener<S> = Rc<dyn Fn(&OwnerSelection<S>)>;
 type OwnershipUpdate = (String, Vec<String>, Option<Rc<dyn HostedWindow>>);
 
@@ -111,6 +111,7 @@ pub enum WindowError {
     NotOwned,
     WindowLimit,
     MainCannotReturn,
+    MainAlreadyOpen,
     Ended,
     Factory(String),
 }
@@ -122,6 +123,7 @@ impl fmt::Display for WindowError {
             Self::NotOwned => "This window does not own the panel",
             Self::WindowLimit => "Window limit exceeded",
             Self::MainCannotReturn => "This is already the main window",
+            Self::MainAlreadyOpen => "The main window is already open",
             Self::Ended => "Window host session has ended",
             Self::Factory(message) => return write!(f, "Could not open the new window. {message}"),
         })
@@ -153,6 +155,12 @@ impl WindowHost {
     pub fn open_main(&self) -> Result<Rc<dyn HostedWindow>, WindowError> {
         let (identity, panels, factory) = {
             let state = self.state.borrow();
+            if state.ended {
+                return Err(WindowError::Ended);
+            }
+            if state.windows.contains_key("main") {
+                return Err(WindowError::MainAlreadyOpen);
+            }
             let identity = WindowIdentity {
                 app_id: state.app_id.clone(),
                 project_id: state.project_id.clone(),
@@ -170,7 +178,16 @@ impl WindowHost {
             state.revision += 1;
         }
         window.set_owned_panels(&panels);
-        window.show().map_err(WindowError::Factory)?;
+        if let Err(message) = window.show() {
+            // A main window that never appeared owns nothing.
+            {
+                let mut state = self.state.borrow_mut();
+                state.windows.remove("main");
+                state.revision += 1;
+            }
+            window.close();
+            return Err(WindowError::Factory(message));
+        }
         Ok(window)
     }
 
@@ -363,37 +380,48 @@ impl WindowHost {
     /// "Move <panel> to a new window" for each of `panels` (panel id, label)
     /// and "Return to main window". Each re-checks ownership when run.
     pub fn window_commands(&self, window_id: &str, panels: &[(&str, &str)]) -> Vec<Action> {
+        fn host(weak: &Weak<RefCell<HostState>>) -> Option<WindowHost> {
+            Weak::upgrade(weak).map(|state| WindowHost { state })
+        }
         let weak = Rc::downgrade(&self.state);
         let mut actions: Vec<Action> = panels
             .iter()
             .map(|(panel_id, label)| {
-                let reason = self.check_detach(window_id, panel_id).err().map(|error| error.to_string());
-                let mut action = Action::new(format!("window.detach.{panel_id}"), *label).group("Window");
-                if let Some(reason) = reason {
-                    action = action.disabled(Some(reason));
-                }
-                let (weak, window_id, panel_id) = (weak.clone(), window_id.to_owned(), (*panel_id).to_owned());
-                action.on_invoke(move || {
-                    if let Some(state) = Weak::upgrade(&weak) {
-                        let host = WindowHost { state };
-                        if let Err(error) = host.detach(&window_id, &panel_id, None) {
+                let (check, run) = (weak.clone(), weak.clone());
+                let (window, panel) = (window_id.to_owned(), (*panel_id).to_owned());
+                let (run_window, run_panel) = (window.clone(), panel.clone());
+                Action::new(format!("window.detach.{panel_id}"), *label)
+                    .group("Window")
+                    // Re-checked whenever the action is shown or run.
+                    .availability(move || match host(&check) {
+                        Some(host) => host.check_detach(&window, &panel).err().map(|error| error.to_string()),
+                        None => Some("Window host is unavailable".to_owned()),
+                    })
+                    .on_invoke(move || {
+                        if let Some(host) = host(&run)
+                            && let Err(error) = host.detach(&run_window, &run_panel, None)
+                        {
                             eprintln!("{error}");
                         }
-                    }
-                })
+                    })
             })
             .collect();
-        let main = self.identity(window_id).is_some_and(|identity| !identity.secondary);
-        let mut back = Action::new("window.return-to-main", "Return to main window").group("Window");
-        if main {
-            back = back.disabled(Some(WindowError::MainCannotReturn.to_string()));
-        }
-        let window_id = window_id.to_owned();
-        actions.push(back.on_invoke(move || {
-            if let Some(state) = Weak::upgrade(&weak) {
-                let _ = WindowHost { state }.return_to_main(&window_id);
-            }
-        }));
+        let (check, run) = (weak.clone(), weak);
+        let (window, run_window) = (window_id.to_owned(), window_id.to_owned());
+        actions.push(
+            Action::new("window.return-to-main", "Return to main window")
+                .group("Window")
+                .availability(move || match host(&check).and_then(|host| host.identity(&window)) {
+                    Some(identity) if identity.secondary => None,
+                    Some(_) => Some(WindowError::MainCannotReturn.to_string()),
+                    None => Some(WindowError::UnknownWindow.to_string()),
+                })
+                .on_invoke(move || {
+                    if let Some(host) = host(&run) {
+                        let _ = host.return_to_main(&run_window);
+                    }
+                }),
+        );
         actions
     }
 }
@@ -402,6 +430,9 @@ impl WindowHost {
 pub struct ShellHostedWindow<W: crate::ShellWindow> {
     pub window: W,
     pub dock: DockController,
+    /// Republished whenever this window's panels change, so window
+    /// commands' enabled states stay current in the menus and palette.
+    commands: RefCell<Option<Rc<crate::Commands>>>,
 }
 
 impl<W: crate::ShellWindow> ShellHostedWindow<W> {
@@ -415,13 +446,24 @@ impl<W: crate::ShellWindow> ShellHostedWindow<W> {
             }
             slint::CloseRequestResponse::HideWindow
         });
-        Rc::new(Self { window, dock })
+        Rc::new(Self { window, dock, commands: RefCell::new(None) })
+    }
+
+    /// Sets the window's commands (`ShellWindow::set_commands`) and keeps
+    /// them current as the host moves panels.
+    pub fn set_commands(&self, commands: Rc<crate::Commands>) {
+        self.window.set_commands(commands.clone());
+        *self.commands.borrow_mut() = Some(commands);
     }
 }
 
 impl<W: crate::ShellWindow> HostedWindow for ShellHostedWindow<W> {
     fn set_owned_panels(&self, panels: &[String]) {
         self.dock.set_owned_panels(Some(panels.to_vec()));
+        let commands = self.commands.borrow().clone();
+        if let Some(commands) = commands {
+            self.window.set_commands(commands);
+        }
     }
     fn show(&self) -> Result<(), String> {
         self.window.show().map_err(|error| error.to_string())
@@ -546,10 +588,10 @@ impl<S: Clone + PartialEq + 'static, I: 'static> OwnerSession<S, I> {
             return Err("Stale selection; resync selection".into());
         }
         let index = self.owner().ok_or_else(|| "Session owner is unavailable or changed".to_owned())?;
-        {
-            let state = self.state.borrow();
-            (state.participants[index].execute)(intent, &current.selection)?;
-        }
+        // No borrow is held while the app's code runs: it may publish its
+        // new selection or dispatch again.
+        let execute = self.state.borrow().participants[index].execute.clone();
+        execute(intent, &current.selection)?;
         // A failed announcement must not fail a completed write.
         self.publish_selection();
         Ok(())

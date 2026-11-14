@@ -152,16 +152,16 @@ fn window_commands_carry_the_react_disabled_reasons_and_recheck_when_run() {
     let actions = host.window_commands("main", &[("objects", "Move Objects to a new window")]);
     assert_eq!(actions[0].id, "window.detach.objects");
     assert_eq!(actions[0].group.as_deref(), Some("Window"));
-    assert!(!actions[0].disabled);
-    assert!(actions[1].disabled);
-    assert_eq!(actions[1].disabled_reason.as_deref(), Some("This is already the main window"));
+    assert!(!actions[0].is_disabled());
+    assert!(actions[1].is_disabled());
+    assert_eq!(actions[1].reason().as_deref(), Some("This is already the main window"));
     assert!(actions[0].invoke());
     let child = host.owner_of("objects").unwrap();
     assert_ne!(child, "main");
     let again = host.window_commands("main", &[("objects", "Move Objects to a new window")]);
-    assert_eq!(again[0].disabled_reason.as_deref(), Some("This window does not own the panel"));
+    assert_eq!(again[0].reason().as_deref(), Some("This window does not own the panel"));
     let from_child = host.window_commands(&child, &[]);
-    assert!(!from_child[0].disabled);
+    assert!(!from_child[0].is_disabled());
     assert!(from_child[0].invoke());
     assert_eq!(host.owner_of("objects").as_deref(), Some("main"));
 }
@@ -195,7 +195,7 @@ fn owner_session() -> OwnerFixture {
         owns_workspace: Box::new(move || owner.get()),
         ready: Box::new(|| true),
         get_selection: Box::new(move || read.borrow().clone()),
-        execute: Box::new(move |intent: &String, selection: &Selection| {
+        execute: Rc::new(move |intent: &String, selection: &Selection| {
             if selection.segment.is_none() {
                 return Err("No editor segment is selected".into());
             }
@@ -208,7 +208,7 @@ fn owner_session() -> OwnerFixture {
         owns_workspace: Box::new(|| false),
         ready: Box::new(|| true),
         get_selection: Box::new(|| Selection { segment: None }),
-        execute: Box::new(|_: &String, _: &Selection| panic!("a window that does not own the workspace executed")),
+        execute: Rc::new(|_: &String, _: &Selection| panic!("a window that does not own the workspace executed")),
     });
     (session, selection, owns, executed)
 }
@@ -240,4 +240,66 @@ fn intents_fail_when_ownership_is_lost() {
     owns.set(false);
     assert_eq!(session.dispatch_intent(&"confirm".into(), &seen), Err("Session owner is unavailable or changed".into()));
     assert!(executed.borrow().is_empty());
+}
+
+#[test]
+fn main_opens_once_and_a_failed_show_leaves_nothing_behind() {
+    let (host, _) = host(Rc::default());
+    assert_eq!(host.open_main().err(), Some(WindowError::MainAlreadyOpen));
+
+    struct NoDisplay;
+    impl HostedWindow for NoDisplay {
+        fn set_owned_panels(&self, _: &[String]) {}
+        fn show(&self) -> Result<(), String> {
+            Err("display unavailable".into())
+        }
+        fn close(&self) {}
+        fn position(&self) -> (f64, f64) {
+            (0.0, 0.0)
+        }
+        fn set_position(&self, _: f64, _: f64) {}
+    }
+    let factory: WindowFactory = Rc::new(|_: &WindowHost, _: &WindowIdentity, _: &[String]| Ok(Rc::new(NoDisplay) as Rc<dyn HostedWindow>));
+    let headless = WindowHost::new("atelier", "p", vec!["library".into()], factory);
+    assert!(headless.open_main().is_err());
+    assert!(headless.window_ids().is_empty());
+    assert_eq!(headless.detach("main", "library", None), Err(WindowError::UnknownWindow));
+}
+
+#[test]
+fn window_commands_built_before_registration_follow_ownership() {
+    let built = Rc::new(RefCell::new(Vec::new()));
+    let keep = built.clone();
+    let factory: WindowFactory = Rc::new(move |host: &WindowHost, identity: &WindowIdentity, _: &[String]| {
+        // Apps build their commands inside the factory, before the window is registered.
+        keep.borrow_mut().push(host.window_commands(&identity.window_id, &[("objects", "Move Objects")]));
+        Ok(Rc::new(FakeWindow::default()) as Rc<dyn HostedWindow>)
+    });
+    let host = WindowHost::new("atelier", "p", vec!["library".into(), "objects".into()], factory);
+    host.open_main().unwrap();
+    let main = built.borrow()[0].clone();
+    assert!(!main[0].is_disabled(), "{:?}", main[0].reason());
+    assert!(main[0].invoke());
+    assert_eq!(main[0].reason().as_deref(), Some("This window does not own the panel"));
+    assert_eq!(main[1].reason().as_deref(), Some("This is already the main window"));
+}
+
+#[test]
+fn intents_may_publish_their_new_selection() {
+    let session: OwnerSession<Selection, String> = OwnerSession::new();
+    let republish = Rc::new(RefCell::new(None::<OwnerSession<Selection, String>>));
+    let inner = republish.clone();
+    session.join(OwnerParticipant {
+        window_id: "main".into(),
+        owns_workspace: Box::new(|| true),
+        ready: Box::new(|| true),
+        get_selection: Box::new(|| Selection { segment: Some("a".into()) }),
+        execute: Rc::new(move |_: &String, _: &Selection| {
+            inner.borrow().as_ref().unwrap().publish_selection();
+            Ok(())
+        }),
+    });
+    *republish.borrow_mut() = Some(session.clone());
+    let seen = session.request_selection().unwrap();
+    session.dispatch_intent(&"confirm".into(), &seen).unwrap();
 }
