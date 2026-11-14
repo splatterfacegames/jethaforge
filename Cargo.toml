@@ -1,7 +1,7 @@
 [workspace]
 members = ["crates/*"]
 # Own workspace (Slint, Skia, wgpu); see crates/tools-frontend-slint/Cargo.toml.
-exclude = ["crates/tools-frontend-slint"]
+exclude = ["crates/tools-frontend-slint", "examples/slint-shell"]
 resolver = "2"
 
 [workspace.package]
