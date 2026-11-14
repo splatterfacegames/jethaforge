@@ -317,7 +317,7 @@ struct State {
     space: Option<SpacePress>,
     hotbox: Option<(f64, f64)>,
     hotbox_delay: Duration,
-    sink: Box<dyn DockSink>,
+    sink: Rc<dyn DockSink>,
 }
 
 const PLACEMENTS: [(DockPlacement, &str); 6] = [
@@ -451,7 +451,7 @@ impl DockController {
             space: None,
             hotbox: None,
             hotbox_delay: DEFAULT_HOTBOX_DELAY,
-            sink: Box::new(sink),
+            sink: Rc::new(sink),
         };
         let controller = Self { state: Rc::new(RefCell::new(state)) };
         controller.publish();
@@ -509,6 +509,12 @@ impl DockController {
             state.drop = None;
             state.preview = None;
         }
+        // The visible layout changed with ownership (React reports it then too).
+        let (sink, visible) = {
+            let state = self.state.borrow();
+            (state.sink.clone(), normalized(&state.library.current, &state.owned_ids(), None))
+        };
+        sink.layout_changed(&visible);
         self.publish();
     }
 
@@ -776,7 +782,8 @@ impl DockController {
     fn checked_name(&self) -> Option<String> {
         let mut state = self.state.borrow_mut();
         let name = state.layout_name.trim().to_owned();
-        if name.is_empty() || name.chars().count() > 80 || ["__proto__", "constructor", "prototype"].contains(&name.as_str()) {
+        // UTF-16 units, as the stored library (and the React shell) counts them.
+        if name.is_empty() || name.encode_utf16().count() > 80 || ["__proto__", "constructor", "prototype"].contains(&name.as_str()) {
             state.error = "Enter a layout name between 1 and 80 characters.".into();
             return None;
         }

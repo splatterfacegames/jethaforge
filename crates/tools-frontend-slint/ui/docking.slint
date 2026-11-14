@@ -125,15 +125,18 @@ component DockButton inherits Rectangle {
 component ToolButton inherits Rectangle {
     in property <string> text;
     in property <string> label;
+    in property <bool> enabled: true;
     callback clicked();
+    opacity: self.enabled ? 1 : 0.55;
+    accessible-enabled: self.enabled;
     min-width: max(22px, glyph.preferred-width + 12px);
     height: 24px;
     accessible-role: button;
     accessible-label: self.label;
-    accessible-action-default => { self.clicked(); }
+    accessible-action-default => { if (self.enabled) { self.clicked(); } }
     forward-focus: focus;
-    focus := ButtonFocus { activated => { root.clicked(); } }
-    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    focus := ButtonFocus { enabled: root.enabled; activated => { root.clicked(); } }
+    TouchArea { enabled: root.enabled; mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.not-allowed; clicked => { root.clicked(); } }
     glyph := Label { text: root.text; horizontal-alignment: center; }
     if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
 }
@@ -285,6 +288,7 @@ export component DockSlot inherits Rectangle {
                     for tool in root.tools: ToolButton {
                         text: tool.label;
                         label: tool.label;
+                        enabled: tool.enabled;
                         clicked => { root.tool-clicked(tool.id); }
                     }
                     if root.view.viewport: ToolButton {
@@ -483,11 +487,23 @@ export component DockWorkspace inherits Rectangle {
                 changed size-request => { self.report(); }
                 changed width => { self.report(); }
                 changed height => { self.report(); }
-                // Leaving the surface clears the Space target.
+                // Leaving the surface clears the Space target. The wheel scrolls
+                // the canvas when the panels' minimum sizes exceed the space
+                // (`overflow: auto`); dragging stays with the panels.
                 TouchArea {
                     changed has-hover => { if (!self.has-hover) { ShellDock.event("pointer-left", "", 0, 0); } }
+                    scroll-event(event) => {
+                        let dx = event.modifiers.shift ? event.delta-y : event.delta-x;
+                        let dy = event.modifiers.shift ? 0px : event.delta-y;
+                        flick.content-x = clamp(flick.content-x + dx, min(0px, flick.width - flick.content-width), 0px);
+                        flick.content-y = clamp(flick.content-y + dy, min(0px, flick.height - flick.content-height), 0px);
+                        accept
+                    }
                 }
-                Flickable {
+                property <bool> maximized: ShellDock.maximized;
+                // A maximised panel fills the visible surface.
+                changed maximized => { flick.content-x = 0; flick.content-y = 0; }
+                flick := Flickable {
                     width: parent.width;
                     height: parent.height;
                     interactive: false;

@@ -268,3 +268,20 @@ fn events_decode_from_the_slint_callback() {
     assert_eq!(DockEvent::from_parts("separator-key", "s", 1.0, 0.0), Some(DockEvent::SeparatorKey { id: "s".into(), key: SeparatorKey::Increase }));
     assert_eq!(DockEvent::from_parts("nonsense", "", 0.0, 0.0), None);
 }
+
+#[test]
+fn ownership_changes_report_the_visible_layout() {
+    let (controller, recorder) = controller(None);
+    let before = recorder.layouts.get();
+    controller.set_owned_panels(Some(vec!["library".into()]));
+    assert_eq!(recorder.layouts.get(), before + 1);
+}
+
+#[test]
+fn layout_names_are_limited_in_utf16_units() {
+    let (controller, recorder) = controller(None);
+    controller.handle(DockEvent::LayoutNameEdited("😀".repeat(41)));
+    controller.handle(DockEvent::SaveLayout);
+    assert_eq!(recorder.view.borrow().error, "Enter a layout name between 1 and 80 characters.");
+    assert!(controller.library().layouts.is_empty());
+}
