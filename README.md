@@ -19,7 +19,7 @@ The library owns everything that is not application-specific: workspace interact
 | `@jethac/tools-frontend-stack/host` | Browser and Tauri window sessions, acknowledged panel transfers, ownership snapshots and return notifications |
 | Rust `tools-frontend-contracts` | Common generated records, validation and descriptor-driven projection |
 | Rust `tools-frontend-host-tauri` | Tauri plugin creating real additional native windows and owning the panel registry |
-| Rust `tools-frontend-slint` | Slint version of the application shell (desktop): the same look as `ui`, generated from its tokens, with docking, native windows and wgpu viewports. Own Cargo workspace; see [its README](crates/tools-frontend-slint/README.md) |
+| Rust `tools-frontend-slint` | Slint version of the application shell (desktop): the same look as `ui`, generated from its tokens, with docking, native windows and wgpu viewports. Own Cargo workspace; see [its README](crates/tools-frontend-slint/README.md) and the [example app](examples/slint-shell/README.md) |
 | Rust `tools-frontend-geometry` | Finite curves, bounded curve operations, boundary validation, arclength correspondence and qualified offsets |
 | Rust `tools-frontend-mesh` | Surface validation, counted affine/frame operations, stable anchors, BVH queries, plane sections and skinning with explicit bind spaces |
 | Rust `tools-frontend-store` | Idempotent operation receipts, immutable snapshots/history/events, artifact blobs and durable job/attempt transitions |
