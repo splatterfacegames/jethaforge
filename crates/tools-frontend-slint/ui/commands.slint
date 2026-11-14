@@ -1,0 +1,67 @@
+// The application's action catalogue and menus (CommandPalette.tsx
+// `ActionPresentation`, MenuBar.tsx `MenuDefinition`). The Rust side fills
+// `ShellCommands` from `tools_frontend_slint::Commands`, resolving each menu
+// item's label, shortcut and enabled state from its action, and runs the
+// action when `invoke` is called.
+
+/// One application action, as the palette and menus present it.
+export struct ShellAction {
+    id: string,
+    label: string,
+    /// Extra search terms, separated by newlines.
+    aliases: string,
+    shortcut: string,
+    group: string,
+    enabled: bool,
+    /// Shown under the label when the action is disabled.
+    disabled-reason: string,
+}
+
+export enum MenuItemKind { action, separator, submenu }
+
+/// A menu item inside a submenu. Submenus nest one level.
+export struct MenuEntry {
+    kind: MenuItemKind,
+    /// Unique within the menu bar (`menu/item`).
+    key: string,
+    action-id: string,
+    label: string,
+    shortcut: string,
+    enabled: bool,
+    disabled-reason: string,
+}
+
+/// A top-level menu item, which may open a submenu of `children`.
+export struct MenuNode {
+    kind: MenuItemKind,
+    key: string,
+    action-id: string,
+    label: string,
+    shortcut: string,
+    enabled: bool,
+    disabled-reason: string,
+    children: [MenuEntry],
+}
+
+export struct MenuDefinition {
+    id: string,
+    label: string,
+    items: [MenuNode],
+}
+
+/// Per window. Set from Rust with `ShellWindow::set_commands`.
+export global ShellCommands {
+    in property <[ShellAction]> actions;
+    in property <[MenuDefinition]> menus;
+    /// Runs an action. Disabled actions are never invoked.
+    callback invoke(action-id: string);
+    /// The shell's context menu (`ShellWindow::show_context_menu`), which
+    /// runs its items with the catalogue it was shown from.
+    in property <[MenuEntry]> context-items;
+    callback context-invoke(action-id: string);
+    in property <float> context-x;
+    in property <float> context-y;
+    in property <int> context-serial;
+    /// Whether the command palette is open (Ctrl+K, the header search).
+    in-out property <bool> palette-open;
+}

@@ -27,6 +27,31 @@ pub fn step_key<'a>(candidates: impl IntoIterator<Item = &'a str>, current: &str
     keys[next].to_owned()
 }
 
+/// The family Chromium shows for the token stack `ui-monospace, SFMono-Regular,
+/// Menlo, Monaco, Consolas, monospace` on this platform. Slint does not
+/// resolve CSS generic families, so the shell sets `Theme.font-mono` to this.
+pub fn monospace_family() -> &'static str {
+    static FAMILY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    FAMILY.get_or_init(|| {
+        if cfg!(target_os = "macos") {
+            return "Menlo".to_owned();
+        }
+        if cfg!(windows) {
+            return "Consolas".to_owned();
+        }
+        // Linux and other fontconfig platforms: what `monospace` matches.
+        std::process::Command::new("fc-match")
+            .args(["-f", "%{family[0]}", "monospace"])
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .and_then(|output| String::from_utf8(output.stdout).ok())
+            .map(|family| family.trim().to_owned())
+            .filter(|family| !family.is_empty())
+            .unwrap_or_else(|| "DejaVu Sans Mono".to_owned())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

@@ -15,14 +15,22 @@
 //! slint_build::compile_with_config("ui/app.slint", config).unwrap();
 //! ```
 //!
-//! The root `.slint` file re-exports the shell globals (`export { Theme } from "@jethaforge";`)
-//! and the Rust side implements [`ShellWindow`] for the generated window with
+//! The root `.slint` file re-exports the library (`export * from "@jethaforge";`)
+//! so the shell's globals and structs exist in the generated Rust code, and
+//! the Rust side implements [`ShellWindow`] for the generated window with
 //! [`shell_window!`].
 
+pub mod commands;
+pub mod preferences;
 pub mod runtime;
+pub mod settings;
 pub mod theme;
+pub mod toasts;
 pub mod tokens;
 
+use std::rc::Rc;
+
+pub use commands::{Action, Commands, Menu, MenuItem};
 pub use slint;
 pub use theme::{Palette, Rgba8, ThemeName};
 
@@ -37,24 +45,86 @@ pub const SLINT_LIBRARY_NAME: &str = "jethaforge";
 
 /// Shell operations on an application window generated from `.slint`.
 /// Implement it with [`shell_window!`].
-pub trait ShellWindow: slint::ComponentHandle {
+pub trait ShellWindow: slint::ComponentHandle + 'static {
     /// Installs the Rust helpers the Slint library calls (`ShellRuntime`).
     /// Call once after creating the window.
     fn install_runtime(&self);
     fn set_theme(&self, theme: ThemeName);
     fn theme(&self) -> ThemeName;
+
+    /// Publishes the action catalogue and menus (`ShellCommands`) and runs
+    /// actions the palette and menus invoke. Call again after a change.
+    fn set_commands(&self, commands: Rc<Commands>);
+    /// Shows the shell's context menu at window coordinates (logical pixels).
+    fn show_context_menu(&self, commands: &Commands, items: &[MenuItem], x: f32, y: f32);
+
+    /// Open modal layers (Modal, palette, settings).
+    fn modal_depth(&self) -> i32;
+    /// Fills `ShellToasts`. Use [`install_toasts`] rather than calling it.
+    fn publish_toasts(&self, toasts: &[toasts::ToastView]);
+    fn on_toast_event(&self, handler: Box<dyn Fn(toasts::ToastEvent)>);
+    /// Fills `ShellSettings`. Use [`install_settings`] rather than calling it.
+    fn publish_settings(&self, view: &settings::SettingsView);
+    fn on_settings_event(&self, handler: Box<dyn Fn(settings::SettingsEvent)>);
+}
+
+/// Creates the toast store of `window` and connects it to the toast layer.
+pub fn install_toasts<W: ShellWindow>(window: &W) -> toasts::ToastManager {
+    let publish = window.as_weak();
+    let modal = window.as_weak();
+    let manager = toasts::ToastManager::new(toasts::CallbackSink {
+        publish: move |views: &[toasts::ToastView]| {
+            if let Some(window) = publish.upgrade() {
+                window.publish_toasts(views);
+            }
+        },
+        modal_open: move || modal.upgrade().is_some_and(|window| window.modal_depth() > 0),
+    });
+    let handler = manager.clone();
+    window.on_toast_event(Box::new(move |event| handler.handle(event)));
+    manager
+}
+
+/// Creates the settings screen of `window`: enables the settings button and
+/// palette action, loads stored values when it opens and saves on Save.
+pub fn install_settings<W: ShellWindow>(window: &W, registration: settings::SettingsRegistration, initial_values: settings::SettingsDraft) -> settings::SettingsController {
+    let weak = window.as_weak();
+    let controller = settings::SettingsController::new(registration, initial_values, move |view: &settings::SettingsView| {
+        if let Some(window) = weak.upgrade() {
+            window.publish_settings(view);
+        }
+    });
+    let handler = controller.clone();
+    window.on_settings_event(Box::new(move |event| handler.handle(event)));
+    controller
 }
 
 /// Implements [`ShellWindow`] for a generated window type. The window's root
-/// `.slint` file must re-export the shell globals:
-/// `export { Theme, ShellRuntime } from "@jethaforge";`.
+/// `.slint` file must re-export the library: `export * from "@jethaforge";`.
 #[macro_export]
 macro_rules! shell_window {
     ($window:ty) => {
         impl $crate::ShellWindow for $window {
             fn install_runtime(&self) {
-                use $crate::slint::Model as _;
-                let runtime = $crate::slint::ComponentHandle::global::<ShellRuntime>(self);
+                use $crate::slint::{ComponentHandle as _, Model as _};
+                fn action_view(action: &ShellAction) -> $crate::commands::ActionView {
+                    $crate::commands::ActionView {
+                        id: action.id.to_string(),
+                        label: action.label.to_string(),
+                        aliases: action.aliases.to_string(),
+                        shortcut: action.shortcut.to_string(),
+                        group: action.group.to_string(),
+                        enabled: action.enabled,
+                        disabled_reason: action.disabled_reason.to_string(),
+                    }
+                }
+                fn matches(action: &ShellAction, query: &str) -> bool {
+                    $crate::commands::action_matches(&action.label, action.aliases.split('\n').filter(|alias| !alias.is_empty()), query)
+                }
+                if self.global::<Theme>().get_font_mono() == "monospace" {
+                    self.global::<Theme>().set_font_mono($crate::runtime::monospace_family().into());
+                }
+                let runtime = self.global::<ShellRuntime>();
                 runtime.on_contains_text(|haystack, needle| $crate::runtime::contains_text(&haystack, &needle));
                 runtime.on_step_option(|options, query, value, current, direction| {
                     let shown: Vec<SelectOption> = options
@@ -63,12 +133,249 @@ macro_rules! shell_window {
                         .collect();
                     $crate::runtime::step_key(shown.iter().map(|option| option.value.as_str()), &current, direction).into()
                 });
+                runtime.on_action_matches(|action, query| matches(&action, &query));
+                runtime.on_count_matching(|actions, query| actions.iter().filter(|action| matches(action, &query)).count() as i32);
+                runtime.on_step_action(|actions, query, current, direction| {
+                    let rows: Vec<ShellAction> = actions.iter().filter(|action| action.enabled && matches(action, &query)).collect();
+                    $crate::commands::step_key(rows.iter().map(|action| action.id.as_str()), &current, direction).into()
+                });
+                runtime.on_step_menu(|items, current, direction| {
+                    let rows: Vec<MenuNode> = items.iter().filter(|item| item.kind != MenuItemKind::Separator).collect();
+                    $crate::commands::step_key(rows.iter().map(|item| item.key.as_str()), &current, direction).into()
+                });
+                runtime.on_step_entries(|items, current, direction, skip_disabled| {
+                    let rows: Vec<MenuEntry> = items.iter().filter(|item| item.kind != MenuItemKind::Separator && (!skip_disabled || item.enabled)).collect();
+                    $crate::commands::step_key(rows.iter().map(|item| item.key.as_str()), &current, direction).into()
+                });
+                runtime.on_find_menu(|items, key| items.iter().find(|item| item.key == key).unwrap_or_default());
+                runtime.on_find_entry(|items, key| items.iter().find(|item| item.key == key).unwrap_or_default());
+                runtime.on_find_action(|actions, id| actions.iter().find(|action| action.id == id).unwrap_or_default());
+                let _ = action_view;
             }
+
             fn set_theme(&self, theme: $crate::ThemeName) {
                 $crate::slint::ComponentHandle::global::<Theme>(self).set_dark(theme == $crate::ThemeName::Dark);
             }
+
             fn theme(&self) -> $crate::ThemeName {
                 if $crate::slint::ComponentHandle::global::<Theme>(self).get_dark() { $crate::ThemeName::Dark } else { $crate::ThemeName::Light }
+            }
+
+            fn set_commands(&self, commands: ::std::rc::Rc<$crate::Commands>) {
+                use $crate::slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
+                fn kind(kind: $crate::commands::MenuKind) -> MenuItemKind {
+                    match kind {
+                        $crate::commands::MenuKind::Action => MenuItemKind::Action,
+                        $crate::commands::MenuKind::Separator => MenuItemKind::Separator,
+                        $crate::commands::MenuKind::Submenu => MenuItemKind::Submenu,
+                    }
+                }
+                fn entry(view: &$crate::commands::EntryView) -> MenuEntry {
+                    MenuEntry {
+                        kind: kind(view.kind),
+                        key: view.key.as_str().into(),
+                        action_id: view.action_id.as_str().into(),
+                        label: view.label.as_str().into(),
+                        shortcut: view.shortcut.as_str().into(),
+                        enabled: view.enabled,
+                        disabled_reason: view.disabled_reason.as_str().into(),
+                    }
+                }
+                let global = self.global::<ShellCommands>();
+                let actions: Vec<ShellAction> = commands
+                    .action_views()
+                    .iter()
+                    .map(|action| ShellAction {
+                        id: action.id.as_str().into(),
+                        label: action.label.as_str().into(),
+                        aliases: action.aliases.as_str().into(),
+                        shortcut: action.shortcut.as_str().into(),
+                        group: action.group.as_str().into(),
+                        enabled: action.enabled,
+                        disabled_reason: action.disabled_reason.as_str().into(),
+                    })
+                    .collect();
+                global.set_actions(ModelRc::new(VecModel::from(actions)));
+                let menus: Vec<MenuDefinition> = commands
+                    .menu_views()
+                    .iter()
+                    .map(|menu| MenuDefinition {
+                        id: menu.id.as_str().into(),
+                        label: menu.label.as_str().into(),
+                        items: ModelRc::new(VecModel::from(
+                            menu.items
+                                .iter()
+                                .map(|node| {
+                                    let head = entry(&node.entry);
+                                    MenuNode {
+                                        kind: head.kind,
+                                        key: head.key,
+                                        action_id: head.action_id,
+                                        label: head.label,
+                                        shortcut: head.shortcut,
+                                        enabled: head.enabled,
+                                        disabled_reason: head.disabled_reason,
+                                        children: ModelRc::new(VecModel::from(node.children.iter().map(entry).collect::<Vec<_>>())),
+                                    }
+                                })
+                                .collect::<Vec<_>>(),
+                        )),
+                    })
+                    .collect();
+                global.set_menus(ModelRc::new(VecModel::from(menus)));
+                let weak = self.as_weak();
+                global.on_invoke(move |id: SharedString| {
+                    if id == $crate::commands::SETTINGS_ACTION_ID {
+                        if let Some(window) = weak.upgrade() {
+                            window.global::<ShellSettings>().invoke_request_open();
+                        }
+                        return;
+                    }
+                    commands.invoke(&id);
+                });
+            }
+
+            fn show_context_menu(&self, commands: &$crate::Commands, items: &[$crate::MenuItem], x: f32, y: f32) {
+                use $crate::slint::{ComponentHandle as _, ModelRc, VecModel};
+                let entries: Vec<MenuEntry> = commands
+                    .context_entries(items)
+                    .iter()
+                    .map(|view| MenuEntry {
+                        kind: match view.kind {
+                            $crate::commands::MenuKind::Separator => MenuItemKind::Separator,
+                            _ => MenuItemKind::Action,
+                        },
+                        key: view.key.as_str().into(),
+                        action_id: view.action_id.as_str().into(),
+                        label: view.label.as_str().into(),
+                        shortcut: view.shortcut.as_str().into(),
+                        enabled: view.enabled,
+                        disabled_reason: view.disabled_reason.as_str().into(),
+                    })
+                    .collect();
+                let global = self.global::<ShellCommands>();
+                // Items run with the catalogue they were resolved from.
+                let catalogue = ::std::rc::Rc::new(commands.clone());
+                let weak = self.as_weak();
+                global.on_context_invoke(move |id| {
+                    if id == $crate::commands::SETTINGS_ACTION_ID {
+                        if let Some(window) = weak.upgrade() {
+                            window.global::<ShellSettings>().invoke_request_open();
+                        }
+                        return;
+                    }
+                    catalogue.invoke(&id);
+                });
+                global.set_context_items(ModelRc::new(VecModel::from(entries)));
+                global.set_context_x(x);
+                global.set_context_y(y);
+                global.set_context_serial(global.get_context_serial() + 1);
+            }
+
+            fn modal_depth(&self) -> i32 {
+                $crate::slint::ComponentHandle::global::<ShellRuntime>(self).get_modal_depth()
+            }
+
+            fn publish_toasts(&self, toasts: &[$crate::toasts::ToastView]) {
+                use $crate::slint::{ComponentHandle as _, ModelRc, VecModel};
+                let entries: Vec<ToastEntry> = toasts
+                    .iter()
+                    .map(|toast| ToastEntry {
+                        id: toast.id.as_str().into(),
+                        kind: match toast.kind {
+                            $crate::toasts::ToastKind::Info => ToastKind::Info,
+                            $crate::toasts::ToastKind::Success => ToastKind::Success,
+                            $crate::toasts::ToastKind::Warning => ToastKind::Warning,
+                            $crate::toasts::ToastKind::Error => ToastKind::Error,
+                        },
+                        title: toast.title.as_str().into(),
+                        message: toast.message.as_str().into(),
+                        action_label: toast.action_label.as_str().into(),
+                        dismissible: toast.dismissible,
+                        exiting: toast.exiting,
+                    })
+                    .collect();
+                self.global::<ShellToasts>().set_toasts(ModelRc::new(VecModel::from(entries)));
+            }
+
+            fn on_toast_event(&self, handler: ::std::boxed::Box<dyn Fn($crate::toasts::ToastEvent)>) {
+                use $crate::slint::ComponentHandle as _;
+                let handler = ::std::rc::Rc::new(handler);
+                let global = self.global::<ShellToasts>();
+                let dismiss = handler.clone();
+                global.on_dismiss(move |id| dismiss($crate::toasts::ToastEvent::Dismiss(id.to_string())));
+                let action = handler.clone();
+                global.on_action(move |id| action($crate::toasts::ToastEvent::Action(id.to_string())));
+                let hover = handler.clone();
+                global.on_hover_changed(move |id, hovered| hover($crate::toasts::ToastEvent::Hover(id.to_string(), hovered)));
+                global.on_modal_changed(move |open| handler($crate::toasts::ToastEvent::ModalChanged(open)));
+            }
+
+            fn publish_settings(&self, view: &$crate::settings::SettingsView) {
+                use $crate::slint::{ComponentHandle as _, ModelRc, VecModel};
+                let sections: Vec<SettingsSection> = view
+                    .sections
+                    .iter()
+                    .map(|section| SettingsSection {
+                        key: section.key.as_str().into(),
+                        label: section.label.as_str().into(),
+                        description: section.description.as_str().into(),
+                        fields: ModelRc::new(VecModel::from(
+                            section
+                                .fields
+                                .iter()
+                                .map(|field| SettingFieldView {
+                                    id: field.id.as_str().into(),
+                                    label: field.label.as_str().into(),
+                                    description: field.description.as_str().into(),
+                                    kind: match field.kind {
+                                        $crate::settings::FieldKindView::Boolean => SettingKind::Boolean,
+                                        $crate::settings::FieldKindView::Text => SettingKind::Text,
+                                        $crate::settings::FieldKindView::Number => SettingKind::Number,
+                                        $crate::settings::FieldKindView::Choice => SettingKind::Choice,
+                                    },
+                                    checked: field.checked,
+                                    text: field.text.as_str().into(),
+                                    placeholder: field.placeholder.as_str().into(),
+                                    choices: ModelRc::new(VecModel::from(
+                                        field.choices.iter().map(|(value, label)| SelectOption { value: value.as_str().into(), label: label.as_str().into(), enabled: true }).collect::<Vec<_>>(),
+                                    )),
+                                    error: field.error.as_str().into(),
+                                })
+                                .collect::<Vec<_>>(),
+                        )),
+                    })
+                    .collect();
+                let global = self.global::<ShellSettings>();
+                global.set_available(true);
+                global.set_sections(ModelRc::new(VecModel::from(sections)));
+                global.set_active_key(view.active_key.as_str().into());
+                global.set_save_error(view.save_error.as_str().into());
+                global.set_saving(view.saving);
+                if global.get_query() != view.query.as_str() {
+                    global.set_query(view.query.as_str().into());
+                }
+                global.set_open(view.open);
+            }
+
+            fn on_settings_event(&self, handler: ::std::boxed::Box<dyn Fn($crate::settings::SettingsEvent)>) {
+                use $crate::settings::SettingsEvent;
+                use $crate::slint::ComponentHandle as _;
+                let handler = ::std::rc::Rc::new(handler);
+                let global = self.global::<ShellSettings>();
+                let h = handler.clone();
+                global.on_request_open(move || h(SettingsEvent::RequestOpen));
+                let h = handler.clone();
+                global.on_query_edited(move |query| h(SettingsEvent::QueryEdited(query.to_string())));
+                let h = handler.clone();
+                global.on_select_section(move |key| h(SettingsEvent::SelectSection(key.to_string())));
+                let h = handler.clone();
+                global.on_value_changed(move |field_id, checked, text| h(SettingsEvent::ValueChanged { field_id: field_id.to_string(), checked, text: text.to_string() }));
+                let h = handler.clone();
+                global.on_save(move || h(SettingsEvent::Save));
+                let h = handler.clone();
+                global.on_cancel(move || h(SettingsEvent::Cancel));
+                global.on_reset(move || handler(SettingsEvent::Reset));
             }
         }
     };

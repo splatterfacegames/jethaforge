@@ -1,0 +1,503 @@
+// Modal, ConfirmModal, Toast and the About dialog, ported from Modal.tsx,
+// Toast.tsx and dialogs.css.
+//
+// Modals are PopupWindows that cover the window. Slint keeps tab traversal
+// inside the topmost popup and restores the opener's focus when it closes,
+// which is the focus trap and restore of Modal.tsx; a modal opened from
+// inside another one stacks above it like modalStack.ts.
+import { AboutSlint } from "std-widgets.slint";
+import { Theme } from "theme/theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { Label, Paragraph } from "text.slint";
+import { FocusRing, ButtonFocus, FitScrollArea } from "primitives.slint";
+import { ShellRuntime } from "runtime.slint";
+
+/// `.atelier-modal-overlay, .atelier-toast-container { font: 14px/1.5 }`.
+global DialogText {
+    out property <length> size: 14px;
+    out property <float> line-height: 1.5;
+}
+
+/// The rotating `LoaderCircle` (`.atelier-dialog-spinner`, 1s per turn).
+export component DialogSpinner inherits Rectangle {
+    in property <length> size: 16px;
+    in property <color> tint: Theme.color.text;
+    width: self.size;
+    height: self.size;
+    Icon {
+        icon: Icons.loader;
+        size: root.size;
+        color: root.tint;
+        transform-rotation: Theme.reduced-motion ? 0deg : 360deg * mod(animation-tick(), 1000ms) / 1000ms;
+    }
+}
+
+export enum DialogButtonKind { default, confirm, danger }
+
+/// `.atelier-dialog-button`, `--confirm` and `[data-variant="danger"]`.
+export component DialogButton inherits Rectangle {
+    in property <string> text;
+    in property <DialogButtonKind> kind: DialogButtonKind.default;
+    in property <bool> enabled: true;
+    in property <bool> loading: false;
+    callback clicked();
+
+    private property <bool> filled: self.kind != DialogButtonKind.default;
+    private property <color> foreground: self.filled ? Theme.color.on-accent : Theme.color.text;
+    background: self.kind == DialogButtonKind.confirm ? Theme.color.accent
+        : self.kind == DialogButtonKind.danger ? Theme.color.danger
+        : touch.has-hover && self.enabled ? Theme.color.surface-hover : Theme.color.surface-raised;
+    border-width: 1px;
+    border-color: self.filled ? transparent : Theme.color.border;
+    border-radius: Theme.radius;
+    opacity: !self.enabled ? 0.5 : self.filled && touch.has-hover ? 0.9 : 1;
+    min-width: layout.min-width;
+    preferred-width: layout.preferred-width;
+    height: DialogText.size * DialogText.line-height + 18px;
+    accessible-role: button;
+    accessible-label: self.text;
+    accessible-enabled: self.enabled;
+    accessible-action-default => { if (self.enabled) { self.clicked(); } }
+    forward-focus: focus;
+
+    focus := ButtonFocus {
+        enabled: root.enabled;
+        activated => { root.clicked(); }
+    }
+    layout := HorizontalLayout {
+        padding-left: 17px;
+        padding-right: 17px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+        spacing: 8px;
+        alignment: center;
+        cross-axis-alignment: center;
+        if root.loading: DialogSpinner { tint: root.foreground; }
+        Label {
+            text: root.text;
+            font-size: DialogText.size;
+            font-weight: 500;
+            line-height-factor: DialogText.line-height;
+            color: root.foreground;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.not-allowed;
+        clicked => { root.clicked(); }
+    }
+    if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
+}
+
+/// `.atelier-dialog-icon-button`: 6px padding around the icon, muted until hovered.
+export component DialogIconButton inherits Rectangle {
+    in property <image> icon: Icons.close;
+    in property <length> icon-size: 20px;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+    width: self.icon-size + 12px;
+    height: self.icon-size + 12px;
+    border-radius: Theme.radius;
+    background: touch.has-hover && self.enabled ? Theme.color.surface-hover : transparent;
+    opacity: self.enabled ? 1 : 0.5;
+    accessible-role: button;
+    accessible-label: self.label;
+    accessible-enabled: self.enabled;
+    accessible-action-default => { if (self.enabled) { self.clicked(); } }
+    forward-focus: focus;
+    focus := ButtonFocus {
+        enabled: root.enabled;
+        activated => { root.clicked(); }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Icon {
+        icon: root.icon;
+        size: root.icon-size;
+        color: touch.has-hover && root.enabled ? Theme.color.text : Theme.color.text-muted;
+    }
+    if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
+}
+
+/// Modal widths (`sizes` in Modal.tsx). `full` is 90% of the window.
+export enum ModalSize { sm, md, lg, xl, x2l, x3l, x4l, full }
+export enum ModalPlacement { center, right }
+
+/// A footer button. React takes arbitrary footer nodes; the Slint modal takes
+/// data and reports `footer-action(id)`.
+export struct DialogAction {
+    id: string,
+    label: string,
+    kind: DialogButtonKind,
+    enabled: bool,
+    loading: bool,
+}
+
+/// `Modal`. Place it as a direct child of the Window (outside layouts): it
+/// covers its parent and shows the dialog in a popup above everything.
+/// Bind `open` and set it to false in `close-requested`.
+export component Modal {
+    in-out property <bool> open;
+    in property <string> title;
+    /// Accessible name when there is no title (Modal.tsx defaults to "Dialog").
+    in property <string> label: self.title != "" ? self.title : "Dialog";
+    in property <ModalSize> size: ModalSize.md;
+    in property <ModalPlacement> placement: ModalPlacement.center;
+    in property <bool> close-on-overlay-click: true;
+    in property <bool> close-on-escape: true;
+    in property <bool> show-close-button: true;
+    in property <[DialogAction]> footer-actions;
+    /// The content padding (16px 24px); a right drawer has none.
+    in property <length> content-padding-x: self.placement == ModalPlacement.right ? 0px : 24px;
+    in property <length> content-padding-y: self.placement == ModalPlacement.right ? 0px : 16px;
+    callback close-requested();
+    callback footer-action(id: string);
+    width: 100%;
+    height: 100%;
+
+    private property <length> dialog-max-width: self.size == ModalSize.sm ? 384px
+        : self.size == ModalSize.lg ? 512px
+        : self.size == ModalSize.xl ? 576px
+        : self.size == ModalSize.x2l ? 672px
+        : self.size == ModalSize.x3l ? 768px
+        : self.size == ModalSize.x4l ? 896px
+        : self.size == ModalSize.full ? (ShellRuntime.window-width > 0 ? ShellRuntime.window-width : self.width) * 0.9
+        : 448px;
+    private property <bool> counted;
+
+    function sync() {
+        if (self.open && !self.counted) {
+            self.counted = true;
+            ShellRuntime.modal-depth += 1;
+            popup.show();
+        } else if (!self.open && self.counted) {
+            self.counted = false;
+            ShellRuntime.modal-depth -= 1;
+            popup.close();
+        }
+    }
+    init => { self.sync(); }
+    changed open => { self.sync(); }
+
+    popup := PopupWindow {
+        x: ShellRuntime.window-width > 0 ? -root.absolute-position.x : 0;
+        y: ShellRuntime.window-height > 0 ? -root.absolute-position.y : 0;
+        width: ShellRuntime.window-width > 0 ? ShellRuntime.window-width : root.width;
+        height: ShellRuntime.window-height > 0 ? ShellRuntime.window-height : root.height;
+        close-policy: PopupClosePolicy.no-auto-close;
+
+        overlay := Rectangle {
+            // color-mix(in srgb, canvas 35%, transparent). Slint has no
+            // backdrop-filter, so the 4px blur behind the overlay is not drawn.
+            background: Theme.color.canvas.with-alpha(0.35);
+            TouchArea {
+                clicked => { if (root.close-on-overlay-click) { root.close-requested(); } }
+            }
+            keys := FocusScope {
+                init => { self.focus(); }
+                accessible-role: none;
+                capture-key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        if (root.close-on-escape) { root.close-requested(); }
+                        return accept;
+                    }
+                    reject
+                }
+            }
+            dialog := Rectangle {
+                private property <length> natural-height: body.preferred-height;
+                width: min(root.dialog-max-width, overlay.width - 32px);
+                height: root.placement == ModalPlacement.right ? overlay.height - 32px : min(self.natural-height, overlay.height - 32px);
+                x: root.placement == ModalPlacement.right ? overlay.width - 16px - self.width : (overlay.width - self.width) / 2;
+                y: (overlay.height - self.height) / 2;
+                background: Theme.color.surface;
+                border-width: 1px;
+                border-color: Theme.color.border;
+                border-radius: Theme.radius;
+                drop-shadow-offset-y: 25px;
+                drop-shadow-blur: 50px;
+                drop-shadow-color: Theme.color.shadow;
+                accessible-role: groupbox;
+                accessible-label: root.label;
+                clip: true;
+                // Clicks inside the dialog never reach the overlay.
+                TouchArea { }
+                body := VerticalLayout {
+                    padding: 1px;
+                    if root.title != "" || root.show-close-button: Rectangle {
+                        HorizontalLayout {
+                            padding-left: 24px;
+                            padding-right: 24px;
+                            padding-top: 16px;
+                            padding-bottom: 17px;
+                            spacing: 12px;
+                            cross-axis-alignment: center;
+                            Label {
+                                horizontal-stretch: 1;
+                                text: root.title;
+                                font-size: 18px;
+                                font-weight: 600;
+                                line-height-factor: DialogText.line-height;
+                                overflow: elide;
+                            }
+                            if root.show-close-button: DialogIconButton {
+                                label: "Close modal";
+                                clicked => { root.close-requested(); }
+                            }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.color.border; }
+                    }
+                    FitScrollArea {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            padding-left: root.content-padding-x;
+                            padding-right: root.content-padding-x;
+                            padding-top: root.content-padding-y;
+                            padding-bottom: root.content-padding-y;
+                            @children
+                        }
+                    }
+                    if root.footer-actions.length > 0: Rectangle {
+                        background: Theme.color.surface-raised;
+                        Rectangle { y: 0; height: 1px; background: Theme.color.border; }
+                        HorizontalLayout {
+                            padding-left: 24px;
+                            padding-right: 24px;
+                            padding-top: 17px;
+                            padding-bottom: 16px;
+                            spacing: 12px;
+                            alignment: end;
+                            for action in root.footer-actions: DialogButton {
+                                text: action.label;
+                                kind: action.kind;
+                                enabled: action.enabled && !action.loading;
+                                loading: action.loading;
+                                clicked => { root.footer-action(action.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `.atelier-modal__message`: muted body text.
+export component ModalMessage inherits Paragraph {
+    color: Theme.color.text-muted;
+    font-size: DialogText.size;
+    line-height-factor: DialogText.line-height;
+}
+
+/// `ConfirmModal`: a small modal with Cancel and Confirm. While `loading` it
+/// can't be dismissed.
+export component ConfirmModal inherits Modal {
+    in property <string> message;
+    in property <string> confirm-text: "Confirm";
+    in property <string> cancel-text: "Cancel";
+    in property <bool> danger: false;
+    in property <bool> loading: false;
+    callback confirmed();
+
+    size: ModalSize.sm;
+    close-on-escape: !self.loading;
+    close-on-overlay-click: !self.loading;
+    show-close-button: !self.loading;
+    footer-actions: [
+        { id: "cancel", label: self.cancel-text, kind: DialogButtonKind.default, enabled: !self.loading, loading: false },
+        { id: "confirm", label: self.confirm-text, kind: self.danger ? DialogButtonKind.danger : DialogButtonKind.confirm, enabled: true, loading: self.loading },
+    ];
+    footer-action(id) => {
+        if (id == "confirm") { self.confirmed(); } else { self.close-requested(); }
+    }
+    ModalMessage { text: root.message; }
+}
+
+/// About dialog with the Slint credit the Royalty-free licence asks for.
+export component AboutDialog inherits Modal {
+    in property <string> app-name;
+    in property <string> version;
+    in property <string> description;
+    title: "About " + self.app-name;
+    size: ModalSize.sm;
+    VerticalLayout {
+        spacing: 12px;
+        Label {
+            text: root.version != "" ? root.app-name + " " + root.version : root.app-name;
+            font-size: DialogText.size;
+            font-weight: 600;
+            line-height-factor: DialogText.line-height;
+        }
+        if root.description != "": ModalMessage { text: root.description; }
+        HorizontalLayout {
+            alignment: center;
+            AboutSlint { }
+        }
+    }
+}
+
+export enum ToastKind { info, success, warning, error }
+
+/// One toast, as `ToastManager` (Rust) publishes it.
+export struct ToastEntry {
+    id: string,
+    kind: ToastKind,
+    title: string,
+    message: string,
+    /// Empty when the toast has no action.
+    action-label: string,
+    dismissible: bool,
+    /// Playing the 200ms exit transition.
+    exiting: bool,
+}
+
+component ToastCard inherits Rectangle {
+    in property <ToastEntry> entry;
+    callback dismiss();
+    callback action();
+    callback hover-changed(hovered: bool);
+
+    private property <color> tone: self.entry.kind == ToastKind.success ? Theme.color.success
+        : self.entry.kind == ToastKind.error ? Theme.color.danger
+        : self.entry.kind == ToastKind.warning ? Theme.color.warning
+        : Theme.color.accent;
+    background: Theme.color.surface;
+    border-width: 1px;
+    border-color: self.tone;
+    border-radius: Theme.radius;
+    drop-shadow-offset-y: 10px;
+    drop-shadow-blur: 20px;
+    drop-shadow-color: Theme.color.shadow;
+    // role="alert" / "status": Slint has neither, so a live group.
+    accessible-role: groupbox;
+    accessible-live-region: self.entry.kind == ToastKind.error ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
+    accessible-label: self.entry.title != "" ? self.entry.title + ": " + self.entry.message : self.entry.message;
+    height: layout.preferred-height;
+
+    hover := TouchArea {
+        changed has-hover => { root.hover-changed(self.has-hover); }
+    }
+    layout := HorizontalLayout {
+        padding: 17px;
+        spacing: 12px;
+        alignment: stretch;
+        VerticalLayout {
+            padding-top: 2px;
+            alignment: start;
+            Icon {
+                icon: root.entry.kind == ToastKind.success ? Icons.circle-check
+                    : root.entry.kind == ToastKind.error ? Icons.circle-alert
+                    : root.entry.kind == ToastKind.warning ? Icons.triangle-alert
+                    : Icons.info;
+                size: 20px;
+                color: root.tone;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            if root.entry.title != "": Paragraph {
+                text: root.entry.title;
+                font-size: DialogText.size;
+                font-weight: 600;
+                line-height-factor: DialogText.line-height;
+                wrap: TextWrap.char-wrap;
+            }
+            if root.entry.title != "": Rectangle { height: 4px; }
+            Paragraph {
+                text: root.entry.message;
+                font-size: DialogText.size;
+                line-height-factor: DialogText.line-height;
+                wrap: TextWrap.char-wrap;
+            }
+            if root.entry.action-label != "": HorizontalLayout {
+                padding-top: 8px;
+                alignment: start;
+                action-link := Rectangle {
+                    accessible-role: button;
+                    accessible-label: root.entry.action-label;
+                    accessible-action-default => { root.action(); }
+                    min-width: action-text.preferred-width;
+                    height: action-text.preferred-height;
+                    forward-focus: action-focus;
+                    action-focus := ButtonFocus {
+                        enabled: !root.entry.exiting;
+                        activated => { root.action(); }
+                    }
+                    action-text := Label {
+                        text: root.entry.action-label;
+                        font-size: DialogText.size;
+                        font-weight: 500;
+                        line-height-factor: DialogText.line-height;
+                        color: root.tone;
+                    }
+                    // text-decoration: underline (none on hover).
+                    if !action-touch.has-hover: Rectangle {
+                        x: 0;
+                        y: round((action-text.line-height + DialogText.size) / 2 / 1px) * 1px + 1px;
+                        width: action-text.preferred-width;
+                        height: 1px;
+                        background: root.tone;
+                    }
+                    action-touch := TouchArea {
+                        enabled: !root.entry.exiting;
+                        mouse-cursor: pointer;
+                        clicked => { root.action(); }
+                    }
+                    if action-focus.focus-visible: FocusRing { target-width: parent.width; target-height: parent.height; }
+                }
+            }
+        }
+        if root.entry.dismissible: VerticalLayout {
+            alignment: start;
+            DialogIconButton {
+                icon-size: 16px;
+                label: "Dismiss";
+                enabled: !root.entry.exiting;
+                clicked => { root.dismiss(); }
+            }
+        }
+    }
+}
+
+/// The toast stack (`.atelier-toast-container`). Place it as a direct child of
+/// the Window, after the content. It only takes input over the toasts.
+export component ToastLayer {
+    in property <[ToastEntry]> toasts;
+    callback dismiss(id: string);
+    callback action(id: string);
+    /// Pointer over a toast: its timer pauses, as in Toast.tsx.
+    callback hover-changed(id: string, hovered: bool);
+    /// A modal opened or the last one closed (action toasts pause meanwhile).
+    callback modal-changed(open: bool);
+    private property <bool> modal-open: ShellRuntime.modal-depth > 0;
+    changed modal-open => { self.modal-changed(self.modal-open); }
+    width: 100%;
+    height: 100%;
+
+    private property <length> stack-width: min(384px, self.width - 32px);
+    VerticalLayout {
+        x: root.width - 16px - root.stack-width;
+        y: 16px;
+        width: root.stack-width;
+        height: self.preferred-height;
+        alignment: start;
+        for entry in root.toasts: slot := VerticalLayout {
+            // Toasts with an action wait while a modal is open.
+            property <bool> deferred: entry.action-label != "" && ShellRuntime.modal-depth > 0;
+            padding-bottom: self.deferred ? 0px : 8px;
+            if !slot.deferred: ToastCard {
+                entry: entry;
+                opacity: entry.exiting ? 0 : 1;
+                animate opacity { duration: Theme.reduced-motion ? 0ms : 200ms; }
+                dismiss => { root.dismiss(entry.id); }
+                action => { root.action(entry.id); }
+                hover-changed(hovered) => { root.hover-changed(entry.id, hovered); }
+            }
+        }
+    }
+}

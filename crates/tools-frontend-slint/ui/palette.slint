@@ -1,0 +1,219 @@
+// CommandPalette (CmdK), ported from CommandPalette.tsx and the
+// `.atelier-palette*` rules in styles.css.
+import { Theme } from "theme/theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { Label, FontMetrics, TextPlacement } from "text.slint";
+import { IconButton, FitScrollArea } from "primitives.slint";
+import { ShellRuntime } from "runtime.slint";
+import { ShellCommands, ShellAction } from "commands.slint";
+
+/// A search field without chrome (`.atelier-palette__search input`, and the
+/// settings search box when `framed`).
+export component SearchInput inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <length> font-size: 14px;
+    in property <string> label;
+    callback edited(text: string);
+    public function focus-input() { input.focus(); }
+    min-height: self.font-size * Theme.line-height;
+    accessible-role: text-input;
+    accessible-label: self.label;
+    accessible-value: self.text;
+    forward-focus: input;
+    private property <length> glyph-y: TextPlacement.glyph-top(self.font-size, self.font-size * Theme.line-height, (self.height - self.font-size * Theme.line-height) / 2);
+    if root.text == "": Text {
+        x: 0;
+        y: root.glyph-y;
+        text: root.placeholder;
+        color: Theme.dark ? #ffffff80 : #757575;
+        font-family: Theme.font-sans;
+        font-size: root.font-size;
+        accessible-role: none;
+    }
+    input := TextInput {
+        x: 0;
+        y: root.glyph-y;
+        width: root.width;
+        height: root.font-size * (FontMetrics.ascent + FontMetrics.descent);
+        text <=> root.text;
+        color: Theme.color.text;
+        font-family: Theme.font-sans;
+        font-size: root.font-size;
+        single-line: true;
+        selection-background-color: Theme.color.accent-subtle;
+        selection-foreground-color: Theme.color.text;
+        edited => { root.edited(self.text); }
+        accessible-role: none;
+    }
+}
+
+/// `CommandPalette`: searches `ShellCommands.actions` by label and alias.
+/// Arrow keys move through enabled matches, Enter runs one, Escape closes.
+/// Place it as a direct child of the Window.
+export component CommandPalette {
+    in-out property <bool> open;
+    in property <[ShellAction]> actions: ShellCommands.actions;
+    callback invoked(action-id: string);
+    width: 100%;
+    height: 100%;
+
+    private property <string> query;
+    private property <string> active-id;
+    private property <bool> counted;
+
+    function sync() {
+        if (self.open && !self.counted) {
+            self.counted = true;
+            self.query = "";
+            self.active-id = "";
+            ShellRuntime.modal-depth += 1;
+            popup.show();
+        } else if (!self.open && self.counted) {
+            self.counted = false;
+            ShellRuntime.modal-depth -= 1;
+            popup.close();
+        }
+    }
+    init => { self.sync(); }
+    changed open => { self.sync(); }
+    function close() { self.open = false; }
+    function invoke(action: ShellAction) {
+        if (!action.enabled || action.id == "") { return; }
+        self.close();
+        ShellCommands.invoke(action.id);
+        self.invoked(action.id);
+    }
+
+    popup := PopupWindow {
+        x: ShellRuntime.window-width > 0 ? -root.absolute-position.x : 0;
+        y: ShellRuntime.window-height > 0 ? -root.absolute-position.y : 0;
+        width: ShellRuntime.window-width > 0 ? ShellRuntime.window-width : root.width;
+        height: ShellRuntime.window-height > 0 ? ShellRuntime.window-height : root.height;
+        close-policy: PopupClosePolicy.no-auto-close;
+
+        backdrop := Rectangle {
+            background: Theme.backdrop;
+            TouchArea { clicked => { root.close(); } }
+            keys := FocusScope {
+                capture-key-pressed(event) => {
+                    if (event.text == Key.Escape) { root.close(); return accept; }
+                    if (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                        root.active-id = ShellRuntime.step-action(root.actions, root.query, root.active-id, event.text == Key.DownArrow ? 1 : -1);
+                        return accept;
+                    }
+                    if (event.text == Key.Return && root.active-id != "") {
+                        root.invoke(ShellRuntime.find-action(root.actions, root.active-id));
+                        return accept;
+                    }
+                    reject
+                }
+                palette := Rectangle {
+                    private property <length> cap-height: min(510px, backdrop.height - 64px);
+                    width: min(620px, backdrop.width - 32px);
+                    height: min(self.cap-height, 2px + search.preferred-height + 1px + results.preferred-height);
+                    x: (backdrop.width - self.width) / 2;
+                    y: min(backdrop.height * 0.18, 140px);
+                    background: Theme.color.surface;
+                    border-width: 1px;
+                    border-color: Theme.color.border;
+                    border-radius: 7px;
+                    drop-shadow-offset-y: 18px;
+                    drop-shadow-blur: 50px;
+                    drop-shadow-color: Theme.color.shadow;
+                    accessible-role: groupbox;
+                    accessible-label: "Command palette";
+                    clip: true;
+                    TouchArea { }
+                    VerticalLayout {
+                        padding: 1px;
+                        search := HorizontalLayout {
+                            padding: 10px;
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+                            Icon { icon: Icons.search; size: 16px; }
+                            field := SearchInput {
+                                horizontal-stretch: 1;
+                                text <=> root.query;
+                                label: "Search commands";
+                                placeholder: "Search commands…";
+                                init => { self.focus-input(); }
+                                edited => { root.active-id = ""; }
+                            }
+                            IconButton {
+                                icon: Icons.close;
+                                label: "Close command palette";
+                                clicked => { root.close(); }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.color.border; }
+                        results := FitScrollArea {
+                            vertical-stretch: 1;
+                                max-height: 430px;
+                            accessible-role: list;
+                            accessible-label: "Commands";
+                            VerticalLayout {
+                                padding: 5px;
+                                for action in root.actions: row := Rectangle {
+                                    property <bool> shown: ShellRuntime.action-matches(action, root.query);
+                                    height: self.shown ? row-layout.preferred-height : 0px;
+                                    visible: self.shown;
+                                    border-radius: Theme.radius;
+                                    background: action.id == root.active-id ? Theme.color.accent-subtle : transparent;
+                                    opacity: action.enabled ? 1 : 0.65;
+                                    accessible-role: list-item;
+                                    accessible-label: action.label;
+                                    accessible-description: action.disabled-reason;
+                                    accessible-enabled: action.enabled;
+                                    accessible-item-selected: action.id == root.active-id;
+                                    accessible-action-default => { root.invoke(action); }
+                                    TouchArea {
+                                        mouse-cursor: action.enabled ? MouseCursor.pointer : MouseCursor.not-allowed;
+                                        moved => { if (action.enabled) { root.active-id = action.id; } }
+                                        changed has-hover => { if (self.has-hover && action.enabled) { root.active-id = action.id; } }
+                                        clicked => { root.invoke(action); }
+                                    }
+                                    row-layout := HorizontalLayout {
+                                        padding: 9px;
+                                        spacing: 12px;
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 2px;
+                                            alignment: center;
+                                            Label { text: action.label; overflow: elide; }
+                                            if action.disabled-reason != "": Label {
+                                                text: action.disabled-reason;
+                                                font-size: 10px;
+                                                color: Theme.color.danger;
+                                                overflow: elide;
+                                            }
+                                        }
+                                        if action.shortcut != "": Label {
+                                            horizontal-stretch: 0;
+                                            text: action.shortcut;
+                                            font-family: Theme.font-mono;
+                                            font-size: 10px;
+                                            color: Theme.color.text-muted;
+                                        }
+                                    }
+                                }
+                                if ShellRuntime.count-matching(root.actions, root.query) == 0: VerticalLayout {
+                                    padding-top: 20px;
+                                    padding-bottom: 20px;
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    Label {
+                                        text: "No commands match “" + root.query + "”.";
+                                        color: Theme.color.text-muted;
+                                        horizontal-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

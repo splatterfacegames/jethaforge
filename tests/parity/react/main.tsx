@@ -21,4 +21,5 @@ createRoot(document.getElementById("root")!).render(
   </ThemeProvider>,
 );
 document.documentElement.dataset.ready = "pending";
-void document.fonts.ready.then(() => requestAnimationFrame(() => { document.documentElement.dataset.ready = "true"; }));
+// Effects (toasts, an opened menu, loaded settings) settle within a few frames.
+void document.fonts.ready.then(() => setTimeout(() => requestAnimationFrame(() => { document.documentElement.dataset.ready = "true"; }), 150));
