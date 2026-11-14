@@ -123,7 +123,7 @@ fn renders_lit_meshes_helpers_and_external_buffers_in_3d() {
     gpu.queue.write_buffer(&storage, 0, bytes(&engine));
     let mut external = ExternalMesh::new("app", storage, 16, 3, 1);
     external.color = hex(0xff0000);
-    let frame = Frame3D { view_proj: camera.view_projection(), eye: camera.eye(), grid: true, axes: true, external: vec![external] };
+    let frame = Frame3D { view_proj: camera.view_projection(), eye: camera.eye(), grid: true, axes: true, external: vec![external], overlay: Vec::new() };
     renderer.render(&target, &scene, &frame);
     let pixels = target.read_pixels(&gpu);
     let center = pixel(&pixels, 160, 80, 60);
@@ -182,7 +182,7 @@ fn preview_meshes_are_desaturated() {
     gpu.queue.write_buffer(&storage, 0, bytes(&quad));
     let mut mesh = ExternalMesh::new("cloth", storage, 0, 6, 1);
     mesh.color = hex(0x0044ff);
-    let frame = |mesh: &ExternalMesh| Frame3D { view_proj: camera.view_projection(), eye: camera.eye(), grid: false, axes: false, external: vec![mesh.clone()] };
+    let frame = |mesh: &ExternalMesh| Frame3D { view_proj: camera.view_projection(), eye: camera.eye(), grid: false, axes: false, external: vec![mesh.clone()], overlay: Vec::new() };
     renderer.render(&target, &scene, &frame(&mesh));
     let final_colour = pixel(&target.read_pixels(&gpu), 96, 48, 48);
     mesh.preview = true;
@@ -231,7 +231,7 @@ fn binds_only_the_meshs_range_of_a_large_engine_buffer() {
     gpu.queue.write_buffer(&storage, offset + 16, bytes(&triangle));
     let mut mesh = ExternalMesh::new("engine", storage, offset + 16, 3, 1);
     mesh.color = hex(0xff0000);
-    renderer.render(&target, &MeshScene::new(), &Frame3D { view_proj: camera.view_projection(), eye: camera.eye(), grid: false, axes: false, external: vec![mesh] });
+    renderer.render(&target, &MeshScene::new(), &Frame3D { view_proj: camera.view_projection(), eye: camera.eye(), grid: false, axes: false, external: vec![mesh], overlay: Vec::new() });
     let centre = pixel(&target.read_pixels(&gpu), 64, 32, 34);
     assert!(centre[0] > 120 && centre[1] < 80, "{centre:?}");
 }

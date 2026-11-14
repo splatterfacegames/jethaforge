@@ -234,6 +234,8 @@ struct PipelineSpec<'a> {
     buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
     topology: wgpu::PrimitiveTopology,
     depth: Option<bool>,
+    /// Draw over everything (gizmos): the depth test always passes.
+    always: bool,
 }
 
 fn pipeline(device: &wgpu::Device, spec: PipelineSpec<'_>) -> wgpu::RenderPipeline {
@@ -245,7 +247,7 @@ fn pipeline(device: &wgpu::Device, spec: PipelineSpec<'_>) -> wgpu::RenderPipeli
         depth_stencil: spec.depth.map(|write| wgpu::DepthStencilState {
             format: DEPTH_FORMAT,
             depth_write_enabled: Some(write),
-            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            depth_compare: Some(if spec.always { wgpu::CompareFunction::Always } else { wgpu::CompareFunction::LessEqual }),
             stencil: Default::default(),
             bias: Default::default(),
         }),
@@ -372,7 +374,7 @@ impl Renderer2D {
         };
         let positions = [Some(POSITION_LAYOUT)];
         let instances = [Some(instance_layout(48))];
-        let spec = |label, vertex, fragment, buffers, topology| PipelineSpec { label, layout: &layout, module: &module, vertex, fragment, buffers, topology, depth: None };
+        let spec = |label, vertex, fragment, buffers, topology| PipelineSpec { label, layout: &layout, module: &module, vertex, fragment, buffers, topology, depth: None, always: false };
         let fill = pipeline(device, spec("2d fill", "fill_vs", "fill_fs", &positions, wgpu::PrimitiveTopology::TriangleList));
         let lines = pipeline(device, spec("2d lines", "fill_vs", "fill_fs", &positions, wgpu::PrimitiveTopology::LineList));
         let segments = pipeline(device, spec("2d segments", "segment_vs", "segment_fs", &instances, wgpu::PrimitiveTopology::TriangleList));
@@ -767,6 +769,7 @@ pub struct Renderer3D {
     draw_layout: wgpu::BindGroupLayout,
     meshes: Vec<MeshGeometry>,
     helpers: (wgpu::Buffer, u32, wgpu::Buffer),
+    overlay: wgpu::RenderPipeline,
     external_lit: wgpu::RenderPipeline,
     external_translucent: wgpu::RenderPipeline,
     external_lines: wgpu::RenderPipeline,
@@ -815,6 +818,8 @@ pub struct Frame3D {
     pub grid: bool,
     pub axes: bool,
     pub external: Vec<ExternalMesh>,
+    /// Lines drawn over the scene (the gizmo): a colour and line-list vertices.
+    pub overlay: Vec<([f32; 4], Vec<[f32; 4]>)>,
 }
 
 impl Renderer3D {
@@ -831,10 +836,11 @@ impl Renderer3D {
             attributes: &[wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 0, shader_location: 1 }],
         };
         let buffers = [Some(POSITION_LAYOUT), Some(normal_layout)];
-        let spec = |label, topology, depth| PipelineSpec { label, layout: &layout, module: &module, vertex: "mesh_vs", fragment: "mesh_fs", buffers: &buffers, topology, depth: Some(depth) };
+        let spec = |label, topology, depth| PipelineSpec { label, layout: &layout, module: &module, vertex: "mesh_vs", fragment: "mesh_fs", buffers: &buffers, topology, depth: Some(depth), always: false };
         let lit = pipeline(device, spec("3d meshes", wgpu::PrimitiveTopology::TriangleList, true));
         let translucent = pipeline(device, spec("3d translucent", wgpu::PrimitiveTopology::TriangleList, false));
         let lines = pipeline(device, spec("3d lines", wgpu::PrimitiveTopology::LineList, true));
+        let overlay = pipeline(device, PipelineSpec { always: true, ..spec("3d overlay", wgpu::PrimitiveTopology::LineList, false) });
         let storage_entry = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::VERTEX,
@@ -847,7 +853,7 @@ impl Renderer3D {
             bind_group_layouts: &[Some(&camera_layout), Some(&draw_layout), Some(&storage_layout)],
             immediate_size: 0,
         });
-        let external_spec = |label, topology, depth| PipelineSpec { label, layout: &external_layout, module: &module, vertex: "external_vs", fragment: "mesh_fs", buffers: &[], topology, depth: Some(depth) };
+        let external_spec = |label, topology, depth| PipelineSpec { label, layout: &external_layout, module: &module, vertex: "external_vs", fragment: "mesh_fs", buffers: &[], topology, depth: Some(depth), always: false };
         let external_lit = pipeline(device, external_spec("3d external", wgpu::PrimitiveTopology::TriangleList, true));
         let external_translucent = pipeline(device, external_spec("3d external translucent", wgpu::PrimitiveTopology::TriangleList, false));
         let external_lines = pipeline(device, external_spec("3d external lines", wgpu::PrimitiveTopology::LineList, true));
@@ -866,6 +872,7 @@ impl Renderer3D {
             draw_layout,
             meshes: Vec::new(),
             helpers: (helper_buffer, vertices.len() as u32, zero_normals),
+            overlay,
             external_lit,
             external_translucent,
             external_lines,
@@ -1019,8 +1026,20 @@ impl Renderer3D {
                 draws.push(Draw { uniform, positions: &external.positions, normals: &external.positions, range, indices, kind, storage: Some(group) });
             }
         }
+        // Overlay lines (the gizmo) go last, over everything.
+        let overlay_vertices: Vec<[f32; 4]> = frame.overlay.iter().flat_map(|(_, vertices)| vertices.iter().copied()).collect();
+        let overlay_buffer = (!overlay_vertices.is_empty()).then(|| vertex_buffer(&self.gpu, bytes(&overlay_vertices), "overlay"));
+        let overlay_normals = (!overlay_vertices.is_empty()).then(|| vertex_buffer(&self.gpu, bytes(&vec![[0.0f32; 4]; overlay_vertices.len()]), "overlay normals"));
+        if let (Some(buffer), Some(normals)) = (&overlay_buffer, &overlay_normals) {
+            let mut start = 0u32;
+            for (color, vertices) in &frame.overlay {
+                let end = start + vertices.len() as u32;
+                draws.push(Draw { uniform: unlit(*color), positions: buffer, normals, range: start..end, indices: None, kind: 3, storage: None });
+                start = end;
+            }
+        }
         // Opaque, then lines, then translucent surfaces (three.js renders
-        // transparent objects last).
+        // transparent objects last), then the overlay.
         // Translucent surfaces back to front (by distance of their origin).
         let distance = |draw: &Draw<'_>| {
             let origin = Vec3::new(draw.uniform.model[3][0], draw.uniform.model[3][1], draw.uniform.model[3][2]);
@@ -1030,7 +1049,8 @@ impl Renderer3D {
             let rank = |kind: u8| match kind {
                 0 => 0,
                 2 => 1,
-                _ => 2,
+                1 => 2,
+                _ => 3,
             };
             rank(a.kind).cmp(&rank(b.kind)).then_with(|| if a.kind == 1 && b.kind == 1 { distance(a).total_cmp(&distance(b)) } else { std::cmp::Ordering::Equal })
         });
@@ -1057,6 +1077,7 @@ impl Renderer3D {
                     pass.set_pipeline(match draw.kind {
                         0 => &self.lit,
                         1 => &self.translucent,
+                        3 => &self.overlay,
                         _ => &self.lines,
                     });
                     pass.set_vertex_buffer(0, draw.positions.slice(..));

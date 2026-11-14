@@ -23,6 +23,7 @@ use tools_frontend_slint::preferences::JsonFilePreferenceStore;
 use tools_frontend_slint::settings::{load_draft, DraftValue, SettingField, SettingKind as FieldKind, SettingScope, SettingsCategory, SettingsDraft, SettingsRegistration};
 use tools_frontend_slint::toasts::{ToastAction, ToastKind as Kind, ToastOptions};
 use tools_frontend_slint::viewport::controller::{ViewportEvent, ViewportHost};
+use tools_frontend_slint::viewport::gizmo::{GizmoMode, GizmoOptions};
 use tools_frontend_slint::viewport::render::{ExternalMesh, ExternalPath2D};
 use tools_frontend_slint::viewport::types::{MeshColor, MeshDescriptor, MeshIndices, MeshTransform, PathDescriptor, Point2D, Revision};
 use tools_frontend_slint::windows::{HostedWindow, ShellHostedWindow, WindowFactory, WindowHost, WindowIdentity};
@@ -242,11 +243,14 @@ fn setup_viewports(gpu: &GpuContext, viewports: &ViewportHost, window: &slint::W
     let mut ring_mesh = ExternalMesh::new("ring", storage_buffer(gpu, &ring, "ring"), 0, count, 1);
     ring_mesh.color = [0.43, 0.78, 1.0, 1.0];
     model.set_external(vec![ring_mesh]);
+    // The transform gizmo follows the picked mesh; drags move it live.
+    model.set_gizmo(Some(GizmoOptions::new("cube", GizmoMode::Translate)));
     let weak = window.clone();
     let selection_model = model.clone();
     model.on_pick(move |hit| {
         let id = hit.as_ref().map(|hit| hit.entity_id.clone()).unwrap_or_default();
         selection_model.set_selection(&[id.as_str()]);
+        selection_model.set_gizmo((!id.is_empty()).then(|| GizmoOptions::new(id.clone(), GizmoMode::Translate)));
         if let Some(window) = weak.upgrade() {
             window.set_selection(id.into());
         }

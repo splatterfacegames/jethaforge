@@ -17,10 +17,11 @@ use glam::Vec2;
 use slint::{Timer, TimerMode};
 
 use super::camera3d::{OrbitCamera, WheelDeltaMode};
+use super::gizmo::{self, GizmoDrag, GizmoOptions, Transform3D, TransformPhase};
 use super::math2d::{fit_bounds_2d, grid_2d, pan_2d, path_bounds, pick_tolerance, resize_keep_center, screen_to_world, validate_camera_2d, validate_paths, wheel_zoom_2d, world_to_screen, DEFAULT_FIT_PADDING};
 use super::pick::{pick_path, MeshScene};
 use super::render::{ExternalMesh, ExternalPath2D, Frame3D, Renderer2D, Renderer3D, Scene2D, Target};
-use super::types::{Bounds2D, Camera2D, CameraMode, MeshDescriptor, PathDescriptor, Pick2D, Pick3D, Point2D, Size2D};
+use super::types::{Bounds2D, Camera2D, CameraMode, MeshDescriptor, MeshTransform, PathDescriptor, Pick2D, Pick3D, Point2D, Size2D};
 use crate::gpu::GpuContext;
 
 /// Modifier keys held during a pointer event.
@@ -210,6 +211,9 @@ struct State3D {
     renderer: Renderer3D,
     meshes_dirty: bool,
     settle: Timer,
+    gizmo: Option<GizmoOptions>,
+    gizmo_drag: Option<GizmoDrag>,
+    gizmo_hover: Option<usize>,
 }
 
 enum Kind {
@@ -308,6 +312,9 @@ impl ViewportHost {
             renderer,
             meshes_dirty: true,
             settle: Timer::default(),
+            gizmo: None,
+            gizmo_drag: None,
+            gizmo_hover: None,
         };
         self.state.borrow_mut().slots.insert(id.to_owned(), Slot { kind: Kind::Three(Box::new(state)), target: None, image: slint::Image::default() });
         self.mark(id);
@@ -423,7 +430,8 @@ fn flush(state: &Rc<RefCell<HostState>>) {
                     view.meshes_dirty = false;
                 }
                 view.camera.set_viewport(view.size.width as f32, view.size.height as f32);
-                let frame = Frame3D { view_proj: view.camera.view_projection(), eye: view.camera.eye(), grid: view.grid, axes: view.axes, external: view.external.clone() };
+                let overlay = gizmo_overlay(view);
+                let frame = Frame3D { view_proj: view.camera.view_projection(), eye: view.camera.eye(), grid: view.grid, axes: view.axes, external: view.external.clone(), overlay };
                 view.renderer.render(target, &view.scene, &frame);
             }
         }
@@ -432,6 +440,28 @@ fn flush(state: &Rc<RefCell<HostState>>) {
     let frames = frames(&host);
     host.sink.publish(&frames);
     host.sink.request_redraw();
+}
+
+/// The target mesh's local transform, if the gizmo has a published target.
+fn gizmo_target(view: &State3D) -> Option<(&GizmoOptions, MeshTransform)> {
+    let options = view.gizmo.as_ref()?;
+    let mesh = view.meshes.iter().find(|mesh| mesh.entity_id == options.target)?;
+    Some((options, mesh.transform.unwrap_or_default()))
+}
+
+fn gizmo_overlay(view: &State3D) -> Vec<([f32; 4], Vec<[f32; 4]>)> {
+    let Some((options, transform)) = gizmo_target(view) else { return Vec::new() };
+    let origin = transform.position.unwrap_or(glam::Vec3::ZERO);
+    let length = gizmo::handle_length(&view.camera, origin);
+    let active = view.gizmo_drag.as_ref().map(|drag| drag.axis).or(view.gizmo_hover);
+    (0..3)
+        .map(|axis| {
+            let rgb = if active == Some(axis) { gizmo::ACTIVE_COLOR } else { gizmo::AXIS_COLORS[axis] };
+            let color = [((rgb >> 16) & 0xff) as f32 / 255.0, ((rgb >> 8) & 0xff) as f32 / 255.0, (rgb & 0xff) as f32 / 255.0, 1.0];
+            let vertices = gizmo::handle_segments(options.mode, axis, origin, length).iter().flat_map(|[a, b]| [a.extend(1.0).to_array(), b.extend(1.0).to_array()]).collect();
+            (color, vertices)
+        })
+        .collect()
 }
 
 fn frames(host: &HostState) -> Vec<FrameView> {
@@ -774,6 +804,7 @@ type Handler<T> = RefCell<Option<Box<dyn Fn(&T)>>>;
 struct Callbacks3D {
     pick: Handler<Option<Pick3D>>,
     error: Handler<String>,
+    transform: Handler<Transform3D>,
 }
 
 /// A 3D viewport (`Viewport3D` props and `Viewport3DController`).
@@ -893,6 +924,94 @@ impl Viewport3D {
         self.register();
     }
 
+    /// Shows the transform gizmo on a published mesh (`None` detaches it).
+    pub fn set_gizmo(&self, gizmo: Option<GizmoOptions>) {
+        self.with(|state| {
+            state.gizmo = gizmo;
+            state.gizmo_drag = None;
+            state.gizmo_hover = None;
+        });
+        self.redraw();
+    }
+
+    /// Gizmo drags: start, move and end with the target's local TRS. The mesh
+    /// moves live; commit it to the document on `End` (or revert with
+    /// `set_meshes`).
+    pub fn on_transform(&self, f: impl Fn(&Transform3D) + 'static) {
+        *self.callbacks.transform.borrow_mut() = Some(Box::new(f));
+        self.register();
+    }
+
+    fn emit_transform(&self, entity_id: &str, phase: TransformPhase, transform: &MeshTransform) {
+        if let Some(callback) = self.callbacks.transform.borrow().as_ref() {
+            callback(&Transform3D {
+                entity_id: entity_id.to_owned(),
+                phase,
+                position: transform.position.unwrap_or(glam::Vec3::ZERO),
+                rotation: transform.rotation.unwrap_or(glam::Vec3::ZERO),
+                scale: transform.scale.unwrap_or(glam::Vec3::ONE),
+            });
+        }
+    }
+
+    /// Gizmo handling for a pointer event; returns whether it took the event.
+    fn gizmo_pointer(&self, kind: PointerKind, button: PointerButton, point: Vec2) -> bool {
+        enum Outcome {
+            Ignored,
+            Taken,
+            Event(String, TransformPhase, MeshTransform),
+        }
+        let outcome = self.with(|state| {
+            let Some((options, transform)) = gizmo_target(state).map(|(options, transform)| (options.clone(), transform)) else { return Outcome::Ignored };
+            let origin = transform.position.unwrap_or(glam::Vec3::ZERO);
+            match kind {
+                PointerKind::Down if button == PointerButton::Left && state.gizmo_drag.is_none() => match gizmo::hit(&state.camera, options.mode, origin, point) {
+                    Some(axis) => {
+                        state.gizmo_drag = Some(GizmoDrag { axis, start_pointer: point, start: transform });
+                        Outcome::Event(options.target.clone(), TransformPhase::Start, transform)
+                    }
+                    None => Outcome::Ignored,
+                },
+                PointerKind::Move => match &state.gizmo_drag {
+                    Some(drag) => {
+                        let next = gizmo::dragged(&state.camera, &options, drag, point);
+                        if let Some(mesh) = state.meshes.iter_mut().find(|mesh| mesh.entity_id == options.target) {
+                            mesh.transform = Some(next);
+                        }
+                        state.scene.set_transform(&options.target, &next);
+                        Outcome::Event(options.target.clone(), TransformPhase::Move, next)
+                    }
+                    None => {
+                        let hover = gizmo::hit(&state.camera, options.mode, origin, point);
+                        if hover != state.gizmo_hover {
+                            state.gizmo_hover = hover;
+                            Outcome::Taken
+                        } else {
+                            Outcome::Ignored
+                        }
+                    }
+                },
+                PointerKind::Up | PointerKind::Cancel => match state.gizmo_drag.take() {
+                    Some(_) => Outcome::Event(options.target.clone(), TransformPhase::End, transform),
+                    None => Outcome::Ignored,
+                },
+                _ => Outcome::Ignored,
+            }
+        });
+        match outcome {
+            Some(Outcome::Event(id, phase, transform)) => {
+                self.emit_transform(&id, phase, &transform);
+                self.redraw();
+                true
+            }
+            Some(Outcome::Taken) => {
+                self.redraw();
+                false
+            }
+            _ => false,
+        }
+    }
+
     /// Runs damped camera motion until it settles (OrbitControls damping).
     fn animate(&self) {
         let host = self.host.clone();
@@ -947,6 +1066,9 @@ impl Viewport3D {
             },
             ViewportEvent::Pointer { kind, button, x, y, .. } => {
                 let point = Vec2::new(x as f32, y as f32);
+                if self.gizmo_pointer(kind, button, point) {
+                    return;
+                }
                 match kind {
                     PointerKind::Down => {
                         self.with(|state| {

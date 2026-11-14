@@ -212,3 +212,31 @@ fn display_units_overlay_badge_and_pick_on_press() {
     host.handle(pointer("plan", 2, 0, inside.x, inside.y));
     assert_eq!(picks.borrow().len(), 1, "no second pick on release");
 }
+
+#[test]
+fn the_gizmo_moves_its_target_and_reports_the_drag() {
+    use crate::viewport::gizmo::{GizmoMode, GizmoOptions, TransformPhase, HANDLE_PX};
+    let Some((host, _)) = host() else { return };
+    let view = host.add_3d("model");
+    view.set_meshes(vec![cube("box")]);
+    host.handle(ViewportEvent::Resized { id: "model".into(), width: 320.0, height: 240.0 });
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let log = events.clone();
+    view.on_transform(move |event| log.borrow_mut().push((event.phase, event.position)));
+    view.set_gizmo(Some(GizmoOptions::new("box", GizmoMode::Translate)));
+    let camera = view.camera().unwrap();
+    let center = camera.world_to_screen(glam::Vec3::ZERO).unwrap();
+    let tip = camera.world_to_screen(glam::Vec3::X * crate::viewport::gizmo::handle_length(&camera, glam::Vec3::ZERO)).unwrap();
+    let grab = center.lerp(tip, 0.6);
+    host.handle(pointer("model", 0, 0, f64::from(grab.x), f64::from(grab.y)));
+    let along = (tip - center).normalize() * HANDLE_PX * 0.5;
+    host.handle(pointer("model", 1, 0, f64::from(grab.x + along.x), f64::from(grab.y + along.y)));
+    host.handle(pointer("model", 2, 0, f64::from(grab.x + along.x), f64::from(grab.y + along.y)));
+    let events = events.borrow();
+    assert_eq!(events.iter().map(|(phase, _)| *phase).collect::<Vec<_>>(), [TransformPhase::Start, TransformPhase::Move, TransformPhase::End]);
+    let moved = events[2].1;
+    assert!(moved.x > 0.1 && moved.y.abs() < 1e-5 && moved.z.abs() < 1e-5, "{moved}");
+    // The drag did not orbit the camera.
+    assert_eq!(view.camera().unwrap().eye(), camera.eye());
+    host.flush();
+}
