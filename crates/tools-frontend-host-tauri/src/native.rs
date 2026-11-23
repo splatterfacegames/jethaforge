@@ -8,6 +8,45 @@ use tauri::{Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 struct HostState {
     registry: Mutex<Registry>,
     path: PathBuf,
+    /// WebView profile directory for the windows the plugin opens (`HostOptions`).
+    webview_data_directory: Option<PathBuf>,
+}
+
+/// Where the plugin keeps its files. The default is the app's own data
+/// directories, derived from the Tauri application identifier. An app that can
+/// run against scratch data (an isolated self-test, a second profile) sets
+/// these so that nothing is written into the user's real profile.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct HostOptions {
+    /// Directory for `panel-recovery.json`. Default:
+    /// `<app_local_data_dir>/tools-frontend-host`.
+    pub state_dir: Option<PathBuf>,
+    /// WebView profile (data) directory for the windows the plugin opens when a
+    /// panel is detached. Default: the platform's default profile for the app.
+    /// Give the same directory the app gives its main window: WebView2 windows
+    /// of one process must share a profile.
+    pub webview_data_directory: Option<PathBuf>,
+}
+
+impl HostOptions {
+    pub fn state_dir(mut self, directory: impl Into<PathBuf>) -> Self {
+        self.state_dir = Some(directory.into());
+        self
+    }
+
+    pub fn webview_data_directory(mut self, directory: impl Into<PathBuf>) -> Self {
+        self.webview_data_directory = Some(directory.into());
+        self
+    }
+
+    /// The recovery file, given the app's local data directory.
+    fn recovery_path(&self, app_local_data_dir: impl FnOnce() -> tauri::Result<PathBuf>) -> tauri::Result<PathBuf> {
+        let directory = match &self.state_dir {
+            Some(directory) => directory.clone(),
+            None => app_local_data_dir()?.join("tools-frontend-host"),
+        };
+        Ok(directory.join("panel-recovery.json"))
+    }
 }
 /// The live host identity returned by the registry's `bootstrap` exchange.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -143,6 +182,9 @@ async fn exchange<R: Runtime>(
                 builder = builder.additional_browser_args(arguments);
             }
         }
+        if let Some(directory) = &state.webview_data_directory {
+            builder = builder.data_directory(directory.clone());
+        }
         let created = builder.build();
         if let Err(error) = created {
             let mut registry = state
@@ -177,14 +219,15 @@ async fn exchange<R: Runtime>(
 
 /// Register on `tauri::Builder` and grant `tools-frontend-host:default` to main and host-*.
 pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    init_with(HostOptions::default())
+}
+
+/// Like [`init`], with the plugin's file locations chosen by the app.
+pub fn init_with<R: Runtime>(options: HostOptions) -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("tools-frontend-host")
         .invoke_handler(tauri::generate_handler![exchange])
-        .setup(|app, _| {
-            let path = app
-                .path()
-                .app_local_data_dir()?
-                .join("tools-frontend-host")
-                .join("panel-recovery.json");
+        .setup(move |app, _| {
+            let path = options.recovery_path(|| app.path().app_local_data_dir())?;
             let mut registry = Registry::default();
             if let Ok(bytes) = std::fs::read(&path) {
                 // Invalid interrupted writes are ignored; the app's registered IDs remain the fallback.
@@ -200,6 +243,7 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
             app.manage(HostState {
                 registry: Mutex::new(registry),
                 path,
+                webview_data_directory: options.webview_data_directory.clone(),
             });
             Ok(())
         })
@@ -224,6 +268,22 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_recovery_file_follows_the_state_directory_the_app_chose() {
+        let local = || Ok(PathBuf::from("local-data"));
+        assert_eq!(
+            HostOptions::default().recovery_path(local).unwrap(),
+            PathBuf::from("local-data").join("tools-frontend-host").join("panel-recovery.json")
+        );
+        // With a state directory the app's local data directory is not even looked up.
+        let options = HostOptions::default().state_dir("scratch").webview_data_directory("profile");
+        assert_eq!(
+            options.recovery_path(|| panic!("the default location must not be resolved")).unwrap(),
+            PathBuf::from("scratch").join("panel-recovery.json")
+        );
+        assert_eq!(options.webview_data_directory, Some(PathBuf::from("profile")));
+    }
     use std::cell::Cell;
     use std::{sync::{mpsc, Arc, TryLockError}, thread, time::Duration};
 
@@ -275,7 +335,7 @@ mod tests {
     }
 
 
-    fn test_state() -> HostState { HostState { registry: Mutex::new(Registry::default()), path: std::env::temp_dir().join(format!("host-lease-{}", uuid::Uuid::new_v4())) } }
+    fn test_state() -> HostState { HostState { registry: Mutex::new(Registry::default()), path: std::env::temp_dir().join(format!("host-lease-{}", uuid::Uuid::new_v4())), webview_data_directory: None } }
     fn binding(state: &Value) -> WindowHostBinding { WindowHostBinding { app_id: state["app_id"].as_str().unwrap().into(), project_id: state["project_id"].as_str().unwrap().into(), session_id: state["session_id"].as_str().unwrap().into(), window_id: state["window_id"].as_str().unwrap().into(), generation: state["generation"].as_u64().unwrap() as u32 } }
     fn boot(state: &HostState) -> WindowHostBinding {
         let response = state.registry.lock().unwrap().exchange("main", json!({"operation":"bootstrap","app_id":"app","project_id":"project","panel_ids":["editor"]})).unwrap();
@@ -362,7 +422,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("host-release-{}", uuid::Uuid::new_v4()));
         // A file where the recovery parent directory should be forces a real I/O error.
         std::fs::write(&path, b"blocked").unwrap();
-        let state = HostState { registry: Mutex::new(Registry::default()), path: path.join("recovery.json") };
+        let state = HostState { registry: Mutex::new(Registry::default()), path: path.join("recovery.json"), webview_data_directory: None };
         let mut registry = state.registry.lock().unwrap();
         let first = registry.exchange("main", json!({"operation":"bootstrap","app_id":"app","project_id":"p1","panel_ids":["editor"]})).unwrap();
         let mut release = first.clone(); release["operation"] = json!("end_session"); release["layout"] = json!("layout");
