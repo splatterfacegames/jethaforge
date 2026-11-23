@@ -9,10 +9,12 @@
 # Exit code: the number of failed checks.
 param(
     [Parameter(Mandatory)][string]$Exe,
-    [string]$OutDirectory = (Join-Path $PSScriptRoot '..\..\..\docs\evidence\slint-text-tools'),
+    [string]$OutDirectory,
     [string]$WorkDirectory = (Join-Path $env:TEMP 'ui-harness-spike')
 )
 $ErrorActionPreference = 'Stop'
+# Not a parameter default: Windows PowerShell 5.1 has no $PSScriptRoot there under -File.
+if (-not $OutDirectory) { $OutDirectory = Join-Path $PSScriptRoot '..\..\..\docs\evidence\slint-text-tools' }
 $harness = Split-Path $PSScriptRoot
 New-Item -ItemType Directory -Force -Path $OutDirectory, $WorkDirectory | Out-Null
 $arguments = '--words', '300', '--rows', '2000'
@@ -32,6 +34,10 @@ $failed += $LASTEXITCODE
 
 Write-Host "`n== Decorations: hover, click, the mark under the caret"
 & (Join-Path $PSScriptRoot 'spike-marks.ps1') -Exe $Exe -ReportPath (Join-Path $OutDirectory 'marks.txt')
+$failed += $LASTEXITCODE
+
+Write-Host "`n== Spell checking: squiggles, suggestions in the context menu, Ignore"
+& (Join-Path $PSScriptRoot 'spike-spell.ps1') -Exe $Exe -ReportPath (Join-Path $OutDirectory 'spell.txt')
 $failed += $LASTEXITCODE
 
 Write-Host "`n== NVDA"

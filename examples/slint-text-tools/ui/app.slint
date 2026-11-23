@@ -2,7 +2,7 @@
 // 50k-row segment grid with a target editor on the right. See
 // docs/slint-text-tools.md for what it measures.
 import { ListView } from "std-widgets.slint";
-import { Theme, WorkspaceShell, Label, Announcement, EditorMark, ProseEditor, MarkedText, TagChip, StatusBadge, SegmentStatus, ShellCommands } from "@jethaforge";
+import { Theme, WorkspaceShell, Label, Announcement, EditorMark, MenuEntry, ProseEditor, MarkedText, TagChip, StatusBadge, SegmentStatus, ShellCommands } from "@jethaforge";
 // The globals and structs the Rust side drives.
 export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame, SegmentStatus, EditorMark, MarkStyle } from "@jethaforge";
 
@@ -64,6 +64,11 @@ export component AppWindow inherits WorkspaceShell {
     out property <bool> grid-focused: grid-keys.has-focus;
 
     callback scene-edited(text: string);
+    /// Spelling: the scene's context menu opens at a byte offset; an item of it was chosen.
+    in property <[MenuEntry]> scene-context-items;
+    callback scene-context-opening(offset: int);
+    callback scene-context-action(action-id: string);
+    public function replace-in-scene(start: int, end: int, text: string) { scene.replace-range(start, end, text); }
     callback target-edited(text: string);
     /// The current row changed (from the grid or the keyboard).
     callback row-selected(index: int);
@@ -100,6 +105,9 @@ export component AppWindow inherits WorkspaceShell {
                 decorations: root.marks-on ? root.scene-decorations : [];
                 edited(text) => { root.scene-edited(text); }
                 mark-activated(target) => { root.mark-activated(target); }
+                context-items: root.scene-context-items;
+                context-menu-opening(offset) => { root.scene-context-opening(offset); }
+                context-action(action-id) => { root.scene-context-action(action-id); }
             }
         }
         Rectangle { width: 1px; background: Theme.color.border; }

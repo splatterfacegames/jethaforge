@@ -962,3 +962,55 @@ fn decorations_say_what_the_caret_is_in_and_can_be_activated() {
     type_text(&window, "!");
     assert_eq!(window.get_prose(), "The cat sat on teh mat [[note-1]]!");
 }
+
+#[test]
+fn spelling_suggestions_come_up_in_the_context_menu_and_fix_the_word() {
+    use crate::spell::{DictionaryChecker, SpellAction, SpellSession};
+    use std::rc::Rc;
+    let aff = "SET UTF-8\nTRY esianrtolcdugmphbyfvkwz\n";
+    let dic = "5\nthe\ncat\nsat\non\nmat\n";
+    let session = Rc::new(SpellSession::new(Box::new(DictionaryChecker::new("en-US", aff, dic).unwrap())));
+    let window = text_tools();
+    let text = "The cat sat on teh mat 猫";
+    window.set_prose(text.into());
+    let marks = session.marks(text);
+    assert_eq!(marks.iter().map(|mark| (mark.range.start, mark.range.end)).collect::<Vec<_>>(), [(15, 18)]);
+    window.set_decorations(crate::editor_marks!(&marks));
+    // The app fills the menu for the word the menu opens on.
+    let weak = window.as_weak();
+    let opening = session.clone();
+    window.on_context_opening(move |offset| {
+        let window = weak.unwrap();
+        let text = window.get_prose();
+        let items = opening.misspelling_at(&text, offset as usize).map(|range| opening.menu(&text[range])).unwrap_or_default();
+        window.set_context_items(crate::spell_menu!(&items));
+    });
+    window.invoke_focus_editor();
+    // On a correct word: only the editor's own items.
+    window.invoke_select(5, 5);
+    press(&window, Key::Menu);
+    settle();
+    assert_eq!(window.get_menu_offset(), 5);
+    assert!(ElementHandle::find_by_accessible_label(&window, "Undo").next().is_some());
+    assert!(ElementHandle::find_by_accessible_label(&window, "the").next().is_none());
+    press(&window, Key::Escape);
+    settle();
+    // On the misspelled one: its suggestions first.
+    window.invoke_select(16, 16);
+    press(&window, Key::Menu);
+    settle();
+    assert_eq!(window.get_menu_offset(), 16);
+    assert!(ElementHandle::find_by_accessible_label(&window, "the").next().is_some(), "the suggestion is offered");
+    assert!(ElementHandle::find_by_accessible_label(&window, "Ignore \u{201c}teh\u{201d}").next().is_some());
+    // The first item is the first suggestion: choose it.
+    press(&window, Key::Return);
+    settle();
+    let chosen = window.get_last_context().to_string();
+    assert_eq!(session.resolve(&chosen, 15..18), Some(SpellAction::Replace { range: 15..18, with: "the".into() }));
+    window.invoke_replace_range(15, 18, "the".into());
+    assert_eq!(window.get_prose(), "The cat sat on the mat 猫");
+    assert!(session.marks(&window.get_prose()).is_empty());
+    // One undo step puts the misspelling back.
+    window.invoke_undo();
+    assert_eq!(window.get_prose(), text);
+}

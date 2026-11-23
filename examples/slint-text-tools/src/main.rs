@@ -12,6 +12,8 @@
 //!   screenshots into `<dir>`, and quit.
 //! - `--quick`: with `--bench`, only the two typing phases (for scene-length sweeps).
 //! - `--hold <seconds>`: quit after that long (for scripted accessibility dumps).
+//! - `--spell <language>|off`: the scene's spell checking language (default `en-GB`, then
+//!   `en-US`, whichever the system has).
 //!
 //! What is measured and what still needs a person is in
 //! `docs/slint-text-tools.md`.
@@ -24,7 +26,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
-use tools_frontend_slint::marks::{self, Mark, MarkColors};
+use tools_frontend_slint::marks::{self, Mark, MarkColors, MarkKind};
+use tools_frontend_slint::spell::{SpellAction, SpellSession};
 use tools_frontend_slint::toasts::ToastManager;
 use tools_frontend_slint::{Action, Commands, Menu, MenuItem, ShellWindow, ThemeName};
 
@@ -42,11 +45,13 @@ pub struct Options {
     pub bench: Option<String>,
     pub quick: bool,
     pub hold: Option<u64>,
+    /// The language to spell check the scene in; `off` for none; empty for the default.
+    pub spell: String,
 }
 
 fn options() -> Options {
     let mut args = std::env::args().skip(1);
-    let mut options = Options { dark: false, rows: 50_000, words: 6_000, scene: "mixed".into(), chars: 20_000, bench: None, quick: false, hold: None };
+    let mut options = Options { dark: false, rows: 50_000, words: 6_000, scene: "mixed".into(), chars: 20_000, bench: None, quick: false, hold: None, spell: String::new() };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--dark" => options.dark = true,
@@ -57,6 +62,7 @@ fn options() -> Options {
             "--bench" => options.bench = args.next(),
             "--quick" => options.quick = true,
             "--hold" => options.hold = args.next().and_then(|value| value.parse().ok()),
+            "--spell" => options.spell = args.next().unwrap_or_default(),
             other => eprintln!("ignoring unknown argument {other}"),
         }
     }
@@ -141,6 +147,10 @@ pub struct App {
     pub toasts: ToastManager,
     dark: Cell<bool>,
     scene_marks: RefCell<Vec<Mark>>,
+    /// Spell checking for the scene, when the system has a checker for the language.
+    spell: Option<SpellSession>,
+    /// The misspelled word the scene's context menu was opened on.
+    spell_range: RefCell<Option<std::ops::Range<usize>>>,
     /// How long the last scene re-mark took (find the marks, build the styled text).
     pub last_mark_time: Cell<Duration>,
 }
@@ -153,10 +163,48 @@ impl App {
     /// Finds the scene's marks again and shows them. Called on every edit.
     pub fn remark_scene(&self, text: &str) {
         let started = Instant::now();
-        let found = data::find_marks(text);
+        let found = match &self.spell {
+            Some(session) => {
+                let mut found = data::find_structure(text);
+                // A glossary term is known vocabulary whatever the dictionary says of its words.
+                let mut terms: Vec<_> = found.iter().filter(|mark| mark.kind == MarkKind::Glossary).map(|mark| mark.range.clone()).collect();
+                terms.sort_by_key(|range| range.start);
+                let in_a_term = |range: &std::ops::Range<usize>| {
+                    let after = terms.partition_point(|term| term.start <= range.start);
+                    terms[after.saturating_sub(3)..after].iter().any(|term| range.end <= term.end)
+                };
+                found.extend(session.marks(text).into_iter().filter(|mark| !in_a_term(&mark.range)));
+                data::sort_marks(&mut found);
+                found
+            }
+            None => data::find_marks(text),
+        };
         self.window.set_scene_decorations(tools_frontend_slint::editor_marks!(&found));
         *self.scene_marks.borrow_mut() = found;
         self.last_mark_time.set(started.elapsed());
+    }
+
+    /// The scene's context menu is opening at `offset`: on a misspelled word, offer its corrections.
+    fn spelling_menu(&self, offset: usize) {
+        let text = self.window.get_scene_text();
+        let range = self.spell.as_ref().and_then(|session| session.misspelling_at(&text, offset));
+        let items = match (&self.spell, &range) {
+            (Some(session), Some(range)) => session.menu(&text[range.clone()]),
+            _ => Vec::new(),
+        };
+        self.window.set_scene_context_items(tools_frontend_slint::spell_menu!(&items));
+        *self.spell_range.borrow_mut() = range;
+    }
+
+    /// An item of the scene's context menu that is not the editor's own was chosen.
+    fn spelling_action(&self, action_id: &str) {
+        let (Some(session), Some(range)) = (&self.spell, self.spell_range.borrow().clone()) else { return };
+        match session.resolve(action_id, range) {
+            // One undoable edit; the editor reports it and the scene is marked again.
+            Some(SpellAction::Replace { range, with }) => self.window.invoke_replace_in_scene(range.start as i32, range.end as i32, with.into()),
+            Some(SpellAction::Recheck) => self.remark_scene(&self.window.get_scene_text()),
+            None => {}
+        }
     }
 
     fn remark_target(&self, text: &str) {
@@ -278,7 +326,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let toasts = tools_frontend_slint::install_toasts(&window);
     let colors = MarkColors::from(if options.dark { ThemeName::Dark } else { ThemeName::Light }.palette());
     let model = Rc::new(SegmentModel::new(segments, colors));
-    let app = Rc::new(App { window, model: model.clone(), toasts, dark: Cell::new(options.dark), scene_marks: RefCell::default(), last_mark_time: Cell::default() });
+    let spell = match options.spell.as_str() {
+        "off" => None,
+        "" => SpellSession::for_language("en-GB").or_else(|| SpellSession::for_language("en-US")),
+        language => SpellSession::for_language(language),
+    };
+    report.line(format!("spelling: {}", spell.as_ref().map(|session| session.language().to_owned()).unwrap_or_else(|| "no checker; a fixed list of typos".into())));
+    let app = Rc::new(App {
+        window,
+        model: model.clone(),
+        toasts,
+        dark: Cell::new(options.dark),
+        scene_marks: RefCell::default(),
+        spell,
+        spell_range: RefCell::default(),
+        last_mark_time: Cell::default(),
+    });
     let window = &app.window;
     window.set_theme(if options.dark { ThemeName::Dark } else { ThemeName::Light });
     window.set_commands(commands(&app));
@@ -308,6 +371,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
             app.remark_target(&text);
+        }
+    });
+    let weak = Rc::downgrade(&app);
+    window.on_scene_context_opening(move |offset| {
+        if let Some(app) = weak.upgrade() {
+            app.spelling_menu(offset.max(0) as usize);
+        }
+    });
+    let weak = Rc::downgrade(&app);
+    window.on_scene_context_action(move |action_id| {
+        if let Some(app) = weak.upgrade() {
+            app.spelling_action(&action_id);
         }
     });
     let weak = Rc::downgrade(&app);

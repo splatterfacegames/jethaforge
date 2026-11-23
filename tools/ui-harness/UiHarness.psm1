@@ -15,8 +15,8 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 
-if (-not ('UiHarness.Native4' -as [type])) {
-    Add-Type -Namespace UiHarness -Name Native4 -MemberDefinition @'
+if (-not ('UiHarness.Native5' -as [type])) {
+    Add-Type -Namespace UiHarness -Name Native5 -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential)]
 public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
 [StructLayout(LayoutKind.Sequential)]
@@ -96,7 +96,10 @@ public static void Click(uint targetProcess, int x, int y, bool right) {
     if (ForegroundProcess() != targetProcess || owner != targetProcess) {
         throw new InvalidOperationException("the point to click is not on the app under test; no click was sent");
     }
-    SetCursorPos(x, y);
+    // As a hand does it: the pointer arrives, then the button goes down. A press in the same
+    // instant as the jump is lost by a Slint popup that has not yet seen the pointer.
+    MoveTo(targetProcess, x, y);
+    System.Threading.Thread.Sleep(80);
     INPUT[] inputs = new INPUT[2];
     inputs[0].type = 0; inputs[0].u.mi.dwFlags = right ? 0x0008u : 0x0002u;
     inputs[1].type = 0; inputs[1].u.mi.dwFlags = right ? 0x0010u : 0x0004u;
@@ -314,7 +317,7 @@ function Stop-HarnessApp {
 
 function Test-HarnessForeground {
     param([Parameter(Mandatory)]$App)
-    return [UiHarness.Native4]::ForegroundProcess() -eq [uint32]$App.Process.Id
+    return [UiHarness.Native5]::ForegroundProcess() -eq [uint32]$App.Process.Id
 }
 
 # Brings the app's window to the front, without sending any input to whatever is there now.
@@ -322,7 +325,7 @@ function Set-HarnessForeground {
     param([Parameter(Mandatory)]$App)
     for ($try = 0; $try -lt 10; $try++) {
         if (Test-HarnessForeground $App) { return }
-        [UiHarness.Native4]::Activate($App.Hwnd) | Out-Null
+        [UiHarness.Native5]::Activate($App.Hwnd) | Out-Null
         Start-Sleep -Milliseconds 200
     }
     if (-not (Test-HarnessForeground $App)) { throw 'could not bring the app to the foreground (is the session locked, or another window on top and refusing?)' }
@@ -370,10 +373,10 @@ function Send-HarnessKeys {
             Assert-HarnessCanType $App
             $down = New-Object System.Collections.Stack
             try {
-                foreach ($vk in $keys) { [UiHarness.Native4]::Key($App.Process.Id, $vk, $true, ($script:Extended -contains $vk)); $down.Push($vk) }
+                foreach ($vk in $keys) { [UiHarness.Native5]::Key($App.Process.Id, $vk, $true, ($script:Extended -contains $vk)); $down.Push($vk) }
             } finally {
                 # Whatever went down comes up again, also when the guard stopped the chord half way.
-                while ($down.Count) { $vk = $down.Pop(); [UiHarness.Native4]::Key($App.Process.Id, $vk, $false, ($script:Extended -contains $vk)) }
+                while ($down.Count) { $vk = $down.Pop(); [UiHarness.Native5]::Key($App.Process.Id, $vk, $false, ($script:Extended -contains $vk)) }
             }
             Start-Sleep -Milliseconds $script:KeyDelayMs
         }
@@ -387,7 +390,7 @@ function Send-HarnessRomaji {
     foreach ($ch in $Text.ToCharArray()) {
         Assert-HarnessCanType $App
         $vk = if ($ch -eq ' ') { 0x20 } else { Get-HarnessVirtualKey ([string]$ch) }
-        [UiHarness.Native4]::Key($App.Process.Id, $vk, $true, $false); [UiHarness.Native4]::Key($App.Process.Id, $vk, $false, $false)
+        [UiHarness.Native5]::Key($App.Process.Id, $vk, $true, $false); [UiHarness.Native5]::Key($App.Process.Id, $vk, $false, $false)
         Start-Sleep -Milliseconds $script:KeyDelayMs
     }
 }
@@ -397,7 +400,7 @@ function Send-HarnessText {
     param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][string]$Text)
     foreach ($ch in $Text.ToCharArray()) {
         Assert-HarnessCanType $App
-        [UiHarness.Native4]::Unicode($App.Process.Id, $ch, $true); [UiHarness.Native4]::Unicode($App.Process.Id, $ch, $false)
+        [UiHarness.Native5]::Unicode($App.Process.Id, $ch, $true); [UiHarness.Native5]::Unicode($App.Process.Id, $ch, $false)
         Start-Sleep -Milliseconds $script:KeyDelayMs
     }
 }
@@ -411,7 +414,7 @@ function Send-HarnessClick {
     if ($box.IsEmpty) { throw "'$($Element.Current.Name)' has no place on screen to click" }
     $x = if ($OffsetX -ge 0) { [int]($box.Left + $OffsetX) } else { [int]($box.Left + $box.Width / 2) }
     $y = if ($OffsetY -ge 0) { [int]($box.Top + $OffsetY) } else { [int]($box.Top + $box.Height / 2) }
-    [UiHarness.Native4]::Click($App.Process.Id, $x, $y, [bool]$Right)
+    [UiHarness.Native5]::Click($App.Process.Id, $x, $y, [bool]$Right)
     Start-Sleep -Milliseconds 150
 }
 
@@ -444,7 +447,7 @@ function Get-HarnessTextRectangle {
 function Send-HarnessMouse {
     param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][int]$X, [Parameter(Mandatory)][int]$Y, [switch]$Click, [switch]$Right)
     Assert-HarnessCanType $App
-    if ($Click -or $Right) { [UiHarness.Native4]::Click($App.Process.Id, $X, $Y, [bool]$Right) } else { [UiHarness.Native4]::MoveTo($App.Process.Id, $X, $Y) }
+    if ($Click -or $Right) { [UiHarness.Native5]::Click($App.Process.Id, $X, $Y, [bool]$Right) } else { [UiHarness.Native5]::MoveTo($App.Process.Id, $X, $Y) }
     Start-Sleep -Milliseconds 200
 }
 
@@ -562,16 +565,16 @@ $script:WM_IME_CONTROL = 0x0283
 function Get-HarnessLayout {
     param([Parameter(Mandatory)]$App)
     [uint32]$owner = 0
-    $thread = [UiHarness.Native4]::GetWindowThreadProcessId($App.Hwnd, [ref]$owner)
-    [UiHarness.Native4]::GetKeyboardLayout($thread)
+    $thread = [UiHarness.Native5]::GetWindowThreadProcessId($App.Hwnd, [ref]$owner)
+    [UiHarness.Native5]::GetKeyboardLayout($thread)
 }
 
 # Open state and conversion mode of the IME on the app's window (IMM).
 function Get-HarnessImeState {
     param([Parameter(Mandatory)]$App)
-    $ime = [UiHarness.Native4]::ImmGetDefaultIMEWnd($App.Hwnd)
-    $open = [UiHarness.Native4]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]5, [IntPtr]::Zero).ToInt64()
-    $mode = [UiHarness.Native4]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]1, [IntPtr]::Zero).ToInt64()
+    $ime = [UiHarness.Native5]::ImmGetDefaultIMEWnd($App.Hwnd)
+    $open = [UiHarness.Native5]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]5, [IntPtr]::Zero).ToInt64()
+    $mode = [UiHarness.Native5]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]1, [IntPtr]::Zero).ToInt64()
     $layout = (Get-HarnessLayout $App).ToInt64() -band 0xFFFF
     [pscustomobject]@{ Language = ('{0:x4}' -f $layout); Open = ($open -ne 0); ConversionMode = $mode; Hiragana = (($mode -band 0x1) -ne 0 -and ($mode -band 0x2) -eq 0) }
 }
@@ -590,14 +593,14 @@ function Enable-HarnessJapaneseIme {
     if (-not (Test-HarnessJapaneseIme)) { throw 'the Japanese keyboard layout (0411) is not installed for this user: add Japanese under Settings > Time & language > Language & region' }
     Set-HarnessForeground $App
     if ($App.OriginalLayout -eq [IntPtr]::Zero) { $App.OriginalLayout = Get-HarnessLayout $App }
-    $japanese = [UiHarness.Native4]::LoadKeyboardLayout('00000411', 1)
-    [UiHarness.Native4]::PostMessage($App.Hwnd, $script:WM_INPUTLANGCHANGEREQUEST, [IntPtr]::Zero, $japanese) | Out-Null
+    $japanese = [UiHarness.Native5]::LoadKeyboardLayout('00000411', 1)
+    [UiHarness.Native5]::PostMessage($App.Hwnd, $script:WM_INPUTLANGCHANGEREQUEST, [IntPtr]::Zero, $japanese) | Out-Null
     $switched = Wait-Harness -TimeoutMs 3000 -Until { ((Get-HarnessLayout $App).ToInt64() -band 0xFFFF) -eq 0x0411 }
     if (-not $switched) { throw 'the window did not switch to the Japanese layout' }
-    $ime = [UiHarness.Native4]::ImmGetDefaultIMEWnd($App.Hwnd)
+    $ime = [UiHarness.Native5]::ImmGetDefaultIMEWnd($App.Hwnd)
     # IMC_SETOPENSTATUS, then IMC_SETCONVERSIONMODE: native + full shape + roman = hiragana by romaji.
-    [UiHarness.Native4]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]6, [IntPtr]1) | Out-Null
-    [UiHarness.Native4]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]2, [IntPtr]0x19) | Out-Null
+    [UiHarness.Native5]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]6, [IntPtr]1) | Out-Null
+    [UiHarness.Native5]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]2, [IntPtr]0x19) | Out-Null
     Start-Sleep -Milliseconds 300
     Get-HarnessImeState $App
 }
@@ -605,10 +608,10 @@ function Enable-HarnessJapaneseIme {
 function Disable-HarnessJapaneseIme {
     param([Parameter(Mandatory)]$App)
     if ($App.Process.HasExited) { return }
-    $ime = [UiHarness.Native4]::ImmGetDefaultIMEWnd($App.Hwnd)
-    [UiHarness.Native4]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]6, [IntPtr]::Zero) | Out-Null
+    $ime = [UiHarness.Native5]::ImmGetDefaultIMEWnd($App.Hwnd)
+    [UiHarness.Native5]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]6, [IntPtr]::Zero) | Out-Null
     if ($App.OriginalLayout -ne [IntPtr]::Zero) {
-        [UiHarness.Native4]::PostMessage($App.Hwnd, $script:WM_INPUTLANGCHANGEREQUEST, [IntPtr]::Zero, $App.OriginalLayout) | Out-Null
+        [UiHarness.Native5]::PostMessage($App.Hwnd, $script:WM_INPUTLANGCHANGEREQUEST, [IntPtr]::Zero, $App.OriginalLayout) | Out-Null
         Start-Sleep -Milliseconds 200
     }
 }

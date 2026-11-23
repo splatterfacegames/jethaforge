@@ -208,6 +208,11 @@ export component ProseEditor inherits Rectangle {
     /// and Find. Choosing one calls `context-action` with its `action-id`.
     in property <[MenuEntry]> context-items;
     callback context-action(action-id: string);
+    /// The context menu is about to open for the text at `offset` (a byte
+    /// offset: where the right click was, or the caret when it is opened from
+    /// the keyboard). Set `context-items` here for what is at that place, such
+    /// as the suggestions for a misspelled word.
+    callback context-menu-opening(offset: int);
     /// The find bar (Ctrl+F, Ctrl+H for replace). The app may open it and set
     /// the query; the editor does the searching.
     in-out property <bool> find-open: false;
@@ -345,7 +350,17 @@ export component ProseEditor inherits Rectangle {
         else { self.context-action(action-id); }
     }
     /// Shows the context menu at a point of the window.
-    public function show-context-menu(x: length, y: length) { menu.show(x, y); }
+    public function show-context-menu(x: length, y: length) {
+        self.context-menu-opening(input.cursor-position-byte-offset);
+        menu.show(x, y);
+    }
+    // A right click outside the selection moves the caret to it, as everywhere else; inside
+    // the selection it leaves the selection for Cut and Copy.
+    function caret-to-click(offset: int) {
+        if (!input.has-selection || offset < self.selection-start || offset > self.selection-end) {
+            self.set-selection-offsets(offset, offset);
+        }
+    }
 
     private property <int> selection-start: min(input.cursor-position-byte-offset, input.anchor-position-byte-offset);
     private property <int> selection-end: max(input.cursor-position-byte-offset, input.anchor-position-byte-offset);
@@ -428,8 +443,12 @@ export component ProseEditor inherits Rectangle {
                 if (event.kind == PointerEventKind.down) {
                     input.focus();
                     if (event.button == PointerEventButton.right) {
-                        root.show-context-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        root.caret-to-click(input.byte-offset-at({ x: self.mouse-x - input.x, y: self.mouse-y - input.y }));
                     }
+                }
+                // The menu opens when the button comes up, as on Windows.
+                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                    root.show-context-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 }
             }
             if root.text == "" && !root.composing && root.placeholder != "": Text {

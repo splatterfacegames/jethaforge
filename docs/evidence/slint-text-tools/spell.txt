@@ -1,0 +1,25 @@
+﻿PASS  the misspelled word is on screen
+PASS  the system's checker marks the misspelled word
+PASS  a right click on it opens the context menu
+PASS  the menu offers the correction
+PASS  and to ignore the word
+PASS  and to add it to the dictionary
+PASS  above the editor's own items
+PASS  choosing it corrects that word
+PASS  and nothing else
+PASS  the menu closes
+PASS  one Ctrl+Z puts the misspelling back
+PASS  a right click on a correct word opens the menu
+PASS  with no spelling items
+PASS  a second misspelled word is on screen
+PASS  it is marked
+PASS  its menu offers to ignore it
+PASS  after Ignore the word is no longer marked
+PASS  and the text is unchanged
+PASS  the other misspelling still is
+PASS  Japanese and a misspelled word were typed at the start
+PASS  the typed misspelling is marked as it is typed
+PASS  the Japanese is on screen
+PASS  the Japanese is not marked
+
+23 passed, 0 failed

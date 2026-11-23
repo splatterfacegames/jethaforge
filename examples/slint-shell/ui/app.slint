@@ -118,7 +118,7 @@ export component AppWindow inherits WorkspaceShell {
                     Label { x: 10px; text: "Right-click here for a context menu"; color: Theme.color.text-muted; }
                     TouchArea {
                         pointer-event(event) => {
-                            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
                                 root.context-menu(context-area.absolute-position.x + self.mouse-x, context-area.absolute-position.y + self.mouse-y);
                             }
                         }

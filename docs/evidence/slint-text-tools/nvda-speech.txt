@@ -4,7 +4,7 @@
 [the first line is read] press ctrl+home
     The harbour master ignored the weather glass. The tide repaired what 
 [moving by character reads the character] press right
-    English (not supported), e
+    English (not supported), h
 [moving by word reads the word arrived at] press ctrl+right
     harbour 
     Glossary: harbour master
@@ -12,13 +12,13 @@
     the keeper had promised without saying a word about it. The tide 
     Glossary: keeper
 [a typed character is echoed] press ctrl+home, type 'q'
-    the keeper had promised without saying a word about it. The tide 
+    The harbour master ignored the weather glass. The tide repaired what 
     q
 [a selection is read] press shift+left
     q,  selected
 [delete the typed character] press backspace
-    space
-    t,  unselected
+    blank
+    T,  unselected
 [caret to the start again] press ctrl+home
     The harbour master ignored the weather glass. The tide repaired what 
 [entering a glossary term announces it] press right x5
@@ -79,7 +79,6 @@
     Toggle theme
 [Esc closes the palette] press esc
     Segment grid, grouping, Arrow keys move between segments, Enter edits the target
-    New notification from Discord, ⁨TiM⁩ (⁨PR Bois⁩), So lads. Reality check. 😭  That iOS conference in Melbourne I’ve been going to since 2010. The main organizer is a lecturer from UTAS in Hobart called Tony.  I caught up with Tony in Sydney in July for a special conference sponsored by Apple (which we now know was a deliberate “Get ready for iPhone Duo” event).  I just got a message today that Tony was diagnosed with an aggressive form of cancer 3 weeks ago and they’re projecting he only has a few weeks to live.  We’ve been asked to give him a “farewell message”. (They didn’t word it that way but… yeah).. 1 of 1, window
 [a menu button is announced] focus 'File'
     Application menus, grouping
     File, button
@@ -111,6 +110,5 @@
     The harbour master ignored the weather glass. The tide repaired what 
     harbour master selected
 [a toast is read] press f12
-    Glossary under the caret: harbour master
     Dismiss
     Glossary under the caret: harbour master

@@ -370,7 +370,9 @@ the measurements, the limits and the fork changes still wanted.
   **The context menu** (right click, the Menu key, Shift+F10) has Undo, Redo,
   Cut, Copy, Paste, Select all and Find. Put the app's own entries above
   them with `context-items: [MenuEntry]`; choosing one calls
-  `context-action(action-id)`.
+  `context-action(action-id)`. A right click outside the selection moves the
+  caret to it first, and `context-menu-opening(offset)` is called before the
+  menu shows, so the items can be for what is at that place.
   To change the text from code, call `replace-selection(text)` or
   `replace-range(start, end, text)`: each is one undoable step that leaves
   the caret after the inserted text and calls `edited`. Assigning `text`
@@ -391,6 +393,26 @@ the measurements, the limits and the fork changes still wanted.
   The older `marks` + `marks-text` + `show-marks` (a `StyledText` under the
   text) still works but costs a second layout of the text and can only
   underline; prefer decorations.
+- **Spell checking** is `tools_frontend_slint::spell`. Hold a
+  `SpellSession::for_language("en-GB")` per editor (`None` when the system
+  has no checker for the language). In `edited`, add `session.marks(text)`
+  to the editor's decorations: they are squiggles labelled "Spelling: word",
+  and only the paragraphs that changed are checked again. In
+  `context-menu-opening(offset)`, set `context-items` to
+  `spell_menu!(&session.menu(word))` for the word at
+  `session.misspelling_at(text, offset)`: up to five corrections, "Add to
+  the dictionary" and "Ignore". In `context-action`, `session.resolve(id,
+  range)` says what to do: `Replace` (call `replace-range`, one undo step)
+  or `Recheck` (mark the text again). On Windows the checker is the
+  system's (`ISpellChecker`, with the user's own dictionary, which "Add"
+  writes to). Elsewhere it is a Hunspell dictionary (`<lang>.aff` and
+  `.dic`) found in the usual system directories or `DICPATH`;
+  `DictionaryChecker::from_directories` reads one an app ships. Text in
+  scripts without word spaces (Japanese, Chinese, Korean, Thai) is never
+  given to a checker, so Japanese in an English document is not flagged.
+  One language per session: a document in two spaced languages (English and
+  French) is checked as the one. `examples/slint-text-tools` shows the
+  wiring.
 - `marks::{Mark, MarkKind, MarkColors, styled, mark_at, shift_marks}`: QA
   squiggles, glossary hits, links and tags as byte ranges over plain text.
   `styled()` builds the `styled-text` that `ProseEditor.marks` and

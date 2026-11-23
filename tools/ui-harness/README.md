@@ -159,7 +159,7 @@ exit (Complete-Harness -Path report.txt)
 | `Send-HarnessKeys` | Real key presses for chords. Names: letters, digits, `enter`, `esc`, `space`, `tab`, `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`, arrows, `f1`..`f12`, `convert`, `nonconvert`, with `ctrl`, `alt`, `shift`, `win`. |
 | `Send-HarnessRomaji` | Letters as key presses, for the IME to compose. |
 | `Send-HarnessText` | Any text as Unicode characters, bypassing layout and IME. |
-| `Send-HarnessClick` | A real mouse click on an element (`-Right` for the context menu). Refused unless the point is on the app under test. |
+| `Send-HarnessClick` | A real mouse click on an element (`-Right` for the context menu). The pointer moves there first and the button follows 80 ms later, as a hand does. Refused unless the point is on the app under test. |
 | `Send-HarnessMouse` | Moves the real pointer to a screen point (hover), or clicks there with `-Click`. Same guard. |
 | `Get-HarnessTextRectangle` | Where a piece of a text field's text is on screen, to hover or click it. |
 | `Find-HarnessElement(s)`, `Get-HarnessElements` | Elements by name, name wildcard and control type. |

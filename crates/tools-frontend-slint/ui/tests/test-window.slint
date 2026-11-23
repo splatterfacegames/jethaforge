@@ -112,6 +112,9 @@ export component TextToolsTestWindow inherits WorkspaceShell {
     in property <[EditorMark]> decorations <=> editor.decorations;
     out property <string> caret-mark: editor.caret-mark;
     in-out property <string> activated-mark;
+    in-out property <int> menu-offset: -1;
+    callback context-opening(offset: int);
+    public function undo() { editor.undo(); }
     public function activate-mark() { editor.activate-mark(); }
     in-out property <string> last-context;
     public function open-find(replace: bool) { editor.open-find(replace); }
@@ -138,6 +141,7 @@ export component TextToolsTestWindow inherits WorkspaceShell {
             placeholder: "Start writing";
             edited => { root.edits += 1; }
             context-action(action-id) => { root.last-context = action-id; }
+            context-menu-opening(offset) => { root.menu-offset = offset; root.context-opening(offset); }
             mark-activated(target) => { root.activated-mark = target; }
         }
     }
