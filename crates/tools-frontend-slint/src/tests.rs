@@ -1208,3 +1208,17 @@ fn backspace_removes_an_emoji_of_several_characters_whole() {
     window.invoke_undo();
     assert_eq!(window.get_prose(), format!("ab{family}"), "as one undo step");
 }
+
+#[test]
+fn a_text_field_names_the_input_that_takes_the_focus() {
+    i_slint_backend_testing::init_no_event_loop();
+    let window = TestWindow::new().unwrap();
+    window.install_runtime();
+    // The group and the input inside it both carry the label; a screen reader reads the input.
+    let named: Vec<_> = ElementHandle::find_by_accessible_label(&window, "Project name").collect();
+    assert!(
+        named.iter().any(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput)),
+        "roles with the label: {:?}",
+        named.iter().map(|element| element.accessible_role()).collect::<Vec<_>>()
+    );
+}

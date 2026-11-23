@@ -261,6 +261,11 @@ export component TextField inherits FieldFrame {
             read-only: root.read-only;
             input-type: root.input-type;
             single-line: true;
+            // The element with the focus has to carry the name: a screen reader reads that
+            // one, not the group around it.
+            accessible-label: root.label;
+            accessible-placeholder-text: root.placeholder;
+            accessible-description: root.frame-message;
             color: Theme.color.text;
             selection-background-color: Theme.color.accent-subtle;
             selection-foreground-color: Theme.color.text;
@@ -332,6 +337,9 @@ export component TextArea inherits FieldFrame {
             read-only: root.read-only;
             single-line: false;
             wrap: TextWrap.word-wrap;
+            accessible-label: root.label;
+            accessible-placeholder-text: root.placeholder;
+            accessible-description: root.frame-message;
             color: Theme.color.text;
             selection-background-color: Theme.color.accent-subtle;
             selection-foreground-color: Theme.color.text;
