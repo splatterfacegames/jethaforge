@@ -6,6 +6,8 @@
 //! - `--dark`: start in the dark theme.
 //! - `--rows <n>`: segment count (default 50000).
 //! - `--words <n>`: scene length in words (default 6000).
+//! - `--scene japanese|paragraph|paragraph-ja` with `--chars <n>` (default 20000): a Japanese
+//!   scene with no spaces, or one paragraph (English or Japanese) with no line break.
 //! - `--bench <dir>`: run the automated measurements, write `report.txt` and
 //!   screenshots into `<dir>`, and quit.
 //! - `--quick`: with `--bench`, only the two typing phases (for scene-length sweeps).
@@ -33,6 +35,10 @@ pub struct Options {
     pub dark: bool,
     pub rows: usize,
     pub words: usize,
+    /// `mixed` (the default), `japanese`, `paragraph` or `paragraph-ja`.
+    pub scene: String,
+    /// Length of the scenes that are sized in characters.
+    pub chars: usize,
     pub bench: Option<String>,
     pub quick: bool,
     pub hold: Option<u64>,
@@ -40,12 +46,14 @@ pub struct Options {
 
 fn options() -> Options {
     let mut args = std::env::args().skip(1);
-    let mut options = Options { dark: false, rows: 50_000, words: 6_000, bench: None, quick: false, hold: None };
+    let mut options = Options { dark: false, rows: 50_000, words: 6_000, scene: "mixed".into(), chars: 20_000, bench: None, quick: false, hold: None };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--dark" => options.dark = true,
             "--rows" => options.rows = args.next().and_then(|value| value.parse().ok()).unwrap_or(options.rows),
             "--words" => options.words = args.next().and_then(|value| value.parse().ok()).unwrap_or(options.words),
+            "--scene" => options.scene = args.next().unwrap_or(options.scene),
+            "--chars" => options.chars = args.next().and_then(|value| value.parse().ok()).unwrap_or(options.chars),
             "--bench" => options.bench = args.next(),
             "--quick" => options.quick = true,
             "--hold" => options.hold = args.next().and_then(|value| value.parse().ok()),
@@ -241,7 +249,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut report = bench::Report::default();
 
     let started = Instant::now();
-    let scene = data::scene(options.words);
+    let scene = match options.scene.as_str() {
+        "japanese" => data::scene_japanese(options.chars),
+        "paragraph" => data::one_paragraph(options.chars, false),
+        "paragraph-ja" => data::one_paragraph(options.chars, true),
+        _ => data::scene(options.words),
+    };
     report.line(format!(
         "scene: {} words, {} chars, {} bytes, {} paragraphs (generated in {:.1} ms)",
         scene.split_whitespace().count(),

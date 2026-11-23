@@ -359,6 +359,10 @@ the measurements, the limits and the fork changes still wanted.
   `composing` is true the composing text (`preedit-text`) is not in `text`
   yet, and the offsets are where it will be inserted. Tab moves the focus
   (it can't be typed) and coming back by Tab keeps the caret where it was.
+  To change the text from code, call `replace-selection(text)` or
+  `replace-range(start, end, text)`: each is one undoable step that leaves
+  the caret after the inserted text and calls `edited`. Assigning `text`
+  loads a new document and clears the undo history.
 - `marks::{Mark, MarkKind, MarkColors, styled, mark_at, shift_marks}`: QA
   squiggles, glossary hits, links and tags as byte ranges over plain text.
   `styled()` builds the `styled-text` that `ProseEditor.marks` and

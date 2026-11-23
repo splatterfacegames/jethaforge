@@ -151,6 +151,11 @@ the grid, the palette and the menus said nothing as the highlight moved
 (`ProseEditor`). After the fixes: `cargo test --workspace --locked` 181
 passed; the run above.
 
+Rerun on the repinned build (`jethac/slint` `cf25089`, branch
+`slint/repin-text-fork`): IME 17 and 11 pass, NVDA 44 of 44 with no known
+gap left (Ctrl+Right now reads the word arrived at);
+`cargo test --workspace --locked` 182 passed; clippy `-D warnings` clean.
+
 ### Not done, and why
 
 - **Parts of the old manual list with no automated check yet:** the IME
@@ -169,16 +174,49 @@ Shell gaps reported by `byron` and `housecat` are implemented here as PRs.
 | Request | From | State |
 | --- | --- | --- |
 | Consumer builds fail unless they use this crate's lockfile; pin the fragile versions or document it | housecat | Answered and documented (crate README, "Depending on the crate from another repository"). Cause: a lockfile shared with Tauri pairs `prettyplease` 0.2 with `syn` 3 under `bindgen`, and splits the `windows` version under `wgpu-hal`. Not fixable by pins in this crate. Evidence: a scratch standalone consumer with no lockfile ran `cargo build` to `Finished` on Windows; `bindgen` 0.73.2 alone compiles with prettyplease 0.3.0 + syn 3.0.10 and with 0.2.37 + 2.0.119, and fails with 0.2.37 + 3.0.10. |
-| Insert at the caret that keeps undo (`replace-selection`, `replace-range`) | housecat, byron | Written and tested in the fork branch; reaches the apps with the repin PR. |
-| Typing lag on long scenes; inputs for the fix (scene sizes, one long paragraph, CJK) | byron | Paragraph reuse written and unit tested in the fork branch; typing sweep before and after still to run. |
+| Insert at the caret that keeps undo (`replace-selection`, `replace-range`) | housecat, byron | Done in `jethac/slint` PR #80 and on `ProseEditor`; in the repin PR. |
+| Typing lag on long scenes; inputs for the fix (scene sizes, one long paragraph, CJK) | byron | Done in `jethac/slint` PR #80: 12,000 words from about 101 ms a key to about 17, Japanese 20,000 characters from 89 to 14. One 5,000-character Japanese paragraph is unchanged at about 24. `typing-before-after.txt`. |
+| Harness lock taken over while its holder was alive | housecat (found), jethaforge | Fixed in `627fcdc`: takeover needs the lock to be over ten minutes old as well. Why the holder process was not visible to the other lane is not known. |
+| `powershell -File` does not pass an argument array from Git Bash | byron | Documented in the harness README. |
 | Toast text wraps in the middle of a word | byron | Fixed on `tools/ui-harness` (`ToastCard` used char-wrap). |
 | `Label` has no wrap; subtle danger and warning tokens or a banner | byron | README note added; tokens or `Banner` not started. |
 | Deleting an inline tag as one unit | housecat | Noted; shell work in `ProseEditor`; not started, wanted before Housecat's editor slice. |
+
+## Fork work (`jethac/slint`), approved by the coordinator 2026-11-23
+
+Branch `text/undoable-insert-incremental-shaping`, PR
+[jethac/slint#80](https://github.com/jethac/slint/pull/80), tip `cf25089`.
+Not merged into the fork's master; jethaForge pins the commit.
+
+| Change | Tests run on Windows |
+| --- | --- |
+| Reuse the shaped paragraphs an edit leaves alone | `cargo test -p i-slint-core --lib`: 504 pass (3 new) |
+| `TextInput.replace-selection()`, `replace-range()`; a replacement is one undo step; redo leaves the caret after the text | Rust driver, `SLINT_TEST_FILTER=text/`: 50 cases pass (new `replace_selection.slint`); interpreter driver: 46 pass |
+| Ctrl+Right goes to the start of the next word on Windows | new `word_move.slint`, in the 50; `widgets/lineedit`, `textedit`, `spinbox` pass in four styles |
+
+Not run for the fork: the C++, Node and Python drivers, the full suites, and
+any platform but Windows.
+
+Typing sweep, before and after, back to back (`typing-before-after.txt`;
+median ms per key, handling + next frame, marks on):
+
+```text
+scene                               before          after
+2,000 words                         12.6 + 15.7     3.4 + 7.0
+6,000 words                         28.5 + 30.9     4.4 + 5.6
+12,000 words                        50.8 + 50.3     9.0 + 8.4
+Japanese, 20,000 chars              43.9 + 45.3     6.1 + 7.8
+one English paragraph, 5,000 chars   4.5 + 7.4      3.9 + 6.6
+one Japanese paragraph, 5,000 chars  9.4 + 13.6     9.9 + 13.8
+```
 
 ## Pull requests
 
 | PR | Branch | State |
 | --- | --- | --- |
 | [#66](https://github.com/splatterfacegames/jethaforge/pull/66) | `slint/text-tools` | Merged 2026-11-23 with the coordinator's OK, CI green on all five jobs. Main is `f32c66fa7da728abe58bead6c12b682ee2d779b0`; the branch is deleted. |
+
+| [#67](https://github.com/splatterfacegames/jethaforge/pull/67) | `tools/ui-harness` | Open. The IME and NVDA harness, `Announcement`, the Tab fix, toast wrapping. Coordinator has OK'd merging once CI is green. |
+| repin PR | `slint/repin-text-fork` | Stacked on #67. Pins `jethac/slint` `cf25089`, adds `ProseEditor.replace-selection` and `replace-range`. |
 
 Apps pin the shell by git revision: main `f32c66f` or later.

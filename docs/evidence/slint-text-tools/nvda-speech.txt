@@ -6,7 +6,7 @@
 [moving by character reads the character] press right
     English (not supported), h
 [moving by word reads the word arrived at] press ctrl+right
-    The 
+    harbour 
 [moving by line reads the line] press down
     the keeper had promised without saying a word about it. The tide 
 [a typed character is echoed] press ctrl+home, type 'q'
@@ -71,5 +71,5 @@
     Scene text, edit, The harbour master ignored the weather glass. The tide repaired what 
     harbour master selected
 [a toast is read] press f12
-    Glossary under the caret: harbour master
     Dismiss
+    Glossary under the caret: harbour master

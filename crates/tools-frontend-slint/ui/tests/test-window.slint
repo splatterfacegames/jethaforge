@@ -100,6 +100,8 @@ export component TextToolsTestWindow inherits WorkspaceShell {
     in-out property <string> last-link;
     public function focus-editor() { editor.focus-input(); }
     public function select(anchor: int, focus: int) { editor.set-selection-offsets(anchor, focus); }
+    public function replace-selection(text: string) { editor.replace-selection(text); }
+    public function replace-range(start: int, end: int, text: string) { editor.replace-range(start, end, text); }
     width: 900px;
     height: 600px;
     title-text: "Text tools";
