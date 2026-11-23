@@ -90,7 +90,7 @@ try {
 } catch {
     Assert-Harness $false 'the scenario ran to the end' $_.Exception.Message | Out-Null
 } finally {
-    if ($app) { Stop-HarnessApp $app }
+    if ($app) { Stop-HarnessApp $app -KeepLock }
     if ($nvda) { Stop-HarnessNvda $nvda }
     $transcript | Set-Content -Path (Join-Path $WorkDirectory 'speech.txt') -Encoding UTF8
 }
