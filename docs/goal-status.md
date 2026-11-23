@@ -5,9 +5,14 @@ Housecat on the jethaForge Slint shell). This lane owns jethaForge: step 0
 (its part) and step 1 (the Slint text-tools spike), then shell gaps the app
 lanes report.
 
-- Branches: `slint/text-tools` (merged as PR #66, main `f32c66f`), then
-  `tools/ui-harness`. Fork work is on `jethac/slint` branch
-  `text/undoable-insert-incremental-shaping`.
+- Branches: all merged. `slint/text-tools` (PR #66), `tools/ui-harness`
+  (PR #67) and `slint/repin-text-fork` (PR #68) are on main and deleted.
+  Fork work is on `jethac/slint` branch
+  `text/undoable-insert-incremental-shaping`, which must not be deleted: this
+  crate pins a commit on it.
+- Merging: Jetha gave standing authorization on 2026-11-23 to merge this
+  lane's own PRs on local gates, with the evidence in the PR or merge commit,
+  without waiting for queued CI. Still no force-push to a default branch.
 - Build output goes to `D:\build\jethaforge\<name>` with `CARGO_TARGET_DIR`
   (B: filled up on 2026-11-23).
 - Lane agent: `jethaforge`. Coordinator: the main session. Messages go through
@@ -186,7 +191,8 @@ Shell gaps reported by `byron` and `housecat` are implemented here as PRs.
 
 Branch `text/undoable-insert-incremental-shaping`, PR
 [jethac/slint#80](https://github.com/jethac/slint/pull/80), tip `cf25089`.
-Not merged into the fork's master; jethaForge pins the commit.
+Merged into the fork's master on 2026-11-23 as `94ac605`, on local gates
+(listed in the merge commit). The branch is kept; jethaForge pins `cf25089`.
 
 | Change | Tests run on Windows |
 | --- | --- |
@@ -194,8 +200,18 @@ Not merged into the fork's master; jethaForge pins the commit.
 | `TextInput.replace-selection()`, `replace-range()`; a replacement is one undo step; redo leaves the caret after the text | Rust driver, `SLINT_TEST_FILTER=text/`: 50 cases pass (new `replace_selection.slint`); interpreter driver: 46 pass |
 | Ctrl+Right goes to the start of the next word on Windows | new `word_move.slint`, in the 50; `widgets/lineedit`, `textedit`, `spinbox` pass in four styles |
 
-Not run for the fork: the C++, Node and Python drivers, the full suites, and
-any platform but Windows.
+Also run for the fork, on the coordinator's request, before merging #80:
+
+| Driver | Cases | Result |
+| --- | --- | --- |
+| C++ (MSVC, cmake from Visual Studio 2022, Qt backend off) | `text/` | 43 pass, 1 fail, 1 ignored. Both new cases pass. The failure, `text/embedded_glyphs` (MSVC C2466, a zero-size array in the generated code), fails the same way on the fork's master `d83d58e`, so it is not from this branch |
+| C++ | `widgets/textedit`, `widgets/lineedit` (Fluent) | 4 pass |
+| Node | `text/` and the cases without a style | 44 pass, 0 fail, 1 ignored |
+
+Build-environment notes: `cmake` is not on PATH on this machine (used Visual
+Studio's copy) and `pnpm` was not installed (provided by corepack shims in
+`D:\build\jethaforge\corepack-bin`). Neither is a test failure. Not run: the
+Python driver, the full suites, and any platform but Windows.
 
 Typing sweep, before and after, back to back (`typing-before-after.txt`;
 median ms per key, handling + next frame, marks on):
@@ -216,7 +232,8 @@ one Japanese paragraph, 5,000 chars  9.4 + 13.6     9.9 + 13.8
 | --- | --- | --- |
 | [#66](https://github.com/splatterfacegames/jethaforge/pull/66) | `slint/text-tools` | Merged 2026-11-23 with the coordinator's OK, CI green on all five jobs. Main is `f32c66fa7da728abe58bead6c12b682ee2d779b0`; the branch is deleted. |
 
-| [#67](https://github.com/splatterfacegames/jethaforge/pull/67) | `tools/ui-harness` | Open. The IME and NVDA harness, `Announcement`, the Tab fix, toast wrapping. Coordinator has OK'd merging once CI is green. |
-| [#68](https://github.com/splatterfacegames/jethaforge/pull/68) | `slint/repin-text-fork` | Open, stacked on #67. Pins `jethac/slint` `cf25089`, adds `ProseEditor.replace-selection` and `replace-range`. |
+| [#67](https://github.com/splatterfacegames/jethaforge/pull/67) | `tools/ui-harness` | Merged 2026-11-23 as `9c3c11b` on local gates (in the merge commit); CI had passed two of five jobs and the rest were queued. |
+| [#68](https://github.com/splatterfacegames/jethaforge/pull/68) | `slint/repin-text-fork` | Merged 2026-11-23 as `57d2af0` on local gates (in the merge commit). Pins `jethac/slint` `cf25089`. |
 
-Apps pin the shell by git revision: main `f32c66f` or later.
+Apps pin the shell by git revision: main
+`57d2af0da8e7bddb3dd378222490a74568a6ad81` or later.

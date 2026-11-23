@@ -455,8 +455,8 @@ Limits:
 ## Gaps and what to do about each
 
 "Fork" means a change in `jethac/slint`. Rows marked "fork PR #80" are in
-`jethac/slint` PR #80, which this crate pins by revision; the PR itself is
-not merged into the fork's master yet. The other fork rows are not started.
+`jethac/slint` PR #80, merged into the fork's master and pinned here by
+revision. The other fork rows are not started.
 
 | # | Gap | Hurts | Fix or workaround | Where |
 | --- | --- | --- | --- | --- |
