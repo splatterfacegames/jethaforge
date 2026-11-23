@@ -141,4 +141,9 @@ Shell gaps reported by `byron` and `housecat` are implemented here as PRs.
 
 ## Pull requests
 
-PRS_PLACEHOLDER
+| PR | Branch | State |
+| --- | --- | --- |
+| [#66](https://github.com/splatterfacegames/jethaforge/pull/66) | `slint/text-tools` | Open. Not merged; merging needs the coordinator's OK. |
+
+Apps pin the shell by git revision. Until #66 merges, pin the tip of
+`slint/text-tools`; the verdict message to the lanes names the exact commit.
