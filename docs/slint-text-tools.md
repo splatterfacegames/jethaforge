@@ -479,6 +479,7 @@ not merged into the fork's master yet. The other fork rows are not started.
 | 17 | Tab into an editor selected all its text | Both | `ProseEditor` restores the caret | Done (shell) |
 | 18 | Ctrl+Right stopped at the end of a word, so NVDA read the wrong word | Both | On Windows it goes to the start of the next word | Done (fork PR #80) |
 | 19 | Marks and off-screen grid rows are not exposed to assistive technology | Both | Announce findings; navigate the grid by keyboard | Apps |
+| 20 | **Known limit:** one very long paragraph with no line break is shaped whole on every key. One Japanese paragraph of 5,000 characters costs 9.9 ms to handle a key plus 13.8 ms for the next frame with marks on (9.4 + 13.6 before the fix), over a 60 Hz frame; 5,000 English characters cost 3.9 + 6.6 | Byron, if a scene is written as one paragraph | Break the text into paragraphs, or debounce the marks (the second number drops to about 6). No further work planned unless it is hit in real use | Accepted |
 
 ## Automated IME and screen reader checks
 
