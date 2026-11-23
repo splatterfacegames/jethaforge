@@ -1,5 +1,5 @@
 // Compiled by build.rs: validates the library and backs the crate's unit tests.
-import { Theme, Panel, Label, Button, Checkbox, Switch, TextField, Select, WorkspaceShell, Modal, ConfirmModal, ModalMessage, DialogButtonKind, DockWorkspace, DockSlot, ActionButton } from "@jethaforge";
+import { Theme, Panel, Label, Button, Checkbox, Switch, TextField, Select, WorkspaceShell, Modal, ConfirmModal, ModalMessage, DialogButtonKind, DockWorkspace, DockSlot, ActionButton, ProseEditor, MarkedText, TagChip, StatusBadge, SegmentStatus } from "@jethaforge";
 // The globals and structs the Rust side drives (see README "Using the library").
 export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame } from "@jethaforge";
 
@@ -79,5 +79,39 @@ export component DockTestWindow inherits WorkspaceShell {
         DockSlot { panel-id: "view-3d"; Rectangle { background: #333; } }
         DockSlot { panel-id: "objects"; Label { text: "Objects content"; } }
         DockSlot { panel-id: "inspector"; Label { text: "Inspector content"; } }
+    }
+}
+
+/// A shell with the text-tool components, for the editor and shortcut tests.
+export component TextToolsTestWindow inherits WorkspaceShell {
+    in-out property <string> prose <=> editor.text;
+    in property <styled-text> prose-marks <=> editor.marks;
+    in property <bool> show-marks <=> editor.show-marks;
+    in property <styled-text> source;
+    out property <int> cursor-offset: editor.cursor-offset;
+    out property <int> anchor-offset: editor.anchor-offset;
+    out property <length> scroll-y: editor.scroll-y;
+    out property <bool> editor-focused: editor.has-focus;
+    in-out property <int> edits;
+    in-out property <string> last-link;
+    public function focus-editor() { editor.focus-input(); }
+    public function select(anchor: int, focus: int) { editor.set-selection-offsets(anchor, focus); }
+    width: 900px;
+    height: 600px;
+    title-text: "Text tools";
+    VerticalLayout {
+        HorizontalLayout {
+            height: 24px;
+            spacing: 6px;
+            StatusBadge { status: SegmentStatus.reviewed; }
+            TagChip { text: "{1}"; }
+            TagChip { text: "</b>"; problem: true; }
+            MarkedText { text: root.source; plain-text: "Source segment"; max-lines: 1; link-clicked(target) => { root.last-link = target; } }
+        }
+        editor := ProseEditor {
+            label: "Scene text";
+            placeholder: "Start writing";
+            edited => { root.edits += 1; }
+        }
     }
 }

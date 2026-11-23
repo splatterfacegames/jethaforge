@@ -1,0 +1,286 @@
+// Text-tool building blocks: a long-form editor, marked read-only text and
+// the small parts of a segment grid row. They have no React counterpart in
+// packages/ui; Byron and Housecat are their first users.
+//
+// Inline marks (QA squiggles, glossary hits, links) are drawn by a StyledText
+// showing the same text as the TextInput, because TextInput draws one colour
+// and no decorations. Build it in Rust with `tools_frontend_slint::marks::styled`.
+import { Theme } from "theme/theme.slint";
+import { Label } from "text.slint";
+import { ShellRuntime } from "runtime.slint";
+
+/// A scrolling multi-line editor for prose: word wrap, a centred column of
+/// at most `measure`, caret-following scroll, undo/redo, clipboard, IME
+/// composition and optional inline marks.
+///
+/// Marks: set `marks` to the styled form of `text` and `show-marks`. Update
+/// `marks` in `edited` (same turn), or the old marks show until you do. While
+/// an IME composition is in progress the marks are hidden, because the
+/// composing text is not in `text` yet.
+export component ProseEditor inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    /// `text` with its marks (`marks::styled`). Only shown with `show-marks`.
+    in property <styled-text> marks;
+    in property <bool> show-marks: false;
+    in property <bool> read-only: false;
+    in property <bool> enabled: true;
+    in property <length> font-size: 16px;
+    in property <string> font-family: Theme.font-sans;
+    /// Widest line of text; the column is centred when the editor is wider.
+    in property <length> measure: 760px;
+    in property <length> content-padding: 16px;
+    /// Accessible name of the text field.
+    in property <string> label: "Editor";
+    in property <string> placeholder;
+    in property <color> link-color: Theme.color.accent;
+    /// Caret and selection anchor as UTF-8 byte offsets into `text`.
+    out property <int> cursor-offset: input.cursor-position-byte-offset;
+    out property <int> anchor-offset: input.anchor-position-byte-offset;
+    out property <bool> has-focus: input.has-focus;
+    out property <bool> has-selection: input.has-selection;
+    /// The IME's composing text ("" when not composing).
+    out property <string> preedit-text: input.preedit-text;
+    out property <bool> composing: input.preedit-text != "";
+    /// Scroll offset from the top (0 or positive).
+    in-out property <length> scroll-y;
+    out property <length> content-height: flick.content-height;
+    out property <length> visible-height: flick.height;
+
+    callback edited(text: string);
+    /// Keys the editor has not handled yet; return `accept` to take one.
+    callback key-pressed(event: KeyEvent) -> EventResult;
+    /// The caret moved (also on selection changes).
+    callback cursor-moved();
+
+    public function focus-input() { input.focus(); }
+    public function set-selection-offsets(anchor: int, focus: int) { input.set-selection-offsets(anchor, focus); }
+    public function select-all() { input.select-all(); }
+    public function clear-selection() { input.clear-selection(); }
+    public function undo() { input.undo(); }
+    /// Redo, leaving the caret after re-inserted text. (Slint's own redo puts
+    /// it back where the insertion began, so typing on would land before it.)
+    public function redo() {
+        self.length-before-redo = ShellRuntime.byte-length(input.text);
+        input.redo();
+        self.redo-growth = ShellRuntime.byte-length(input.text) - self.length-before-redo;
+        if (self.redo-growth > 0) {
+            input.set-selection-offsets(
+                min(input.cursor-position-byte-offset, input.anchor-position-byte-offset) + self.redo-growth,
+                min(input.cursor-position-byte-offset, input.anchor-position-byte-offset) + self.redo-growth);
+        }
+    }
+    private property <int> length-before-redo;
+    private property <int> redo-growth;
+    public function cut() { input.cut(); }
+    public function copy() { input.copy(); }
+    public function paste() { input.paste(); }
+    public function scroll-to(y: length) { root.scroll-y = clamp(y, 0px, root.max-scroll); }
+
+    private property <bool> overlay: root.show-marks && !root.composing;
+    private property <length> bar: 10px;
+    private property <length> column: max(40px, min(root.measure, root.width - 2 * root.content-padding - root.bar));
+    private property <length> column-x: max(root.content-padding, (root.width - root.bar - root.column) / 2);
+    private property <length> max-scroll: max(0px, flick.content-height - flick.height);
+    // The caret's line box, for keeping it in view.
+    private property <length> caret-line: root.font-size * 1.5;
+
+    background: Theme.color.surface;
+    clip: true;
+    forward-focus: input;
+
+    changed scroll-y => { flick.content-y = -clamp(root.scroll-y, 0px, root.max-scroll); }
+
+    flick := Flickable {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        // Dragging selects text; the wheel and the bar scroll.
+        interactive: false;
+        content-width: self.width;
+        content-height: max(self.height, input.preferred-height + 2 * root.content-padding);
+        changed content-y => { root.scroll-y = -self.content-y; }
+
+        // Clicks beside or below the text focus the editor.
+        TouchArea {
+            width: flick.content-width;
+            height: flick.content-height;
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.text;
+            pointer-event(event) => { if (event.kind == PointerEventKind.down) { input.focus(); } }
+        }
+        if root.text == "" && !root.composing && root.placeholder != "": Text {
+            x: root.column-x;
+            y: root.content-padding;
+            width: root.column;
+            text: root.placeholder;
+            color: Theme.color.text-muted;
+            font-family: root.font-family;
+            font-size: root.font-size;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+        // The visible glyphs when marks are on; the TextInput above it then
+        // draws only the caret and the selection.
+        if root.overlay: StyledText {
+            x: root.column-x;
+            y: root.content-padding;
+            width: root.column;
+            text: root.marks;
+            default-color: Theme.color.text;
+            default-font-family: root.font-family;
+            default-font-size: root.font-size;
+            link-color: root.link-color;
+            accessible-role: none;
+        }
+        input := TextInput {
+            x: root.column-x;
+            y: root.content-padding;
+            width: root.column;
+            height: max(self.preferred-height, flick.height - 2 * root.content-padding);
+            enabled: root.enabled;
+            read-only: root.read-only;
+            single-line: false;
+            wrap: TextWrap.word-wrap;
+            color: root.overlay ? transparent : Theme.color.text;
+            // Translucent, so the styled glyphs below stay readable.
+            selection-background-color: Theme.color.accent.with-alpha(0.28);
+            selection-foreground-color: root.overlay ? transparent : Theme.color.text;
+            font-family: root.font-family;
+            font-size: root.font-size;
+            page-height: flick.height;
+            accessible-label: root.label;
+            accessible-placeholder-text: root.placeholder;
+            edited => { root.edited(self.text); }
+            key-pressed(event) => {
+                if (root.key-pressed(event) == EventResult.accept) { return accept; }
+                // Slint redoes with Ctrl+Y on Windows and Ctrl+Shift+Z elsewhere; take both.
+                if (event.modifiers.control && !event.modifiers.alt && !root.read-only
+                    && ((event.modifiers.shift && (event.text == "z" || event.text == "Z")) || (!event.modifiers.shift && (event.text == "y" || event.text == "Y")))) {
+                    root.redo();
+                    return accept;
+                }
+                reject
+            }
+            cursor-position-changed(position) => {
+                // `position` is the caret's top left inside the TextInput.
+                if (position.y + self.y + flick.content-y < 0px) {
+                    flick.content-y = -max(0px, position.y + self.y - root.content-padding);
+                } else if (position.y + self.y + root.caret-line + flick.content-y > flick.height) {
+                    flick.content-y = -min(root.max-scroll, position.y + self.y + root.caret-line + root.content-padding - flick.height);
+                }
+                root.cursor-moved();
+            }
+        }
+    }
+
+    if root.max-scroll > 0px: Rectangle {
+        x: root.width - root.bar;
+        width: root.bar;
+        height: root.height;
+        private property <length> thumb: max(24px, self.height * flick.height / flick.content-height);
+        Rectangle {
+            x: 2px;
+            width: parent.width - 4px;
+            y: (parent.height - parent.thumb) * (-flick.content-y / root.max-scroll);
+            height: parent.thumb;
+            border-radius: 3px;
+            background: bar-touch.pressed || bar-touch.has-hover ? Theme.color.text-muted : Theme.color.border-strong;
+        }
+        bar-touch := TouchArea {
+            private property <length> start;
+            pointer-event(event) => { if (event.kind == PointerEventKind.down) { self.start = -flick.content-y; } }
+            moved => {
+                if (self.pressed && parent.height > parent.thumb) {
+                    flick.content-y = -clamp(self.start + (self.mouse-y - self.pressed-y) * root.max-scroll / (parent.height - parent.thumb), 0px, root.max-scroll);
+                }
+            }
+        }
+    }
+    if input.has-focus && root.enabled: Rectangle {
+        // An inset focus line; a ring outside would be clipped by docked panels.
+        width: 2px;
+        height: root.height;
+        x: 0;
+        background: Theme.color.accent;
+    }
+}
+
+/// Read-only text with marks: a grid cell or a reference pane. `max-lines`
+/// above zero cuts the text (a one-line grid cell). Links report
+/// `link-clicked` with the mark's target.
+export component MarkedText inherits Rectangle {
+    in property <styled-text> text;
+    /// The plain text, for assistive technology.
+    in property <string> plain-text;
+    in property <length> font-size: Theme.font-size;
+    in property <string> font-family: Theme.font-sans;
+    in property <brush> text-color: Theme.color.text;
+    in property <int> max-lines: 0;
+    callback link-clicked(target: string);
+    min-height: styled.preferred-height;
+    preferred-height: styled.preferred-height;
+    clip: true;
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.plain-text;
+    styled := StyledText {
+        x: 0;
+        y: 0;
+        width: root.width;
+        text: root.text;
+        default-color: root.text-color;
+        default-font-family: root.font-family;
+        default-font-size: root.font-size;
+        link-color: Theme.color.accent;
+        max-lines: root.max-lines;
+        accessible-role: none;
+        link-clicked(target) => { root.link-clicked(target); }
+    }
+}
+
+/// An inline tag as a chip (`<b>`, `{1}`, `</i>`): mono, raised, 1px border.
+export component TagChip inherits Rectangle {
+    in property <string> text;
+    /// A tag that is missing or out of order in the translation.
+    in property <bool> problem: false;
+    height: 16px;
+    width: chip-label.preferred-width + 8px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: self.problem ? Theme.color.danger : Theme.color.border-strong;
+    background: Theme.color.surface-raised;
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.problem ? "tag " + self.text + ", problem" : "tag " + self.text;
+    chip-label := Label {
+        x: 4px;
+        text: root.text;
+        font-family: Theme.font-mono;
+        font-size: 10px;
+        color: root.problem ? Theme.color.danger : Theme.color.text-muted;
+        accessible-role: none;
+    }
+}
+
+export enum SegmentStatus { untranslated, draft, translated, reviewed, rejected }
+
+/// A segment's status as a coloured dot; the name is the accessible label.
+export component StatusBadge inherits Rectangle {
+    in property <SegmentStatus> status;
+    out property <string> status-name: self.status == SegmentStatus.untranslated ? "Untranslated"
+        : self.status == SegmentStatus.draft ? "Draft"
+        : self.status == SegmentStatus.translated ? "Translated"
+        : self.status == SegmentStatus.reviewed ? "Reviewed"
+        : "Rejected";
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    border-width: self.status == SegmentStatus.untranslated ? 1px : 0px;
+    border-color: Theme.color.border-strong;
+    background: self.status == SegmentStatus.untranslated ? transparent
+        : self.status == SegmentStatus.draft ? Theme.color.warning
+        : self.status == SegmentStatus.translated ? Theme.color.accent
+        : self.status == SegmentStatus.reviewed ? Theme.color.success
+        : Theme.color.danger;
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.status-name;
+}
