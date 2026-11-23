@@ -155,6 +155,7 @@ function Complete-Harness {
 # created with mkdir, which is atomic. Start-HarnessApp and Start-HarnessNvda take it;
 # Stop-HarnessApp, Complete-Harness and the end of the PowerShell session release it.
 
+$script:StaleLockMinutes = 10
 $script:LockHeld = $false
 
 function Get-HarnessLockPath {
@@ -164,7 +165,9 @@ function Get-HarnessLockPath {
 }
 
 # Takes the lock, waiting while another run holds it. The holder is named in holder.txt
-# inside the lock directory. A lock whose holder process no longer exists is taken over.
+# inside the lock directory. A lock is taken over only when its holder process can't be found
+# AND the lock is more than ten minutes old: a run takes a few minutes, and one lane's
+# process is not always visible to another's, so a missing process alone proves nothing.
 function Enter-HarnessLock {
     param([string]$Lane = $env:UI_HARNESS_LANE, [int]$TimeoutSeconds = 1800)
     if ($script:LockHeld) { return }
@@ -186,8 +189,9 @@ function Enter-HarnessLock {
         }
         $who = if (Test-Path $holder) { (Get-Content $holder -ErrorAction SilentlyContinue) -join '; ' } else { 'unknown (no holder.txt yet)' }
         $holderPid = if ($who -match 'pid: (\d+)') { [int]$Matches[1] } else { 0 }
-        if ($holderPid -and -not (Get-Process -Id $holderPid -ErrorAction SilentlyContinue)) {
-            Write-Host "NOTE  taking over a stale harness lock (its holder, process $holderPid, is gone): $who"
+        $age = try { ((Get-Date) - (Get-Item $path -ErrorAction Stop).CreationTime).TotalMinutes } catch { 0 }
+        if ($holderPid -and $age -gt $script:StaleLockMinutes -and -not (Get-Process -Id $holderPid -ErrorAction SilentlyContinue)) {
+            Write-Host "NOTE  taking over a stale harness lock ($([int]$age) minutes old, and its holder, process $holderPid, is not running): $who"
             Remove-Item -Recurse -Force $path -ErrorAction SilentlyContinue
             continue
         }

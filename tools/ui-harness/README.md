@@ -40,8 +40,9 @@ atomic. `Start-HarnessApp`, `Connect-HarnessApp` and `Start-HarnessNvda` take
 it and wait, up to 30 minutes, while another run holds it. `Stop-HarnessApp`,
 `Complete-Harness` and the end of the PowerShell process release it, also
 after a failure. `holder.txt` inside names the holder: lane, process id and
-start time. Set `UI_HARNESS_LANE` to name your lane. A lock whose holder
-process is gone is taken over.
+start time. Set `UI_HARNESS_LANE` to name your lane. A lock is taken over
+only when it is more than ten minutes old and its holder process is not
+running.
 
 Do not create the lock yourself before calling the harness: it would then
 wait for its own caller. Only code that sends input some other way needs
@@ -174,6 +175,11 @@ Things to know:
   page. `Test-Ime.ps1` builds its Japanese strings from code points.
 - If the calling shell sets `PSModulePath` for PowerShell 7 (Git Bash started
   from one does), clear it for the call: `PSModulePath= powershell ...`.
+- `-Arguments '--a','b'` is a PowerShell array. `powershell -File script.ps1
+  -Arguments '--a','b'` only parses it as one when the caller is PowerShell.
+  From Git Bash or cmd the app receives the single argument `--a,b`. From
+  those shells use `-Command`:
+  `powershell -NoProfile -ExecutionPolicy Bypass -Command "& 'tools\ui-harness\Test-Ime.ps1' -Exe app.exe -Arguments @('--a','b') -EditName 'Scene text'; exit $LASTEXITCODE"`.
 
 ## jethaForge's own checks
 
