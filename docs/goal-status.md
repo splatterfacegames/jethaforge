@@ -137,13 +137,15 @@ Shell gaps reported by `byron` and `housecat` are implemented here as PRs.
 
 | Request | From | State |
 | --- | --- | --- |
-| (none yet) | | |
+| Consumer builds fail unless they use this crate's lockfile; pin the fragile versions or document it | housecat | Answered and documented (crate README, "Depending on the crate from another repository"). Cause: a lockfile shared with Tauri pairs `prettyplease` 0.2 with `syn` 3 under `bindgen`, and splits the `windows` version under `wgpu-hal`. Not fixable by pins in this crate. Evidence: a scratch standalone consumer with no lockfile ran `cargo build` to `Finished` on Windows; `bindgen` 0.73.2 alone compiles with prettyplease 0.3.0 + syn 3.0.10 and with 0.2.37 + 2.0.119, and fails with 0.2.37 + 3.0.10. |
+| Insert at the caret that keeps undo | housecat | Noted; needs a `jethac/slint` change; waiting on the coordinator. |
+| Deleting an inline tag as one unit | housecat | Noted; shell work in `ProseEditor`; not started, wanted before Housecat's editor slice. |
 
 ## Pull requests
 
 | PR | Branch | State |
 | --- | --- | --- |
-| [#66](https://github.com/splatterfacegames/jethaforge/pull/66) | `slint/text-tools` | Open. Not merged; merging needs the coordinator's OK. |
+| [#66](https://github.com/splatterfacegames/jethaforge/pull/66) | `slint/text-tools` | Open, CI green on `b5d03a5` (all five jobs, including the Linux "Slint shell" job). Not merged; merging needs the coordinator's OK. |
 
 Apps pin the shell by git revision. Until #66 merges, pin the tip of
 `slint/text-tools`; the verdict message to the lanes names the exact commit.

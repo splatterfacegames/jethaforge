@@ -100,6 +100,35 @@ toasts.success("Saved");
 let settings = tools_frontend_slint::install_settings(&window, registration, Default::default());
 ```
 
+### Depending on the crate from another repository
+
+Take the crate by git revision, with the same `slint` and `slint-build`
+revision and features as `[workspace.dependencies]` in this crate's
+`Cargo.toml`.
+
+**Give the Slint app its own Cargo workspace**, apart from any workspace that
+also holds Tauri or other large dependency trees, as this crate does. Cargo
+resolves the app with the lockfile of the workspace doing the build, and a
+lockfile shared with Tauri pairs versions that don't compile together:
+
+- `bindgen` 0.73 (built for Skia) accepts `prettyplease` 0.2 or 0.3 and `syn`
+  2 or 3, but needs both on the same `syn` major. A lock that already holds
+  `prettyplease` 0.2 gets it paired with `syn` 3, and `bindgen` fails with
+  `syn::file::File: syn::parse_quote::ParseQuote is not satisfied`. If the
+  workspace must be shared, `cargo update -p syn@<3.x> --precise <2.x>` puts
+  them back together, provided nothing else there needs `syn` 3.
+- `wgpu-hal` 30 and `gpu-allocator` 0.28 must agree on the `windows` crate
+  version; a lock holding an older one splits them ("expected
+  `ID3D12Device`, found `Direct3D12::ID3D12Device`"). Seen in a workspace
+  shared with Tauri; no tested fix there.
+
+Pins in this crate's `Cargo.toml` can't prevent either: the clashing versions
+are semver-incompatible, so cargo lets them coexist and the consumer's lock
+picks. A standalone workspace with a fresh resolution built on Windows on
+2026-11-23 (a window with `WorkspaceShell` and `ProseEditor`). Copying this
+crate's `Cargo.lock` as the starting lockfile also works and gives the
+versions CI tests.
+
 ### Shell components
 
 | Slint | React | Notes |
