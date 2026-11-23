@@ -139,7 +139,8 @@ versions CI tests.
 | `ContextMenu` | `ContextMenu` | `show(x, y)` in window coordinates, kept 8px inside the window. |
 | `CommandPalette` | `CommandPalette` | Open with Ctrl+K (Cmd+K) or `ShellCommands.palette-open`. |
 | `Modal`, `ConfirmModal`, `AboutDialog` | `Modal`, `ConfirmModal` | Footer buttons are data (`DialogAction`). `AboutDialog` shows the `AboutSlint` credit. |
-| `ToastLayer` | `ToastProvider` | Driven by `ToastManager` (`install_toasts`). |
+| `ToastLayer` | `ToastProvider` | Driven by `ToastManager` (`install_toasts`). Text wraps at words. |
+| `Label`, `Paragraph` | text | `Label` is one line (it can elide). Use `Paragraph` for text that wraps. |
 | `SettingsScreen` | `SettingsScreen` | Driven by `SettingsController` (`install_settings`); device and operator values persist in a `PreferenceStore`. |
 
 Modals, the palette, settings and menus are popups. Slint keeps keyboard
@@ -354,11 +355,22 @@ the measurements, the limits and the fork changes still wanted.
   following the caret, undo and redo, clipboard functions, the caret as a
   UTF-8 byte offset, IME composition state and optional inline marks. Use it
   wherever text can outgrow its box; `TextArea` clips and does not scroll.
+  `cursor-offset` and `anchor-offset` are byte offsets into `text`. While
+  `composing` is true the composing text (`preedit-text`) is not in `text`
+  yet, and the offsets are where it will be inserted. Tab moves the focus
+  (it can't be typed) and coming back by Tab keeps the caret where it was.
 - `marks::{Mark, MarkKind, MarkColors, styled, mark_at, shift_marks}`: QA
   squiggles, glossary hits, links and tags as byte ranges over plain text.
   `styled()` builds the `styled-text` that `ProseEditor.marks` and
   `MarkedText.text` draw. Set `ProseEditor.marks-text` to the text the marks
   were built from: they are drawn only while it equals the editor's text.
+- `Announcement { text; assertive; }`: a live region. Whenever `text` changes
+  a screen reader says it. Use it where the arrow keys move a highlight or a
+  selection while the focus stays put (a grid driven from one `FocusScope`, a
+  popup list): give the focused element an `accessible-role` and
+  `accessible-label`, and bind an `Announcement` to the current row's
+  description. The command palette and the menus do this. Without it NVDA
+  says nothing as the selection moves.
 - `MarkedText`, `TagChip`, `StatusBadge` (`SegmentStatus`): the parts of a
   segment grid row. The grid itself is the std-widgets `ListView` with a
   `for` directly inside it and a `slint::Model` that builds rows on demand;

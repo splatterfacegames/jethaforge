@@ -1,0 +1,640 @@
+# UiHarness: drive a running Windows app the way a person does, and read back
+# what Windows and a screen reader make of it.
+#
+#   - real keystrokes (SendInput), only ever into the app under test;
+#   - the real Microsoft Japanese IME (layout 0411, opened in hiragana mode);
+#   - UI Automation to read text fields, carets and labels;
+#   - NVDA (portable), with what it speaks read from its log.
+#
+# It works on any app with a UI Automation tree; nothing here is specific to
+# Slint. See README.md next to this file.
+
+Set-StrictMode -Version 2
+$ErrorActionPreference = 'Stop'
+
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+
+if (-not ('UiHarness.Native2' -as [type])) {
+    Add-Type -Namespace UiHarness -Name Native2 -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)]
+public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+[StructLayout(LayoutKind.Sequential)]
+public struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+[StructLayout(LayoutKind.Explicit)]
+public struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+[StructLayout(LayoutKind.Sequential)]
+public struct INPUT { public uint type; public INPUTUNION u; }
+
+[DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint count, INPUT[] inputs, int size);
+[DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint mapType);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int command);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+[DllImport("user32.dll")] public static extern IntPtr GetKeyboardLayout(uint threadId);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadKeyboardLayout(string id, uint flags);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+[DllImport("imm32.dll")] public static extern IntPtr ImmGetDefaultIMEWnd(IntPtr hwnd);
+[DllImport("user32.dll")] public static extern bool AttachThreadInput(uint from, uint to, bool attach);
+[DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hwnd);
+[DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+
+// The process that owns the foreground window.
+public static uint ForegroundProcess() {
+    uint owner;
+    GetWindowThreadProcessId(GetForegroundWindow(), out owner);
+    return owner;
+}
+
+// Every key press goes through here: a key goes DOWN only while the foreground window
+// belongs to the app under test. (A key that is already down is always released, so a
+// modifier can never be left stuck in another window.)
+static void Guard(uint targetProcess, bool down) {
+    if (down && ForegroundProcess() != targetProcess) {
+        throw new InvalidOperationException("the app under test is not in the foreground; no key was sent");
+    }
+}
+
+// Brings a window to the front without sending any input: the calling thread attaches to
+// the foreground thread's input queue, which is what lets SetForegroundWindow succeed.
+public static bool Activate(IntPtr hwnd) {
+    uint ignored;
+    uint foregroundThread = GetWindowThreadProcessId(GetForegroundWindow(), out ignored);
+    uint thisThread = GetCurrentThreadId();
+    bool attached = foregroundThread != 0 && foregroundThread != thisThread && AttachThreadInput(thisThread, foregroundThread, true);
+    if (IsIconic(hwnd)) { ShowWindow(hwnd, 9); }
+    BringWindowToTop(hwnd);
+    bool done = SetForegroundWindow(hwnd);
+    if (attached) { AttachThreadInput(thisThread, foregroundThread, false); }
+    return done;
+}
+
+public static void Key(uint targetProcess, ushort vk, bool down, bool extended) {
+    Guard(targetProcess, down);
+    INPUT[] inputs = new INPUT[1];
+    inputs[0].type = 1;
+    inputs[0].u.ki.wVk = vk;
+    inputs[0].u.ki.wScan = (ushort)MapVirtualKey(vk, 0);
+    inputs[0].u.ki.dwFlags = (down ? 0u : 2u) | (extended ? 1u : 0u);
+    SendInput(1, inputs, Marshal.SizeOf(typeof(INPUT)));
+}
+public static void Unicode(uint targetProcess, char ch, bool down) {
+    Guard(targetProcess, down);
+    INPUT[] inputs = new INPUT[1];
+    inputs[0].type = 1;
+    inputs[0].u.ki.wVk = 0;
+    inputs[0].u.ki.wScan = ch;
+    inputs[0].u.ki.dwFlags = 4u | (down ? 0u : 2u);
+    SendInput(1, inputs, Marshal.SizeOf(typeof(INPUT)));
+}
+'@
+}
+
+$script:Results = New-Object System.Collections.ArrayList
+$script:KeyDelayMs = 40
+
+# --- results -----------------------------------------------------------------
+
+function Reset-HarnessResults { $script:Results.Clear() | Out-Null }
+
+# Records one check. Returns whether it passed.
+function Assert-Harness {
+    param([Parameter(Mandatory)][bool]$Condition, [Parameter(Mandatory)][string]$Name, [string]$Detail = '')
+    $entry = [pscustomobject]@{ Passed = $Condition; Name = $Name; Detail = $Detail }
+    $script:Results.Add($entry) | Out-Null
+    $line = if ($Condition) { "PASS  $Name" } else { "FAIL  $Name" }
+    if ($Detail -and -not $Condition) { $line += "`n        $Detail" }
+    Write-Host $line
+    return $Condition
+}
+
+# Long texts are shown by their last characters, where an edit at the end shows.
+function Format-HarnessTail {
+    param([string]$Text, [int]$Length = 60)
+    $flat = $Text -replace "`r?`n", '
+'
+    if ($flat.Length -le $Length) { return $flat }
+    return "...($($Text.Length) chars)..." + $flat.Substring($flat.Length - $Length)
+}
+
+function Assert-HarnessEqual {
+    param($Actual, $Expected, [Parameter(Mandatory)][string]$Name)
+    Assert-Harness -Condition ($Actual -ceq $Expected) -Name $Name -Detail "expected <$(Format-HarnessTail $Expected)> but got <$(Format-HarnessTail $Actual)>" | Out-Null
+}
+
+# Records something that was observed but is not a pass or fail.
+function Write-HarnessNote { param([string]$Text) Write-Host "NOTE  $Text"; $script:Results.Add([pscustomobject]@{ Passed = $null; Name = $Text; Detail = '' }) | Out-Null }
+
+function Get-HarnessResults { , @($script:Results) }
+
+# Prints the totals, writes the lines to $Path if given, and returns the number of failures.
+function Complete-Harness {
+    param([string]$Path)
+    Exit-HarnessLock
+    $failed = @($script:Results | Where-Object { $_.Passed -eq $false }).Count
+    $passed = @($script:Results | Where-Object { $_.Passed -eq $true }).Count
+    Write-Host "`n$passed passed, $failed failed"
+    if ($Path) {
+        $lines = $script:Results | ForEach-Object {
+            if ($_.Passed -eq $true) { "PASS  $($_.Name)" }
+            elseif ($_.Passed -eq $false) { "FAIL  $($_.Name)`n        $($_.Detail)" }
+            else { "NOTE  $($_.Name)" }
+        }
+        $lines + "", "$passed passed, $failed failed" | Set-Content -Path $Path -Encoding UTF8
+    }
+    return $failed
+}
+
+# --- one run at a time ------------------------------------------------------------
+#
+# Real key presses go to whichever window is in front, so two harness runs on one desktop
+# would type into each other. Every run therefore holds a machine-wide lock: a directory
+# created with mkdir, which is atomic. Start-HarnessApp and Start-HarnessNvda take it;
+# Stop-HarnessApp, Complete-Harness and the end of the PowerShell session release it.
+
+$script:StaleLockMinutes = 10
+$script:LockHeld = $false
+
+function Get-HarnessLockPath {
+    if ($env:UI_HARNESS_LOCK) { return $env:UI_HARNESS_LOCK }
+    if (Test-Path 'D:\build') { return 'D:\build\ui-harness.lock' }
+    return (Join-Path $env:TEMP 'ui-harness.lock')
+}
+
+# Takes the lock, waiting while another run holds it. The holder is named in holder.txt
+# inside the lock directory. A lock is taken over only when its holder process can't be found
+# AND the lock is more than ten minutes old: a run takes a few minutes, and one lane's
+# process is not always visible to another's, so a missing process alone proves nothing.
+function Enter-HarnessLock {
+    param([string]$Lane = $env:UI_HARNESS_LANE, [int]$TimeoutSeconds = 1800)
+    if ($script:LockHeld) { return }
+    if (-not $Lane) { $Lane = "$env:USERNAME (set UI_HARNESS_LANE to name the lane)" }
+    $path = Get-HarnessLockPath
+    $holder = Join-Path $path 'holder.txt'
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $announced = $false
+    while ($true) {
+        try {
+            # Fails if the directory exists: that is the lock.
+            [IO.Directory]::CreateDirectory((Split-Path $path)) | Out-Null
+            $made = New-Item -ItemType Directory -Path $path -ErrorAction Stop
+            "lane: $Lane`r`npid: $PID`r`nstarted: $((Get-Date).ToString('o'))`r`ncommand: $($MyInvocation.PSCommandPath)" | Set-Content -Path $holder -Encoding UTF8
+            $script:LockHeld = $true
+            return
+        } catch {
+            if (-not (Test-Path $path)) { throw }
+        }
+        $who = if (Test-Path $holder) { (Get-Content $holder -ErrorAction SilentlyContinue) -join '; ' } else { 'unknown (no holder.txt yet)' }
+        $holderPid = if ($who -match 'pid: (\d+)') { [int]$Matches[1] } else { 0 }
+        $age = try { ((Get-Date) - (Get-Item $path -ErrorAction Stop).CreationTime).TotalMinutes } catch { 0 }
+        if ($holderPid -and $age -gt $script:StaleLockMinutes -and -not (Get-Process -Id $holderPid -ErrorAction SilentlyContinue)) {
+            Write-Host "NOTE  taking over a stale harness lock ($([int]$age) minutes old, and its holder, process $holderPid, is not running): $who"
+            Remove-Item -Recurse -Force $path -ErrorAction SilentlyContinue
+            continue
+        }
+        if (-not $announced) { Write-Host "NOTE  waiting for the harness lock $path, held by: $who"; $announced = $true }
+        if ((Get-Date) -gt $deadline) { throw "the harness lock $path is still held after $TimeoutSeconds s by: $who" }
+        Start-Sleep -Seconds 3
+    }
+}
+
+function Exit-HarnessLock {
+    if (-not $script:LockHeld) { return }
+    Remove-Item -Recurse -Force (Get-HarnessLockPath) -ErrorAction SilentlyContinue
+    $script:LockHeld = $false
+}
+
+# Released even when a script dies without reaching its cleanup.
+Register-EngineEvent -SourceIdentifier PowerShell.Exiting -SupportEvent -Action {
+    $lock = if ($env:UI_HARNESS_LOCK) { $env:UI_HARNESS_LOCK } elseif (Test-Path 'D:\build') { 'D:\build\ui-harness.lock' } else { Join-Path $env:TEMP 'ui-harness.lock' }
+    $holder = Join-Path $lock 'holder.txt'
+    if ((Test-Path $holder) -and ((Get-Content $holder -ErrorAction SilentlyContinue) -join ' ') -match "pid: $PID\b") { Remove-Item -Recurse -Force $lock -ErrorAction SilentlyContinue }
+} | Out-Null
+
+# --- the app under test ---------------------------------------------------------
+
+# Starts the app and waits for its main window. Returns the app handle the
+# other functions take: Process, Hwnd and Root (the window's automation element).
+function Start-HarnessApp {
+    param([Parameter(Mandatory)][string]$Path, [string[]]$Arguments = @(), [int]$TimeoutSeconds = 60)
+    Enter-HarnessLock
+    # The app's console output goes to files, so a console app opens no terminal window
+    # (which the screen reader would read) and its output is kept.
+    $output = Join-Path $env:TEMP "ui-harness-app-$PID"
+    $start = @{ FilePath = $Path; PassThru = $true; NoNewWindow = $true; RedirectStandardOutput = "$output.out.txt"; RedirectStandardError = "$output.err.txt" }
+    if ($Arguments.Count) { $start.ArgumentList = $Arguments }
+    $process = Start-Process @start
+    Connect-HarnessApp -ProcessId $process.Id -TimeoutSeconds $TimeoutSeconds
+}
+
+# Attaches to an app that is already running.
+function Connect-HarnessApp {
+    param([Parameter(Mandatory)][int]$ProcessId, [int]$TimeoutSeconds = 60)
+    Enter-HarnessLock
+    $process = Get-Process -Id $ProcessId
+    $AE = [System.Windows.Automation.AutomationElement]
+    $ofProcess = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $ProcessId)
+    $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $root = $null
+    # The window to drive is the process's top-level window that has an accessibility
+    # tree. (Process.MainWindowHandle can be a helper window of the UI toolkit.)
+    while (-not $root -and (Get-Date) -lt $deadline) {
+        $process.Refresh()
+        if ($process.HasExited) { throw "the app exited with code $($process.ExitCode) before showing a window" }
+        foreach ($window in $AE::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $ofProcess)) {
+            if ($window.Current.NativeWindowHandle -ne 0 -and $walker.GetFirstChild($window)) { $root = $window; break }
+        }
+        if (-not $root) { Start-Sleep -Milliseconds 250 }
+    }
+    if (-not $root) { throw "no window with an accessibility tree after $TimeoutSeconds s" }
+    [pscustomobject]@{ Process = $process; Hwnd = [IntPtr]$root.Current.NativeWindowHandle; Root = $root; OriginalLayout = [IntPtr]::Zero }
+}
+
+# Closes the app. Releases the run lock unless -KeepLock is given (when NVDA or a second
+# app still has to be stopped; Complete-Harness releases it in any case).
+function Stop-HarnessApp {
+    param([Parameter(Mandatory)]$App, [switch]$KeepLock)
+    if (-not $App.Process.HasExited) {
+        $App.Process.CloseMainWindow() | Out-Null
+        if (-not $App.Process.WaitForExit(3000)) { $App.Process.Kill() }
+    }
+    if (-not $KeepLock) { Exit-HarnessLock }
+}
+
+function Test-HarnessForeground {
+    param([Parameter(Mandatory)]$App)
+    return [UiHarness.Native2]::ForegroundProcess() -eq [uint32]$App.Process.Id
+}
+
+# Brings the app's window to the front, without sending any input to whatever is there now.
+function Set-HarnessForeground {
+    param([Parameter(Mandatory)]$App)
+    for ($try = 0; $try -lt 10; $try++) {
+        if (Test-HarnessForeground $App) { return }
+        [UiHarness.Native2]::Activate($App.Hwnd) | Out-Null
+        Start-Sleep -Milliseconds 200
+    }
+    if (-not (Test-HarnessForeground $App)) { throw 'could not bring the app to the foreground (is the session locked, or another window on top and refusing?)' }
+}
+
+# --- keys ----------------------------------------------------------------------
+
+$script:KeyNames = @{
+    'enter' = 0x0D; 'return' = 0x0D; 'esc' = 0x1B; 'escape' = 0x1B; 'space' = 0x20; 'tab' = 0x09; 'backspace' = 0x08
+    'delete' = 0x2E; 'insert' = 0x2D; 'home' = 0x24; 'end' = 0x23; 'pageup' = 0x21; 'pagedown' = 0x22
+    'left' = 0x25; 'up' = 0x26; 'right' = 0x27; 'down' = 0x28
+    'convert' = 0x1C; 'nonconvert' = 0x1D; 'kanji' = 0x19; 'capslock' = 0x14
+    'ctrl' = 0x11; 'control' = 0x11; 'alt' = 0x12; 'shift' = 0x10; 'win' = 0x5B
+    ',' = 0xBC; '.' = 0xBE; '-' = 0xBD; '/' = 0xBF; ';' = 0xBA
+}
+$script:Extended = @(0x2E, 0x2D, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x5B)
+
+function Get-HarnessVirtualKey {
+    param([string]$Name)
+    $lower = $Name.ToLowerInvariant()
+    if ($script:KeyNames.ContainsKey($lower)) { return $script:KeyNames[$lower] }
+    if ($lower -match '^f([1-9]|1[0-2])$') { return 0x6F + [int]$Matches[1] }
+    if ($lower.Length -eq 1 -and $lower -match '[a-z0-9]') { return [int][char]$lower.ToUpperInvariant() }
+    throw "unknown key '$Name'"
+}
+
+# The foreground guard. Keys are never sent to a window that is not the app under test:
+# if something else has come to the front (a person clicked elsewhere, a dialog opened),
+# the check stops here instead of typing into it. The native key functions check again
+# for every single key that goes down.
+function Assert-HarnessCanType {
+    param($App)
+    if (-not (Test-HarnessForeground $App)) {
+        throw 'the app under test is not in the foreground; stopping without sending keys (another window took the focus)'
+    }
+}
+
+# Presses a chord such as 'ctrl+end', 'f8', 'shift+left' or 'enter', as real key presses.
+# Several chords can be given: Send-HarnessKeys $app 'ctrl+e', 'ctrl+end'.
+function Send-HarnessKeys {
+    param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][string[]]$Chord, [int]$Times = 1)
+    foreach ($one in $Chord) {
+        $keys = @($one -split '\+' | ForEach-Object { Get-HarnessVirtualKey $_.Trim() })
+        for ($n = 0; $n -lt $Times; $n++) {
+            Assert-HarnessCanType $App
+            $down = New-Object System.Collections.Stack
+            try {
+                foreach ($vk in $keys) { [UiHarness.Native2]::Key($App.Process.Id, $vk, $true, ($script:Extended -contains $vk)); $down.Push($vk) }
+            } finally {
+                # Whatever went down comes up again, also when the guard stopped the chord half way.
+                while ($down.Count) { $vk = $down.Pop(); [UiHarness.Native2]::Key($App.Process.Id, $vk, $false, ($script:Extended -contains $vk)) }
+            }
+            Start-Sleep -Milliseconds $script:KeyDelayMs
+        }
+    }
+}
+
+# Types letters, digits and spaces as key presses on those keys, which is what
+# an IME composes from. For other text use Send-HarnessText.
+function Send-HarnessRomaji {
+    param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][string]$Text)
+    foreach ($ch in $Text.ToCharArray()) {
+        Assert-HarnessCanType $App
+        $vk = if ($ch -eq ' ') { 0x20 } else { Get-HarnessVirtualKey ([string]$ch) }
+        [UiHarness.Native2]::Key($App.Process.Id, $vk, $true, $false); [UiHarness.Native2]::Key($App.Process.Id, $vk, $false, $false)
+        Start-Sleep -Milliseconds $script:KeyDelayMs
+    }
+}
+
+# Types any text as Unicode characters, bypassing the keyboard layout and the IME.
+function Send-HarnessText {
+    param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][string]$Text)
+    foreach ($ch in $Text.ToCharArray()) {
+        Assert-HarnessCanType $App
+        [UiHarness.Native2]::Unicode($App.Process.Id, $ch, $true); [UiHarness.Native2]::Unicode($App.Process.Id, $ch, $false)
+        Start-Sleep -Milliseconds $script:KeyDelayMs
+    }
+}
+
+# --- UI Automation -----------------------------------------------------------------
+
+function Get-HarnessControlType {
+    param([string]$Name)
+    $field = [System.Windows.Automation.ControlType].GetField($Name)
+    if (-not $field) { throw "unknown control type '$Name' (Edit, Button, List, ListItem, Text, Group, ...)" }
+    $field.GetValue($null)
+}
+
+# Every element of the app's window, in tree order. The tree is walked node by
+# node: AccessKit-based apps (Slint, egui) answer that reliably, where a single
+# FindAll over all descendants can come back empty.
+function Get-HarnessElements {
+    param([Parameter(Mandatory)]$App, [int]$MaxElements = 20000)
+    $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+    $found = New-Object System.Collections.ArrayList
+    $stack = New-Object System.Collections.Stack
+    $stack.Push($App.Root)
+    while ($stack.Count -and $found.Count -lt $MaxElements) {
+        $element = $stack.Pop()
+        if ($element -ne $App.Root) { $found.Add($element) | Out-Null }
+        $children = @()
+        try {
+            $child = $walker.GetFirstChild($element)
+            while ($child) { $children += $child; $child = $walker.GetNextSibling($child) }
+        } catch [System.Windows.Automation.ElementNotAvailableException] { }
+        for ($i = $children.Count - 1; $i -ge 0; $i--) { $stack.Push($children[$i]) }
+    }
+    , @($found)
+}
+
+# Finds elements by exact name, name wildcard (-NameLike 'IME composing*') and control type.
+function Find-HarnessElements {
+    param([Parameter(Mandatory)]$App, [string]$Name, [string]$NameLike, [string]$ControlType)
+    $type = if ($ControlType) { Get-HarnessControlType $ControlType } else { $null }
+    $found = @()
+    foreach ($element in (Get-HarnessElements $App)) {
+        try {
+            $current = $element.Current
+            if ((-not $Name -or $current.Name -ceq $Name) -and (-not $NameLike -or $current.Name -like $NameLike) -and (-not $type -or $current.ControlType -eq $type)) { $found += $element }
+        } catch [System.Windows.Automation.ElementNotAvailableException] { }
+    }
+    , $found
+}
+
+function Find-HarnessElement {
+    param([Parameter(Mandatory)]$App, [string]$Name, [string]$NameLike, [string]$ControlType, [int]$TimeoutMs = 3000, [switch]$Optional)
+    $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
+    do {
+        $found = Find-HarnessElements -App $App -Name $Name -NameLike $NameLike -ControlType $ControlType
+        if ($found.Count) { return $found[0] }
+        Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $deadline)
+    if ($Optional) { return $null }
+    throw "no element with name '$Name$NameLike' and control type '$ControlType'"
+}
+
+# The whole text of a text field.
+function Get-HarnessText {
+    param([Parameter(Mandatory)]$Element)
+    $pattern = $null
+    if ($Element.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) { return $pattern.DocumentRange.GetText(-1) }
+    if ($Element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) { return $pattern.Current.Value }
+    throw "'$($Element.Current.Name)' has neither the Text nor the Value pattern"
+}
+
+# The caret and selection of a text field, in UTF-16 units from the start: Start, End, Text.
+function Get-HarnessSelection {
+    param([Parameter(Mandatory)]$Element)
+    $pattern = $Element.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
+    $ranges = $pattern.GetSelection()
+    if (-not $ranges -or $ranges.Count -eq 0) { return $null }
+    $range = $ranges[0]
+    $before = $pattern.DocumentRange.Clone()
+    $before.MoveEndpointByRange([System.Windows.Automation.Text.TextPatternRangeEndpoint]::End, $range, [System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start)
+    $start = $before.GetText(-1).Length
+    $text = $range.GetText(-1)
+    [pscustomobject]@{ Start = $start; End = $start + $text.Length; Text = $text }
+}
+
+# Gives an element the keyboard focus through UI Automation.
+function Set-HarnessFocus {
+    param([Parameter(Mandatory)]$App, [Parameter(Mandatory)]$Element)
+    Set-HarnessForeground $App
+    $Element.SetFocus()
+    Start-Sleep -Milliseconds 150
+}
+
+function Get-HarnessFocused {
+    $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
+    if (-not $focused) { return $null }
+    [pscustomobject]@{ Name = $focused.Current.Name; ControlType = ($focused.Current.ControlType.ProgrammaticName -replace '^ControlType\.', ''); ProcessId = $focused.Current.ProcessId; Element = $focused }
+}
+
+# Polls until the script block returns something true, or the time is up. Returns the last value.
+function Wait-Harness {
+    param([Parameter(Mandatory)][scriptblock]$Until, [int]$TimeoutMs = 3000)
+    $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
+    do {
+        $value = & $Until
+        if ($value) { return $value }
+        Start-Sleep -Milliseconds 80
+    } while ((Get-Date) -lt $deadline)
+    return $value
+}
+
+# --- the Japanese IME -----------------------------------------------------------
+
+$script:WM_INPUTLANGCHANGEREQUEST = 0x0050
+$script:WM_IME_CONTROL = 0x0283
+
+function Get-HarnessLayout {
+    param([Parameter(Mandatory)]$App)
+    [uint32]$owner = 0
+    $thread = [UiHarness.Native2]::GetWindowThreadProcessId($App.Hwnd, [ref]$owner)
+    [UiHarness.Native2]::GetKeyboardLayout($thread)
+}
+
+# Open state and conversion mode of the IME on the app's window (IMM).
+function Get-HarnessImeState {
+    param([Parameter(Mandatory)]$App)
+    $ime = [UiHarness.Native2]::ImmGetDefaultIMEWnd($App.Hwnd)
+    $open = [UiHarness.Native2]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]5, [IntPtr]::Zero).ToInt64()
+    $mode = [UiHarness.Native2]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]1, [IntPtr]::Zero).ToInt64()
+    $layout = (Get-HarnessLayout $App).ToInt64() -band 0xFFFF
+    [pscustomobject]@{ Language = ('{0:x4}' -f $layout); Open = ($open -ne 0); ConversionMode = $mode; Hiragana = (($mode -band 0x1) -ne 0 -and ($mode -band 0x2) -eq 0) }
+}
+
+# Whether the Japanese keyboard layout with the Microsoft IME is installed for this user.
+function Test-HarnessJapaneseIme {
+    $preload = Get-ItemProperty 'HKCU:\Keyboard Layout\Preload' -ErrorAction SilentlyContinue
+    if (-not $preload) { return $false }
+    return @($preload.PSObject.Properties | Where-Object { $_.Value -is [string] -and $_.Value -match '0411$' }).Count -gt 0
+}
+
+# Switches the app's window to the Japanese layout, opens the Microsoft IME and
+# puts it in hiragana (romaji) mode. Undo with Disable-HarnessJapaneseIme.
+function Enable-HarnessJapaneseIme {
+    param([Parameter(Mandatory)]$App)
+    if (-not (Test-HarnessJapaneseIme)) { throw 'the Japanese keyboard layout (0411) is not installed for this user: add Japanese under Settings > Time & language > Language & region' }
+    Set-HarnessForeground $App
+    if ($App.OriginalLayout -eq [IntPtr]::Zero) { $App.OriginalLayout = Get-HarnessLayout $App }
+    $japanese = [UiHarness.Native2]::LoadKeyboardLayout('00000411', 1)
+    [UiHarness.Native2]::PostMessage($App.Hwnd, $script:WM_INPUTLANGCHANGEREQUEST, [IntPtr]::Zero, $japanese) | Out-Null
+    $switched = Wait-Harness -TimeoutMs 3000 -Until { ((Get-HarnessLayout $App).ToInt64() -band 0xFFFF) -eq 0x0411 }
+    if (-not $switched) { throw 'the window did not switch to the Japanese layout' }
+    $ime = [UiHarness.Native2]::ImmGetDefaultIMEWnd($App.Hwnd)
+    # IMC_SETOPENSTATUS, then IMC_SETCONVERSIONMODE: native + full shape + roman = hiragana by romaji.
+    [UiHarness.Native2]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]6, [IntPtr]1) | Out-Null
+    [UiHarness.Native2]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]2, [IntPtr]0x19) | Out-Null
+    Start-Sleep -Milliseconds 300
+    Get-HarnessImeState $App
+}
+
+function Disable-HarnessJapaneseIme {
+    param([Parameter(Mandatory)]$App)
+    if ($App.Process.HasExited) { return }
+    $ime = [UiHarness.Native2]::ImmGetDefaultIMEWnd($App.Hwnd)
+    [UiHarness.Native2]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]6, [IntPtr]::Zero) | Out-Null
+    if ($App.OriginalLayout -ne [IntPtr]::Zero) {
+        [UiHarness.Native2]::PostMessage($App.Hwnd, $script:WM_INPUTLANGCHANGEREQUEST, [IntPtr]::Zero, $App.OriginalLayout) | Out-Null
+        Start-Sleep -Milliseconds 200
+    }
+}
+
+# --- NVDA ----------------------------------------------------------------------
+
+$script:NvdaVersion = '2026.3.1'
+$script:NvdaUrl = "https://github.com/nvaccess/nvda/releases/download/release-$script:NvdaVersion/nvda_$script:NvdaVersion.exe"
+
+function Get-HarnessNvdaHome { Join-Path $env:LOCALAPPDATA "ui-harness\nvda\$script:NvdaVersion" }
+
+# Makes sure a portable NVDA is there, downloading NV Access's signed installer
+# and unpacking it as a portable copy on first use. Needs no administrator rights
+# and installs nothing. Returns the path of nvda.exe.
+function Install-HarnessNvda {
+    $nvdaHome = Get-HarnessNvdaHome
+    $exe = Join-Path $nvdaHome 'nvda.exe'
+    if (Test-Path $exe) { return $exe }
+    $download = Join-Path (Split-Path $nvdaHome) 'download'
+    New-Item -ItemType Directory -Force -Path $download | Out-Null
+    $installer = Join-Path $download "nvda_$script:NvdaVersion.exe"
+    if (-not (Test-Path $installer)) {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        (New-Object Net.WebClient).DownloadFile($script:NvdaUrl, $installer)
+    }
+    $signature = Get-AuthenticodeSignature $installer
+    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'NV Access Limited') {
+        throw "the NVDA installer's signature is not a valid NV Access one ($($signature.Status)); not running it"
+    }
+    $run = Start-Process -FilePath $installer -ArgumentList '--create-portable-silent', "--portable-path=`"$nvdaHome`"", '--minimal' -PassThru -Wait
+    if (-not (Test-Path $exe)) { throw "creating the portable NVDA failed (exit code $($run.ExitCode))" }
+    return $exe
+}
+
+# Starts the portable NVDA with speech going to its log instead of the speakers.
+# Returns the session to pass to Get-HarnessSpeech and Stop-HarnessNvda.
+function Start-HarnessNvda {
+    param([Parameter(Mandatory)][string]$WorkDirectory)
+    Enter-HarnessLock
+    if (Get-Process -Name nvda -ErrorAction SilentlyContinue) { throw 'NVDA is already running; quit it first, the harness needs its own instance and log' }
+    $exe = Install-HarnessNvda
+    New-Item -ItemType Directory -Force -Path $WorkDirectory | Out-Null
+    $config = Join-Path $WorkDirectory 'nvda-config'
+    New-Item -ItemType Directory -Force -Path $config | Out-Null
+    $log = Join-Path $WorkDirectory 'nvda.log'
+    Remove-Item $log -ErrorAction SilentlyContinue
+    # No speech synthesiser (nothing is heard), no braille, no dialogs, no network.
+    @'
+[general]
+	showWelcomeDialogAtStartup = False
+	playStartAndExitSounds = False
+	askToExit = False
+	saveConfigurationOnExit = False
+[update]
+	autoCheck = False
+	askedAllowUsageStats = True
+	allowUsageStats = False
+[speech]
+	synth = silence
+[braille]
+	display = noBraille
+[keyboard]
+	speakTypedCharacters = True
+	speakTypedWords = False
+'@ | Set-Content -Path (Join-Path $config 'nvda.ini') -Encoding UTF8
+    $process = Start-Process -FilePath $exe -ArgumentList '--minimal', '--debug-logging', '--disable-addons', "--config-path=`"$config`"", "--log-file=`"$log`"" -PassThru
+    $ready = Wait-Harness -TimeoutMs 60000 -Until { (Test-Path $log) -and (Select-String -Path $log -Pattern 'NVDA initialized' -Quiet) }
+    if (-not $ready) { throw "NVDA did not finish starting; see $log" }
+    Start-Sleep -Milliseconds 500
+    [pscustomobject]@{ Process = $process; Exe = $exe; Log = $log; Offset = 0 }
+}
+
+function Stop-HarnessNvda {
+    param([Parameter(Mandatory)]$Nvda)
+    Start-Process -FilePath $Nvda.Exe -ArgumentList '--quit' -Wait
+    Wait-Harness -TimeoutMs 10000 -Until { -not (Get-Process -Name nvda -ErrorAction SilentlyContinue) } | Out-Null
+    Get-Process -Name nvda -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+
+function Read-HarnessNvdaLog {
+    param($Nvda)
+    $stream = [IO.File]::Open($Nvda.Log, 'Open', 'Read', 'ReadWrite')
+    try { $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8); $reader.ReadToEnd() } finally { $stream.Dispose() }
+}
+
+# What NVDA has spoken since the last call (or since it started): one string per
+# utterance, its parts joined with ', '. Waits until NVDA has been quiet for a moment.
+function Get-HarnessSpeech {
+    param([Parameter(Mandatory)]$Nvda, [int]$SettleMs = 700, [int]$TimeoutMs = 6000)
+    $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
+    $length = -1
+    do {
+        Start-Sleep -Milliseconds $SettleMs
+        $text = Read-HarnessNvdaLog $Nvda
+        $stable = $text.Length -eq $length
+        $length = $text.Length
+    } while (-not $stable -and (Get-Date) -lt $deadline)
+    $new = $text.Substring([Math]::Min($Nvda.Offset, $text.Length))
+    $Nvda.Offset = $text.Length
+    $utterances = @()
+    foreach ($match in [regex]::Matches($new, '(?m)^Speaking (\[.*\])\s*$')) {
+        # Drop the speech commands (language, pitch, beeps) and keep the spoken strings.
+        $sequence = [regex]::Replace($match.Groups[1].Value, '[A-Za-z]+Command ?[(][^()]*[)]', '')
+        $parts = @([regex]::Matches($sequence, "'((?:[^'\\]|\\.)*)'|`"((?:[^`"\\]|\\.)*)`"") | ForEach-Object {
+            $value = if ($_.Groups[1].Success) { $_.Groups[1].Value } else { $_.Groups[2].Value }
+            $value = [regex]::Replace($value, '\\u([0-9a-fA-F]{4})', { param($m) [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) })
+            $value -replace "\\'", "'" -replace '\\"', '"' -replace '\\n', ' ' -replace '\\\\', '\'
+        } | Where-Object { $_ -ne '' })
+        if ($parts.Count) { $utterances += ($parts -join ', ') }
+    }
+    , $utterances
+}
+
+# Checks that something NVDA just spoke matches the wildcard (-Like '*edit*') or contains the text.
+function Assert-HarnessSpoke {
+    param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Speech, [string]$Contains, [string]$Like, [Parameter(Mandatory)][string]$Name)
+    $all = $Speech -join ' | '
+    $hit = if ($Like) { @($Speech | Where-Object { $_ -like $Like }).Count -gt 0 } else { $all.IndexOf($Contains, [StringComparison]::OrdinalIgnoreCase) -ge 0 }
+    Assert-Harness -Condition $hit -Name $Name -Detail "wanted <$Contains$Like>; NVDA said: $all" | Out-Null
+}
+
+Export-ModuleMember -Function *-Harness*

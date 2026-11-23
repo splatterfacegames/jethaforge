@@ -1,0 +1,20 @@
+﻿PASS  the text field has the keyboard focus
+PASS  the window is on the Japanese layout
+PASS  the IME is open
+PASS  the IME is in hiragana mode
+PASS  while composing, the field shows its text with at most the hiragana composition added at the caret
+NOTE  while composing, UI Automation reports the field's text with the composition
+PASS  the app reports a composition in progress
+PASS  the app shows the romaji composed to hiragana
+PASS  while converting, the field shows its text with at most the kanji candidate added at the caret
+PASS  Space converts the composition to kanji
+PASS  Enter commits the converted text at the caret, once
+PASS  the app reports the composition over after the commit
+PASS  the caret is after the committed text
+PASS  Ctrl+Z removes the committed text
+PASS  a second composition starts
+PASS  Esc cancels a composition without inserting anything
+PASS  the app reports no composition after the cancel
+PASS  with the IME closed, the keys type Latin letters
+
+17 passed, 0 failed

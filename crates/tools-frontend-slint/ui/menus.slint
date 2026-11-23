@@ -5,7 +5,7 @@
 // itself (like aria-activedescendant) instead of focusing each item.
 import { Theme } from "theme/theme.slint";
 import { Label } from "text.slint";
-import { FocusRing, ButtonFocus } from "primitives.slint";
+import { FocusRing, ButtonFocus, Announcement } from "primitives.slint";
 import { ShellRuntime } from "runtime.slint";
 import { ShellCommands, MenuItemKind, MenuEntry, MenuNode, MenuDefinition } from "commands.slint";
 
@@ -249,6 +249,14 @@ export component MenuBar inherits HorizontalLayout {
         height: frame-layout.preferred-height + 2px;
         close-policy: PopupClosePolicy.close-on-click-outside;
         MenuFrame {
+            // The arrow keys move a highlight, not the focus: the item is announced.
+            Announcement {
+                private property <MenuNode> node: ShellRuntime.find-menu(root.open-menu.items, root.active-key);
+                private property <MenuEntry> entry: ShellRuntime.find-entry(root.submenu-node.children, root.sub-active-key);
+                text: root.in-submenu
+                    ? (self.entry.key == "" ? "" : self.entry.label + (self.entry.enabled ? "" : ", unavailable"))
+                    : (self.node.key == "" ? "" : self.node.label + (self.node.kind == MenuItemKind.submenu ? ", submenu" : self.node.enabled ? "" : ", unavailable"));
+            }
             FocusScope {
                 init => { self.focus(); }
                 key-pressed(event) => {
@@ -395,6 +403,10 @@ export component ContextMenu {
         MenuFrame {
             accessible-role: list;
             accessible-label: root.label;
+            Announcement {
+                private property <MenuEntry> entry: ShellRuntime.find-entry(root.items, root.active-key);
+                text: self.entry.key == "" ? "" : self.entry.label + (self.entry.enabled ? "" : ", unavailable");
+            }
             FocusScope {
                 init => { self.focus(); }
                 key-pressed(event) => {

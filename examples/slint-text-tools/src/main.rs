@@ -158,6 +158,10 @@ impl App {
     }
 
     fn load_target(&self, index: usize) {
+        if let Some(segment) = self.model.segments.borrow().get(index) {
+            let status = ["untranslated", "draft", "translated", "reviewed", "rejected"][segment.status.min(4) as usize];
+            self.window.set_current_announcement(format!("Segment {}, {status}: {}", index + 1, segment.source).into());
+        }
         let target = self.model.segments.borrow().get(index).map(|segment| segment.target.clone()).unwrap_or_default();
         self.remark_target(&target);
         self.window.set_target_text(target.into());

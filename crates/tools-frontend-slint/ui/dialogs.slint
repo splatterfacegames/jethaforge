@@ -408,14 +408,14 @@ component ToastCard inherits Rectangle {
                 font-size: DialogText.size;
                 font-weight: 600;
                 line-height-factor: DialogText.line-height;
-                wrap: TextWrap.char-wrap;
+                wrap: TextWrap.word-wrap;
             }
             if root.entry.title != "": Rectangle { height: 4px; }
             Paragraph {
                 text: root.entry.message;
                 font-size: DialogText.size;
                 line-height-factor: DialogText.line-height;
-                wrap: TextWrap.char-wrap;
+                wrap: TextWrap.word-wrap;
             }
             if root.entry.action-label != "": HorizontalLayout {
                 padding-top: 8px;

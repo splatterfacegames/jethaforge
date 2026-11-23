@@ -77,6 +77,23 @@ export component ProseEditor inherits Rectangle {
     }
     private property <int> length-before-redo;
     private property <int> redo-growth;
+    // Where the caret and anchor were when the editor last lost the focus.
+    private property <int> parked-cursor: 0;
+    private property <int> parked-anchor: 0;
+    private property <bool> focused: input.has-focus;
+    // Slint selects a TextInput's whole text when Tab moves the focus into it. In a long
+    // text that is one key away from replacing everything, so the editor puts the caret
+    // and selection back where they were.
+    changed focused => {
+        if (!self.focused) {
+            self.parked-cursor = input.cursor-position-byte-offset;
+            self.parked-anchor = input.anchor-position-byte-offset;
+        } else if (input.anchor-position-byte-offset == 0 && input.cursor-position-byte-offset > 0
+            && input.cursor-position-byte-offset == ShellRuntime.byte-length(input.text)
+            && !(self.parked-anchor == 0 && self.parked-cursor == input.cursor-position-byte-offset)) {
+            input.set-selection-offsets(self.parked-anchor, self.parked-cursor);
+        }
+    }
     public function cut() { input.cut(); }
     public function copy() { input.copy(); }
     public function paste() { input.paste(); }
