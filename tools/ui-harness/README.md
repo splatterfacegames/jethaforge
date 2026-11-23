@@ -27,9 +27,34 @@ Windows PowerShell 5.1 is enough. There is nothing to build.
   `%LOCALAPPDATA%\ui-harness\nvda`. No administrator rights are needed.
   NVDA runs with no speech synthesiser, so nothing is heard.
 - **An interactive desktop.** Real key presses go to the foreground window,
-  so the session must be unlocked and nobody should type while a check runs.
-  The harness refuses to send a key unless the app under test is in the
-  foreground. A CI runner needs an interactive session for the same reason.
+  so the session must be unlocked. A CI runner needs an interactive session
+  for the same reason.
+
+## Two safeguards, built in
+
+**One run at a time.** Two runs on one desktop would type into each other.
+Every run holds a machine-wide lock: the directory `D:\build\ui-harness.lock`
+(`%TEMP%\ui-harness.lock` where there is no `D:\build`; the environment
+variable `UI_HARNESS_LOCK` overrides it), created with `mkdir`, which is
+atomic. `Start-HarnessApp`, `Connect-HarnessApp` and `Start-HarnessNvda` take
+it and wait, up to 30 minutes, while another run holds it. `Stop-HarnessApp`,
+`Complete-Harness` and the end of the PowerShell process release it, also
+after a failure. `holder.txt` inside names the holder: lane, process id and
+start time. Set `UI_HARNESS_LANE` to name your lane. A lock whose holder
+process is gone is taken over.
+
+Do not create the lock yourself before calling the harness: it would then
+wait for its own caller. Only code that sends input some other way needs
+`Enter-HarnessLock` and `Exit-HarnessLock` directly.
+
+**Keys only go to the app under test.** Before every key goes down, the
+native key function checks that the foreground window belongs to the app's
+process, and throws if it does not: the run stops and nothing is typed into
+another window. A key that is already down is always released, so a modifier
+is never left stuck. The harness brings the app to the front by attaching to
+the foreground thread's input queue, not by sending keys. If a person clicks
+another window during a run, the run fails at its next key; it does not take
+the focus back.
 
 ## The IME check
 
@@ -125,7 +150,8 @@ exit (Complete-Harness -Path report.txt)
 | Function | What it does |
 | --- | --- |
 | `Start-HarnessApp`, `Connect-HarnessApp`, `Stop-HarnessApp` | Launch (or attach by process id) and close the app. The window used is the one with an accessibility tree. |
-| `Set-HarnessForeground`, `Test-HarnessForeground` | Bring the app to the front. |
+| `Set-HarnessForeground`, `Test-HarnessForeground` | Bring the app to the front (no input is sent to do it). |
+| `Enter-HarnessLock`, `Exit-HarnessLock`, `Get-HarnessLockPath` | The one-run-at-a-time lock. Taken and released for you. |
 | `Send-HarnessKeys` | Real key presses for chords. Names: letters, digits, `enter`, `esc`, `space`, `tab`, `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`, arrows, `f1`..`f12`, `convert`, `nonconvert`, with `ctrl`, `alt`, `shift`, `win`. |
 | `Send-HarnessRomaji` | Letters as key presses, for the IME to compose. |
 | `Send-HarnessText` | Any text as Unicode characters, bypassing layout and IME. |
