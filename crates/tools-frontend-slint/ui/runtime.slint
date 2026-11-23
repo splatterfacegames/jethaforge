@@ -23,6 +23,13 @@ export global ShellRuntime {
     pure callback find-replacement(text: string, query: string, match-case: bool, regex: bool, start: int, end: int, template: string) -> string;
     /// `text` with every match replaced.
     pure callback find-replace-all(text: string, query: string, match-case: bool, regex: bool, template: string) -> string;
+    /// Where Backspace at `offset` should delete from when that is more than one
+    /// character back: the start of an emoji made of several (a flag, a family, a
+    /// skin tone). -1 when the default is right.
+    pure callback emoji-start(text: string, offset: int) -> int;
+    /// Where a word deletion from `offset` has to stop so as not to take part of an
+    /// atomic mark; -1 when none is within reach.
+    pure callback word-delete-stop(text: string, offset: int, forward: bool, marks: [EditorMark]) -> int;
     /// The `[start, end]` of the atomic mark that `offset` is strictly inside
     /// (`edge` 0), that ends at it (`edge` -1) or that starts at it (`edge` 1);
     /// empty when there is none.

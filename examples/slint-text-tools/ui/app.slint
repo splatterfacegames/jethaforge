@@ -102,7 +102,8 @@ export component AppWindow inherits WorkspaceShell {
             scene := ProseEditor {
                 label: "Scene text";
                 placeholder: "Write the scene";
-                decorations: root.marks-on ? root.scene-decorations : [];
+                decorations: root.scene-decorations;
+                show-decorations: root.marks-on;
                 edited(text) => { root.scene-edited(text); }
                 mark-activated(target) => { root.mark-activated(target); }
                 context-items: root.scene-context-items;
@@ -194,7 +195,8 @@ export component AppWindow inherits WorkspaceShell {
                 font-size: 14px;
                 content-padding: 10px;
                 measure: 2000px;
-                decorations: root.marks-on ? root.target-decorations : [];
+                decorations: root.target-decorations;
+                show-decorations: root.marks-on;
                 edited(text) => { root.target-edited(text); }
                 key-pressed(event) => {
                     if (event.text == Key.Escape) { grid-keys.focus(); return accept; }

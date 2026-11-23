@@ -24,6 +24,14 @@ Write-Host "`n== Japanese IME, scene editor"
 & (Join-Path $harness 'Test-Ime.ps1') -Exe $Exe -Arguments $arguments -EditName 'Scene text' -ComposingLike 'IME composing*' -ReportPath (Join-Path $OutDirectory 'ime-scene.txt')
 $failed += $LASTEXITCODE
 
+Write-Host "`n== Korean IME, target editor"
+& (Join-Path $harness 'Test-ImeKorean.ps1') -Exe $Exe -Arguments $arguments -EditName 'Target text' -ReportPath (Join-Path $OutDirectory 'ime-korean.txt')
+$failed += $LASTEXITCODE
+
+Write-Host "`n== Emoji and combining sequences, target editor"
+& (Join-Path $harness 'Test-Clusters.ps1') -Exe $Exe -Arguments $arguments -EditName 'Target text' -ReportPath (Join-Path $OutDirectory 'clusters.txt')
+$failed += $LASTEXITCODE
+
 Write-Host "`n== Japanese IME, target editor"
 & (Join-Path $harness 'Test-Ime.ps1') -Exe $Exe -Arguments $arguments -EditName 'Target text' -ReportPath (Join-Path $OutDirectory 'ime-target.txt')
 $failed += $LASTEXITCODE

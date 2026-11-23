@@ -2,7 +2,7 @@
 # what Windows and a screen reader make of it.
 #
 #   - real keystrokes (SendInput), only ever into the app under test;
-#   - the real Microsoft Japanese IME (layout 0411, opened in hiragana mode);
+#   - the real Japanese IME of the user (layout 0411, opened in hiragana mode) and other IMEs;
 #   - UI Automation to read text fields, carets and labels;
 #   - NVDA (portable), with what it speaks read from its log.
 #
@@ -82,6 +82,34 @@ public static void Key(uint targetProcess, ushort vk, bool down, bool extended) 
     SendInput(1, inputs, Marshal.SizeOf(typeof(INPUT)));
 }
 [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
+[StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lparam);
+[DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lparam);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int count);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+[DllImport("user32.dll")] public static extern bool UnloadKeyboardLayout(IntPtr layout);
+[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+
+// The screen rectangle (left, top, right, bottom) of the first shown top-level window of
+// one of the classes, whatever process owns it; null when none is shown.
+public static int[] ShownWindowRect(string[] classNames) {
+    int[] found = null;
+    EnumWindows((hwnd, lparam) => {
+        if (!IsWindowVisible(hwnd)) return true;
+        var name = new System.Text.StringBuilder(256);
+        GetClassName(hwnd, name, 256);
+        if (Array.IndexOf(classNames, name.ToString()) < 0) return true;
+        RECT rect;
+        GetWindowRect(hwnd, out rect);
+        if (rect.Right - rect.Left < 2) return true;
+        found = new int[] { rect.Left, rect.Top, rect.Right, rect.Bottom };
+        return false;
+    }, IntPtr.Zero);
+    return found;
+}
+
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
 [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
@@ -277,7 +305,13 @@ function Start-HarnessApp {
     if ($Arguments.Count) { $start.ArgumentList = $Arguments }
     $process = Start-Process @start
     try { $process.PriorityClass = 'AboveNormal' } catch { }
-    Connect-HarnessApp -ProcessId $process.Id -TimeoutSeconds $TimeoutSeconds
+    $app = Connect-HarnessApp -ProcessId $process.Id -TimeoutSeconds $TimeoutSeconds
+    # Windows opens each new window a step down and right of the last, and after a few runs
+    # part of it is off the screen, where a click cannot land and an IME has no place. Put it
+    # at the top left; its size is left alone. (SWP_NOSIZE, SWP_NOZORDER, SWP_NOACTIVATE.)
+    [UiHarness.Native5]::SetWindowPos($app.Hwnd, [IntPtr]::Zero, 24, 24, 0, 0, 0x0001 -bor 0x0004 -bor 0x0010) | Out-Null
+    Start-Sleep -Milliseconds 200
+    $app
 }
 
 # Attaches to an app that is already running.
@@ -308,11 +342,15 @@ function Connect-HarnessApp {
 # app still has to be stopped; Complete-Harness releases it in any case).
 function Stop-HarnessApp {
     param([Parameter(Mandatory)]$App, [switch]$KeepLock)
-    if (-not $App.Process.HasExited) {
-        $App.Process.CloseMainWindow() | Out-Null
-        if (-not $App.Process.WaitForExit(3000)) { $App.Process.Kill() }
+    try {
+        if (-not $App.Process.HasExited) {
+            $App.Process.CloseMainWindow() | Out-Null
+            # Kill fails with "Access is denied" on a process that is already on its way out.
+            if (-not $App.Process.WaitForExit(3000)) { try { $App.Process.Kill() } catch { $App.Process.WaitForExit(3000) | Out-Null } }
+        }
+    } finally {
+        if (-not $KeepLock) { Exit-HarnessLock }
     }
-    if (-not $KeepLock) { Exit-HarnessLock }
 }
 
 function Test-HarnessForeground {
@@ -338,7 +376,7 @@ $script:KeyNames = @{
     'delete' = 0x2E; 'insert' = 0x2D; 'home' = 0x24; 'end' = 0x23; 'pageup' = 0x21; 'pagedown' = 0x22
     'left' = 0x25; 'up' = 0x26; 'right' = 0x27; 'down' = 0x28
     'convert' = 0x1C; 'nonconvert' = 0x1D; 'kanji' = 0x19; 'capslock' = 0x14
-    'ctrl' = 0x11; 'control' = 0x11; 'alt' = 0x12; 'shift' = 0x10; 'win' = 0x5B
+    'ctrl' = 0x11; 'control' = 0x11; 'alt' = 0x12; 'shift' = 0x10; 'win' = 0x5B; 'period' = 0xBE; 'comma' = 0xBC
     ',' = 0xBC; '.' = 0xBE; '-' = 0xBD; '/' = 0xBF; ';' = 0xBA
 }
 $script:Extended = @(0x2E, 0x2D, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x5B)
@@ -402,6 +440,33 @@ function Send-HarnessText {
         Assert-HarnessCanType $App
         [UiHarness.Native5]::Unicode($App.Process.Id, $ch, $true); [UiHarness.Native5]::Unicode($App.Process.Id, $ch, $false)
         Start-Sleep -Milliseconds $script:KeyDelayMs
+    }
+}
+
+# Pastes text into the app with Ctrl+V. For text that cannot be typed as key input: an app
+# built on winit drops characters outside the basic plane (emoji) sent as Unicode key
+# events, because each half of the pair arrives as its own key. The clipboard's contents
+# are put back afterwards, in the formats that can be copied (text, HTML, RTF, images,
+# file lists).
+function Send-HarnessPaste {
+    param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][string]$Text)
+    Add-Type -AssemblyName System.Windows.Forms
+    $saved = New-Object System.Windows.Forms.DataObject
+    $had = $false
+    try {
+        $current = [System.Windows.Forms.Clipboard]::GetDataObject()
+        if ($current) {
+            foreach ($format in $current.GetFormats($false)) {
+                try { $data = $current.GetData($format, $false); if ($null -ne $data) { $saved.SetData($format, $false, $data); $had = $true } } catch { }
+            }
+        }
+    } catch { }
+    try {
+        [System.Windows.Forms.Clipboard]::SetText($Text, [System.Windows.Forms.TextDataFormat]::UnicodeText)
+        Send-HarnessKeys $App 'ctrl+v'
+        Start-Sleep -Milliseconds 250
+    } finally {
+        try { if ($had) { [System.Windows.Forms.Clipboard]::SetDataObject($saved, $true) } else { [System.Windows.Forms.Clipboard]::Clear() } } catch { }
     }
 }
 
@@ -579,33 +644,77 @@ function Get-HarnessImeState {
     [pscustomobject]@{ Language = ('{0:x4}' -f $layout); Open = ($open -ne 0); ConversionMode = $mode; Hiragana = (($mode -band 0x1) -ne 0 -and ($mode -band 0x2) -eq 0) }
 }
 
-# Whether the Japanese keyboard layout with the Microsoft IME is installed for this user.
+# Whether the Japanese keyboard layout is one of this user's.
 function Test-HarnessJapaneseIme {
     $preload = Get-ItemProperty 'HKCU:\Keyboard Layout\Preload' -ErrorAction SilentlyContinue
     if (-not $preload) { return $false }
     return @($preload.PSObject.Properties | Where-Object { $_.Value -is [string] -and $_.Value -match '0411$' }).Count -gt 0
 }
 
-# Switches the app's window to the Japanese layout, opens the Microsoft IME and
-# puts it in hiragana (romaji) mode. Undo with Disable-HarnessJapaneseIme.
-function Enable-HarnessJapaneseIme {
-    param([Parameter(Mandatory)]$App)
-    if (-not (Test-HarnessJapaneseIme)) { throw 'the Japanese keyboard layout (0411) is not installed for this user: add Japanese under Settings > Time & language > Language & region' }
+# Switches the app's window to a keyboard layout (a KLID such as '00000411'), opens its
+# IME and sets the conversion mode (IMM's IME_CMODE bits: 1 is native). Undo with
+# Disable-HarnessIme. The layout has to be one of the user's input languages: see
+# Add-HarnessInputLanguage.
+function Enable-HarnessIme {
+    param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][string]$Layout, [int]$ConversionMode = 1)
     Set-HarnessForeground $App
     if ($App.OriginalLayout -eq [IntPtr]::Zero) { $App.OriginalLayout = Get-HarnessLayout $App }
-    $japanese = [UiHarness.Native5]::LoadKeyboardLayout('00000411', 1)
-    [UiHarness.Native5]::PostMessage($App.Hwnd, $script:WM_INPUTLANGCHANGEREQUEST, [IntPtr]::Zero, $japanese) | Out-Null
-    $switched = Wait-Harness -TimeoutMs 3000 -Until { ((Get-HarnessLayout $App).ToInt64() -band 0xFFFF) -eq 0x0411 }
-    if (-not $switched) { throw 'the window did not switch to the Japanese layout' }
+    $language = [Convert]::ToInt32($Layout.Substring(4), 16)
+    $handle = [UiHarness.Native5]::LoadKeyboardLayout($Layout, 1)
+    [UiHarness.Native5]::PostMessage($App.Hwnd, $script:WM_INPUTLANGCHANGEREQUEST, [IntPtr]::Zero, $handle) | Out-Null
+    $switched = Wait-Harness -TimeoutMs 3000 -Until { ((Get-HarnessLayout $App).ToInt64() -band 0xFFFF) -eq $language }
+    if (-not $switched) { throw "the window did not switch to the keyboard layout $Layout" }
     $ime = [UiHarness.Native5]::ImmGetDefaultIMEWnd($App.Hwnd)
-    # IMC_SETOPENSTATUS, then IMC_SETCONVERSIONMODE: native + full shape + roman = hiragana by romaji.
+    # IMC_SETOPENSTATUS, then IMC_SETCONVERSIONMODE.
     [UiHarness.Native5]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]6, [IntPtr]1) | Out-Null
-    [UiHarness.Native5]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]2, [IntPtr]0x19) | Out-Null
+    [UiHarness.Native5]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]2, [IntPtr]$ConversionMode) | Out-Null
     Start-Sleep -Milliseconds 300
     Get-HarnessImeState $App
 }
 
+# Switches the app's window to the Japanese layout, opens its IME (whichever one the user
+# has for Japanese: Microsoft's, Google Japanese Input) and puts it in hiragana mode by
+# romaji. Undo with Disable-HarnessJapaneseIme.
+function Enable-HarnessJapaneseIme {
+    param([Parameter(Mandatory)]$App)
+    if (-not (Test-HarnessJapaneseIme)) { throw 'the Japanese keyboard layout (0411) is not installed for this user: add Japanese under Settings > Time & language > Language & region' }
+    # Native + full shape + roman = hiragana by romaji.
+    Enable-HarnessIme $App '00000411' 0x19
+}
+
+# Adds input languages (BCP 47 tags such as 'ko') to the user's language list for the
+# length of a check, when they are not there. It needs no administrator, but it is the
+# user's own setting: the list shows in the language switcher while the check runs.
+# Returns what Restore-HarnessInputLanguages needs to put the list back; call that in a
+# finally block. Only the languages Windows ships an IME for work this way (Korean does;
+# Chinese Pinyin needs its language feature installed first, which this does not do).
+function Add-HarnessInputLanguage {
+    param([Parameter(Mandatory)][string[]]$Tag)
+    $original = Get-WinUserLanguageList
+    $list = Get-WinUserLanguageList
+    $added = $false
+    foreach ($one in $Tag) {
+        if (-not ($list | Where-Object { $_.LanguageTag -eq $one -or $_.LanguageTag.StartsWith("$one-") })) { $list.Add($one); $added = $true }
+    }
+    if ($added) {
+        Set-WinUserLanguageList $list -Force -WarningAction SilentlyContinue
+        Start-Sleep -Seconds 2
+    }
+    [pscustomobject]@{ Original = $original; Changed = $added }
+}
+
+function Restore-HarnessInputLanguages {
+    param([Parameter(Mandatory)]$Saved)
+    if ($Saved.Changed) { Set-WinUserLanguageList $Saved.Original -Force -WarningAction SilentlyContinue }
+}
+
 function Disable-HarnessJapaneseIme {
+    param([Parameter(Mandatory)]$App)
+    Disable-HarnessIme $App
+}
+
+# Closes the IME and puts the window back on the layout it had.
+function Disable-HarnessIme {
     param([Parameter(Mandatory)]$App)
     if ($App.Process.HasExited) { return }
     $ime = [UiHarness.Native5]::ImmGetDefaultIMEWnd($App.Hwnd)
@@ -614,6 +723,53 @@ function Disable-HarnessJapaneseIme {
         [UiHarness.Native5]::PostMessage($App.Hwnd, $script:WM_INPUTLANGCHANGEREQUEST, [IntPtr]::Zero, $App.OriginalLayout) | Out-Null
         Start-Sleep -Milliseconds 200
     }
+}
+
+# The IMEs whose candidate list is a window of its own that can be found: its class, and
+# the process that draws it. Microsoft's IMEs draw theirs inside a system window that
+# neither moves nor says what it shows, so theirs cannot be checked this way.
+$script:CandidateWindows = @(
+    @{ Ime = 'Google Japanese Input'; Class = 'GoogleJapaneseInputCandidateWindow'; Process = 'GoogleIMEJaRenderer' }
+)
+
+# The name of the running IME whose candidate list can be found, or $null.
+function Get-HarnessCandidateIme {
+    foreach ($known in $script:CandidateWindows) {
+        if (Get-Process -Name $known.Process -ErrorAction SilentlyContinue) { return $known.Ime }
+    }
+    $null
+}
+
+# The IME's candidate list, if one is on screen: its screen rectangle. $null when none is
+# shown (or the IME is one whose list cannot be found: see Get-HarnessCandidateIme).
+function Get-HarnessCandidateWindow {
+    param([int]$TimeoutMs = 1500)
+    $classes = [string[]]@($script:CandidateWindows | ForEach-Object { $_.Class })
+    $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
+    do {
+        $rect = [UiHarness.Native5]::ShownWindowRect($classes)
+        if ($rect) { return [pscustomobject]@{ X = $rect[0]; Y = $rect[1]; Width = $rect[2] - $rect[0]; Height = $rect[3] - $rect[1]; Right = $rect[2]; Bottom = $rect[3] } }
+        Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $deadline)
+    $null
+}
+
+# The screen rectangle of the last character of a text field's text, or $null when the
+# text is empty or ends a line. With the caret at the end, the caret is at its right edge.
+function Get-HarnessLastCharacterRectangle {
+    param([Parameter(Mandatory)]$Element)
+    $pattern = $Element.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
+    $document = $pattern.DocumentRange
+    $text = $document.GetText(-1)
+    if (-not $text -or $text.EndsWith("`n")) { return $null }
+    $start = [System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start
+    $character = [System.Windows.Automation.Text.TextUnit]::Character
+    $range = $document.Clone()
+    $range.MoveEndpointByUnit($start, $character, $text.Length - 1) | Out-Null
+    $boxes = $range.GetBoundingRectangles()
+    if (-not $boxes -or $boxes.Count -eq 0) { return $null }
+    $box = $boxes[$boxes.Count - 1]
+    [pscustomobject]@{ X = [int]$box.X; Y = [int]$box.Y; Width = [int]$box.Width; Height = [int]$box.Height; Right = [int]($box.X + $box.Width); Bottom = [int]($box.Y + $box.Height) }
 }
 
 # --- NVDA ----------------------------------------------------------------------

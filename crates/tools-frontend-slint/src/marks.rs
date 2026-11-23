@@ -47,6 +47,41 @@ pub struct Mark {
     pub atomic: bool,
 }
 
+/// Where the emoji that ends at byte `offset` of `text` starts, when it is made
+/// of several characters: a flag, a skin tone, a sequence joined with
+/// zero-width joiners, a keycap. Backspace removes such an emoji whole, because
+/// what one character less leaves is a different or a broken emoji. `None` for
+/// anything else, including a letter with combining marks, where Backspace
+/// taking only the last mark is what people expect.
+pub fn emoji_start(text: &str, offset: usize) -> Option<usize> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let before = text.get(..offset)?;
+    let (start, cluster) = before.grapheme_indices(true).next_back()?;
+    let joined = |ch: char| matches!(ch as u32, 0x200D | 0xFE0F | 0x20E3 | 0x1F3FB..=0x1F3FF | 0x1F1E6..=0x1F1FF | 0xE0020..=0xE007F);
+    (cluster.chars().count() > 1 && cluster.chars().any(joined)).then_some(start)
+}
+
+/// Where a word deletion from `offset` (Ctrl+Delete forward, Ctrl+Backspace
+/// back) has to stop so that it does not take part of an atomic mark: the
+/// near edge of the first atom within reach. `None` when no atom is within
+/// reach and the text field's own word deletion is safe. Reach is generous:
+/// the next word and whatever lies between it and the word after, because
+/// platforms differ on where a word deletion ends.
+pub fn word_delete_stop(text: &str, offset: usize, forward: bool, atoms: impl IntoIterator<Item = (i32, i32)>) -> Option<usize> {
+    use unicode_segmentation::UnicodeSegmentation;
+    text.get(..offset)?;
+    let atoms = atoms.into_iter().map(|(start, end)| (start.max(0) as usize, end.max(0) as usize)).filter(|(start, end)| start < end);
+    if forward {
+        let mut words = text[offset..].unicode_word_indices().map(|(at, _)| offset + at);
+        let reach = words.nth(1).unwrap_or(text.len());
+        atoms.filter(|&(start, end)| start < reach && end > offset && start > offset).map(|(start, _)| start).min()
+    } else {
+        let mut words = text[..offset].unicode_word_indices().rev().map(|(at, word)| at + word.len());
+        let reach = words.nth(1).unwrap_or(0);
+        atoms.filter(|&(start, end)| end > reach && start < offset && end < offset).map(|(_, end)| end).max()
+    }
+}
+
 /// Which of `atoms` (start and end offsets) `offset` is strictly inside
 /// (`edge` 0), is the end of (`edge` below 0) or is the start of (`edge` above
 /// 0). The editor asks this to keep the caret out of atomic marks.

@@ -1,0 +1,9 @@
+﻿NOTE  Korean was added to the input languages for this check and is taken out again at the end
+PASS  the window is on the Korean layout
+PASS  the IME is in Hangul mode
+PASS  six jamo make two syllables, the second still composing
+PASS  Backspace removes one jamo, and moving on commits the syllable
+PASS  Space commits the syllable and types a space
+PASS  with the IME closed, the keys type Latin letters
+
+6 passed, 0 failed

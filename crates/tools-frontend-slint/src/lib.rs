@@ -247,6 +247,11 @@ macro_rules! shell_window {
                     Ok(Some(query)) => query.replace_all(&text, &template).0.into(),
                     _ => text,
                 });
+                runtime.on_emoji_start(|text, offset| $crate::marks::emoji_start(&text, offset.max(0) as usize).map_or(-1, |start| start as i32));
+                runtime.on_word_delete_stop(|text, offset, forward, marks| {
+                    let atoms = marks.iter().filter(|mark: &EditorMark| mark.atomic).map(|mark| (mark.start, mark.end));
+                    $crate::marks::word_delete_stop(&text, offset.max(0) as usize, forward, atoms).map_or(-1, |stop| stop as i32)
+                });
                 runtime.on_atom_at(|marks, offset, edge| {
                     let atoms = marks.iter().filter(|mark: &EditorMark| mark.atomic).map(|mark| (mark.start, mark.end));
                     let found = $crate::marks::atom_at(atoms, offset, edge).map(|(start, end)| vec![start, end]).unwrap_or_default();

@@ -1070,10 +1070,46 @@ fn an_atomic_mark_is_one_unit_for_the_caret_selection_and_deletion() {
     press(&window, Key::Backspace);
     assert_eq!(window.get_prose(), "ab{1}c <b>x</b>");
     window.invoke_undo();
+    // A jump to just inside a tag from beside it lands back on the near side: only an
+    // arrow key crosses.
+    assert_eq!(at(2, 2), (2, 2));
+    assert_eq!(at(3, 3), (2, 2), "a click just inside the near edge stays on that side");
+    assert_eq!(at(5, 5), (5, 5));
+    assert_eq!(at(4, 4), (5, 5));
+    // Word deletion stops at a tag instead of taking part of it.
+    window.set_prose("ab {1}cd ef".into());
+    let tagged = vec![Mark::new(3..6, MarkKind::Tag, "{1}").atomic()];
+    window.set_decorations(crate::editor_marks!(&tagged));
+    assert_eq!(at(2, 2), (2, 2));
+    chord(&window, &[Key::Control], Key::Delete);
+    assert_eq!(window.get_prose(), "ab{1}cd ef", "Ctrl+Delete takes the space and stops at the tag");
+    window.invoke_undo();
+    assert_eq!(at(8, 8), (8, 8));
+    chord(&window, &[Key::Control], Key::Backspace);
+    assert_eq!(window.get_prose(), "ab {1} ef", "Ctrl+Backspace takes the word and stops at the tag");
+    window.invoke_undo();
+    assert_eq!(window.get_prose(), "ab {1}cd ef");
     // Typing beside a tag leaves it whole.
+    window.set_prose(text.into());
+    window.set_decorations(crate::editor_marks!(&marks));
     assert_eq!(at(2, 2), (2, 2));
     type_text(&window, "!");
     assert_eq!(window.get_prose(), "ab!{1}cd <b>x</b>");
+}
+
+#[test]
+fn word_deletion_stops_at_atoms() {
+    use crate::marks::word_delete_stop;
+    let text = "ab {1}cd ef {2}";
+    let atoms = [(3, 6), (12, 15)];
+    assert_eq!(word_delete_stop(text, 2, true, atoms), Some(3));
+    assert_eq!(word_delete_stop(text, 0, true, atoms), Some(3), "within reach of the word after next");
+    assert_eq!(word_delete_stop(text, 6, true, atoms), None, "the next atom is two words away");
+    assert_eq!(word_delete_stop(text, 9, true, atoms), Some(12));
+    assert_eq!(word_delete_stop(text, 8, false, atoms), Some(6));
+    assert_eq!(word_delete_stop(text, 11, false, atoms), None, "a whole word lies between");
+    assert_eq!(word_delete_stop(text, 2, false, atoms), None);
+    assert_eq!(word_delete_stop("plain words here", 5, true, []), None);
 }
 
 #[test]
@@ -1107,4 +1143,39 @@ fn a_right_click_inside_a_selection_reports_where_the_click_was() {
     assert!(ElementHandle::find_by_accessible_label(&window, "Editor menu").next().is_some(), "the menu opened");
     assert_eq!(selection(&window), (0, 12), "the selection is kept for Cut and Copy");
     assert_eq!(window.get_menu_offset(), 0, "the offset is the click's, not the caret's at the other end");
+}
+
+#[test]
+fn backspace_removes_an_emoji_of_several_characters_whole() {
+    use crate::marks::emoji_start;
+    let flag = "\u{1F1EF}\u{1F1F5}";
+    let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+    let thumb = "\u{1F44D}\u{1F3FD}";
+    for emoji in [flag, family, thumb, "1\u{FE0F}\u{20E3}"] {
+        let text = format!("ab{emoji}");
+        assert_eq!(emoji_start(&text, text.len()), Some(2), "{emoji}");
+    }
+    // One character, a letter with an accent, plain text: the default is right.
+    assert_eq!(emoji_start("ab\u{1F600}", 6), None);
+    assert_eq!(emoji_start("abe\u{301}", 5), None);
+    assert_eq!(emoji_start("abc", 3), None);
+    assert_eq!(emoji_start("abc", 0), None);
+    assert_eq!(emoji_start("a\u{1F600}", 2), None, "not a character boundary");
+
+    let window = text_tools();
+    let text = format!("ab{family}cd{flag}");
+    window.set_prose(text.as_str().into());
+    window.invoke_focus_editor();
+    let end = text.len() as i32;
+    window.invoke_select(end, end);
+    settle();
+    press(&window, Key::Backspace);
+    assert_eq!(window.get_prose(), format!("ab{family}cd"), "the flag goes whole");
+    press(&window, Key::Backspace);
+    assert_eq!(window.get_prose(), format!("ab{family}c"));
+    press(&window, Key::Backspace);
+    press(&window, Key::Backspace);
+    assert_eq!(window.get_prose(), "ab", "the family goes whole");
+    window.invoke_undo();
+    assert_eq!(window.get_prose(), format!("ab{family}"), "as one undo step");
 }

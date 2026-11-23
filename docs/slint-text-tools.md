@@ -18,7 +18,8 @@ spike flagged have since been dealt with (2026-11-23):
    it touches. A 12,000-word scene went from about 100 ms a key to about 17
    (see [Typing cost](#typing-cost)). One very long paragraph is not helped.
 2. **The IME and the screen reader are now tested for real, and automatically.**
-   The Microsoft Japanese IME and NVDA are driven with real key presses by
+   The Japanese IME this machine has (Google Japanese Input, not Microsoft's as
+   earlier versions of this page said) and NVDA are driven with real key presses by
    `tools/ui-harness` (see [Automated IME and screen reader
    checks](#automated-ime-and-screen-reader-checks)). Both pass on the spike
    after four shell fixes they led to. What they do not cover is listed there.
@@ -37,7 +38,7 @@ text, segment row parts and working action shortcuts on the branch
 | Area | Checked by | Result |
 | --- | --- | --- |
 | Long-form prose editing | Unit tests on the testing backend; scripted typing, undo, selection and scrolling in the real window, timed per frame | Works. Typing cost grows with length. Undo is coarse. |
-| IME, CJK, mixed scripts | The real Microsoft Japanese IME driven with key presses (`tools/ui-harness`); unit tests with synthesised composition events; rendering checked in screenshots | Composing, converting, committing, cancelling and undo all work in both editors. |
+| IME, CJK, mixed scripts | The real Japanese IME (Google Japanese Input) and the Microsoft Korean IME driven with key presses (`tools/ui-harness`); unit tests with synthesised composition events; rendering checked in screenshots | Composing, converting, committing, cancelling and undo all work in both editors. |
 | 50k-row segment grid | Scripted wheel scrolling, far jumps, keyboard selection and in-place row updates in the real window | Works. About 18 rows exist at a time; 5 ms a frame. |
 | Inline marks | Pixel comparison of the mark overlay against the plain `TextInput`; unit tests of the Markdown the marks become | Works for underlines, colours, links and tags, with limits on what a mark can look like. |
 | Keyboard-first workflow | Unit tests: shortcuts from inside an editor, Tab order, palette; the spike's key map | Works after a shell fix: shortcuts were displayed but never dispatched. |
@@ -268,7 +269,7 @@ paragraph. The same change serves the `StyledText` pass.
   picks. Byron and Housecat may want to name a CJK face in the theme.
 - The caret and Backspace step over whole characters, and offsets are bytes
   (test `prose_editor_takes_mixed_scripts_and_reports_byte_offsets`).
-- **The real Microsoft Japanese IME works in both editors.**
+- **The real Japanese IME (Google Japanese Input) works in both editors.**
   `tools/ui-harness/Test-Ime.ps1` switches the window to the Japanese layout,
   opens the IME in hiragana mode and types with real key presses. On the
   scene editor (17 checks) and the target editor (11 checks), all pass:
@@ -498,23 +499,34 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-harness/checks/run-
 
 | Check | What drives it | Result on 2026-11-23 |
 | --- | --- | --- |
-| Japanese IME, scene editor | Real key presses into the Microsoft IME (layout 0411, hiragana mode) | 17 of 17 pass (`ime-scene.txt`) |
-| Japanese IME, target editor | The same | 11 of 11 pass (`ime-target.txt`) |
+| Japanese IME, scene editor | Real key presses into Google Japanese Input (layout 0411, hiragana mode), including where its candidate list opens | 23 of 23 pass (`ime-scene.txt`) |
+| Japanese IME, target editor | The same | 17 of 17 pass (`ime-target.txt`) |
 | Find, replace and the context menu | Real keys and a real right click on the scene editor | 26 of 26 pass (`editor.txt`) |
 | Decorations | The real mouse and keys: hover, click, the mark under the caret | 12 of 12 pass (`marks.txt`) |
 | Atomic tags | Real keys and the real mouse on the target editor: arrows, Shift+arrows, Backspace, Delete, Ctrl+Z, a click in a tag | 14 of 14 pass (`tags.txt`) |
+| Candidate list | Google Japanese Input: a second Space opens the list at the caret, also straight after switching input language | part of the two IME checks. It found that the list did not open after a switch of input language until the caret moved; fixed in the fork (PR #82) |
+| Korean IME | Real key presses into the Microsoft Korean IME, added to the input languages for the length of the check | 6 of 6 pass (`ime-korean.txt`) |
+| Emoji and combining sequences | Pasted and typed: arrive whole, arrows and Shift+arrows step over them, Backspace | 26 of 26 pass with 4 known gaps noted (`clusters.txt`) |
 | Spell checking | The real mouse against the Windows spell checker: the squiggle, a correction chosen from the context menu, Ctrl+Z, Ignore, typed Japanese left alone | 23 of 23 pass (`spell.txt`) |
 | Screen reader | NVDA 2026.3.1 portable, speech read from its log | 55 of 55 pass (`nvda.txt`, `nvda-speech.txt`) |
 
-The machine needs the Japanese keyboard layout with the Microsoft IME (it was
+The machine needs the Japanese keyboard layout with an IME (Google Japanese Input was
 already installed here, so no administrator was needed) and an unlocked
 desktop, because real key presses go to the foreground window. NVDA is
 downloaded as a portable copy on first use, after its signature is checked.
 
 What is still not covered, and why:
-- The position of the IME's candidate window: nothing exposes it to a test.
-- Reconversion, Chinese and Korean input, emoji and combining sequences: not
-  written yet. The harness can type them; the steps are missing.
+- The Microsoft Japanese IME. This machine's Japanese IME is Google Japanese
+  Input; Microsoft's is not enabled for the user, and its candidate list is
+  drawn where a test cannot find it.
+- Chinese input. Microsoft Pinyin's files are on the machine but its language
+  feature is not installed, so the keys type Latin letters; installing it is
+  a Windows feature install.
+- Reconversion.
+- Emoji typed as Unicode key input (on-screen keyboards, text expanders):
+  characters outside the basic plane are lost, because winit gets each half
+  of the pair as its own key. Pasted emoji are fine. The Windows emoji panel
+  could not be opened by injected keys, so that path is not checked.
 - Narrator and JAWS.
 - How typing feels on a long scene. That is a number, not a check: see
   [Typing cost](#typing-cost).

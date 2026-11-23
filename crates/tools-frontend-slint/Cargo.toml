@@ -20,7 +20,7 @@ resolver = "3"
 # jethac/slint fork (Slint 1.20): master after the 2026-11-13 upstream rebase plus the text
 # editing work (undoable replace-selection, paragraph reuse when reshaping, Windows word movement,
 # TextInput geometry queries); the pinned commit is on the fork's master.
-slint = { git = "https://github.com/jethac/slint.git", rev = "53d838e34f5a67270765d7342e7efc963e107b01", default-features = false, features = [
+slint = { git = "https://github.com/jethac/slint.git", rev = "16fda405cb6c4857044882e1f63696f9693b89e8", default-features = false, features = [
   "std",
   "compat-1-2",
   "backend-winit",
@@ -28,7 +28,7 @@ slint = { git = "https://github.com/jethac/slint.git", rev = "53d838e34f5a672707
   "accessibility",
   "unstable-wgpu-30",
 ] }
-slint-build = { git = "https://github.com/jethac/slint.git", rev = "53d838e34f5a67270765d7342e7efc963e107b01" }
+slint-build = { git = "https://github.com/jethac/slint.git", rev = "16fda405cb6c4857044882e1f63696f9693b89e8" }
 tools-frontend-slint = { path = "." }
 
 [dependencies]
@@ -51,9 +51,9 @@ wgpu = { version = "30", default-features = false, features = ["wgsl"] }
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Com"] }
 
 [dev-dependencies]
-i-slint-backend-testing = { git = "https://github.com/jethac/slint.git", rev = "53d838e34f5a67270765d7342e7efc963e107b01", features = ["internal"] }
+i-slint-backend-testing = { git = "https://github.com/jethac/slint.git", rev = "16fda405cb6c4857044882e1f63696f9693b89e8", features = ["internal"] }
 # Only to synthesise IME composition events in the editor tests.
-i-slint-core = { git = "https://github.com/jethac/slint.git", rev = "53d838e34f5a67270765d7342e7efc963e107b01" }
+i-slint-core = { git = "https://github.com/jethac/slint.git", rev = "16fda405cb6c4857044882e1f63696f9693b89e8" }
 
 [build-dependencies]
 slint-build = { workspace = true }

@@ -2,8 +2,7 @@
 PASS  the scene editor is announced: NVDA says 'edit'
 PASS  the first line is read: NVDA says 'The harbour master ignored the weather glass.'
 PASS  moving by character reads the character: NVDA says 'h'
-FAIL  moving by word reads the word arrived at: NVDA says 'harbour'
-        wanted <harbour>; NVDA said: The 
+PASS  moving by word reads the word arrived at: NVDA says 'harbour'
 PASS  moving by line reads the line: NVDA says 'keeper'
 PASS  a typed character is echoed: NVDA says 'q'
 PASS  a selection is read: NVDA says 'q'
@@ -55,4 +54,4 @@ PASS  jumping to a mark reads the marked text: NVDA says 'harbour master'
 PASS  jumping to a mark reads the marked text: NVDA says 'selected'
 PASS  a toast is read: NVDA says 'Glossary under the caret: harbour master'
 
-54 passed, 1 failed
+55 passed, 0 failed

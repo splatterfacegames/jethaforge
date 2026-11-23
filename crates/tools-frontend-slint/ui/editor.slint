@@ -161,6 +161,9 @@ export component ProseEditor inherits Rectangle {
     /// only the ones on screen cost anything. Ranges that an edit has made
     /// stale are clamped, so update the list in `edited`.
     in property <[EditorMark]> decorations;
+    /// Whether the decorations are drawn. Turn this off to hide them, not the
+    /// list: atomic marks protect their text whether they are drawn or not.
+    in property <bool> show-decorations: true;
     /// An interactive decoration was clicked, or `activate-mark()` was called
     /// with the caret in a decoration.
     callback mark-activated(target: string);
@@ -341,6 +344,8 @@ export component ProseEditor inherits Rectangle {
 
     // Atomic marks. `rested` is where the caret was before this move.
     private property <int> rested;
+    // +1 or -1 while a Left or Right key press is being handled, 0 otherwise.
+    private property <int> stepping;
     private property <[int]> atom;
     private property <[int]> anchor-atom;
     private property <int> snapped-caret;
@@ -352,10 +357,10 @@ export component ProseEditor inherits Rectangle {
         self.snapped-caret = input.cursor-position-byte-offset;
         self.snapped-anchor = input.anchor-position-byte-offset;
         if (self.atom.length == 2) {
-            // From one edge the caret crosses to the other; from elsewhere (a click, a jump)
-            // it goes to the nearer edge, or with a selection to the one that covers the atom.
-            self.snapped-caret = self.rested == self.atom[0] ? self.atom[1]
-                : self.rested == self.atom[1] ? self.atom[0]
+            // An arrow key crosses the atom in its direction. Anything else (a click, a jump)
+            // goes to the nearer edge, or with a selection to the one that covers the atom.
+            self.snapped-caret = self.stepping > 0 ? self.atom[1]
+                : self.stepping < 0 ? self.atom[0]
                 : input.has-selection ? (self.snapped-caret > self.snapped-anchor ? self.atom[1] : self.atom[0])
                 : (self.snapped-caret - self.atom[0] <= self.atom[1] - self.snapped-caret ? self.atom[0] : self.atom[1]);
         }
@@ -368,9 +373,26 @@ export component ProseEditor inherits Rectangle {
             self.set-selection-offsets(self.snapped-anchor, self.snapped-caret);
         }
         self.rested = self.snapped-caret;
+        self.stepping = 0;
+    }
+    // Ctrl+Backspace and Ctrl+Delete near an atomic mark stop at it.
+    function delete-word-to-atom(forward: bool) -> bool {
+        if (input.has-selection || root.read-only) { return false; }
+        self.snapped-anchor = ShellRuntime.word-delete-stop(input.text, input.cursor-position-byte-offset, forward, root.decorations);
+        if (self.snapped-anchor < 0) { return false; }
+        if (forward) { self.replace-range(input.cursor-position-byte-offset, self.snapped-anchor, ""); } else { self.replace-range(self.snapped-anchor, input.cursor-position-byte-offset, ""); }
+        true
     }
     changed cursor-offset => { self.keep-out-of-atoms(); }
     changed anchor-offset => { self.keep-out-of-atoms(); }
+    // Backspace after an emoji made of several characters removes all of it.
+    function delete-emoji() -> bool {
+        if (input.has-selection || root.read-only) { return false; }
+        self.snapped-anchor = ShellRuntime.emoji-start(input.text, input.cursor-position-byte-offset);
+        if (self.snapped-anchor < 0) { return false; }
+        self.replace-range(self.snapped-anchor, input.cursor-position-byte-offset, "");
+        true
+    }
     // Backspace after an atomic mark, or Delete before one, removes all of it.
     function delete-atom(edge: int) -> bool {
         if (input.has-selection || root.read-only) { return false; }
@@ -502,7 +524,9 @@ export component ProseEditor inherits Rectangle {
                 changed hovered => {
                     if (self.hovered) { root.hover-mark = mark.label; } else if (root.hover-mark == mark.label) { root.hover-mark = ""; }
                 }
-                if decoration.on-screen: MarkDecoration {
+                // Not while an IME is composing: the composing text is laid out in the line but
+                // is not in `text`, so every range after it would be drawn too far left.
+                if decoration.on-screen && !root.composing && root.show-decorations: MarkDecoration {
                     from: input.position-for-byte-offset(mark.start);
                     to: input.position-for-byte-offset(mark.end);
                     line: input.bottom-for-byte-offset(mark.start).y - self.from.y;
@@ -531,7 +555,12 @@ export component ProseEditor inherits Rectangle {
                 edited => { root.edited(self.text); }
                 key-pressed(event) => {
                     if (root.key-pressed(event) == EventResult.accept) { return accept; }
+                    root.stepping = event.text == Key.RightArrow ? 1 : event.text == Key.LeftArrow ? -1 : 0;
                     if (event.text == Key.Backspace && !event.modifiers.alt && root.delete-atom(-1)) { return accept; }
+                    if (event.text == Key.Backspace && event.modifiers.control && root.delete-word-to-atom(false)) { return accept; }
+                    if (event.text == Key.Delete && event.modifiers.control && !event.modifiers.shift && root.delete-atom(1)) { return accept; }
+                    if (event.text == Key.Delete && event.modifiers.control && !event.modifiers.shift && root.delete-word-to-atom(true)) { return accept; }
+                    if (event.text == Key.Backspace && !event.modifiers.alt && !event.modifiers.control && root.delete-emoji()) { return accept; }
                     if (event.text == Key.Delete && !event.modifiers.alt && !event.modifiers.shift && root.delete-atom(1)) { return accept; }
                     if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && (event.text == "f" || event.text == "F")) {
                         root.open-find(false);
@@ -559,6 +588,11 @@ export component ProseEditor inherits Rectangle {
                         root.redo();
                         return accept;
                     }
+                    reject
+                }
+                // An arrow key that moved nothing must not make the next click look like one.
+                key-released(event) => {
+                    root.stepping = 0;
                     reject
                 }
                 cursor-position-changed(position) => {

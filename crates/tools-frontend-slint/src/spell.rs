@@ -107,8 +107,15 @@ impl DictionaryChecker {
     /// From `<directory>/<name>.aff` and `.dic`, where name is the language
     /// with `_` (`en_US`), in each of `directories`.
     pub fn from_directories(language: &str, directories: &[std::path::PathBuf]) -> Option<Self> {
-        let name = language.replace('-', "_");
-        directories.iter().find_map(|directory| {
+        // As given, and as dictionaries are named: `en_US` for `en-us` or `EN-US`.
+        let given = language.replace('-', "_");
+        let mut parts = given.split('_');
+        let usual = match (parts.next(), parts.next()) {
+            (Some(tongue), Some(region)) => format!("{}_{}", tongue.to_lowercase(), region.to_uppercase()),
+            _ => given.to_lowercase(),
+        };
+        let names = if usual == given { vec![given] } else { vec![given, usual] };
+        directories.iter().flat_map(|directory| names.iter().map(move |name| (directory, name))).find_map(|(directory, name)| {
             let aff = std::fs::read(directory.join(format!("{name}.aff"))).ok()?;
             let dic = std::fs::read(directory.join(format!("{name}.dic"))).ok()?;
             Self::from_bytes(language, &aff, &dic).ok()
@@ -452,6 +459,20 @@ mod tests {
         assert_eq!(words(text, &checker.check(text)), ["recieved"]);
         checker.add("recieved");
         assert!(checker.check(text).is_empty());
+    }
+
+    #[test]
+    fn a_dictionary_is_found_whatever_the_case_of_the_tag() {
+        let directory = std::env::temp_dir().join(format!("jethaforge-spell-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(directory.join("en_US.aff"), "SET UTF-8\n").unwrap();
+        std::fs::write(directory.join("en_US.dic"), "1\ncat\n").unwrap();
+        for tag in ["en-US", "en-us", "EN_us"] {
+            let checker = DictionaryChecker::from_directories(tag, std::slice::from_ref(&directory)).unwrap_or_else(|| panic!("{tag} finds en_US"));
+            assert!(checker.check("cat").is_empty());
+        }
+        assert!(DictionaryChecker::from_directories("fr-FR", std::slice::from_ref(&directory)).is_none());
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]

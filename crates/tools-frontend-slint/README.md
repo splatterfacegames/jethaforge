@@ -397,11 +397,16 @@ the measurements, the limits and the fork changes still wanted.
   build the mark with `.atomic()` (`EditorMark.atomic`). The caret cannot
   rest inside one: the arrow keys step over it, a click in it lands on the
   nearer side, and a selection takes all of it or none. Backspace after it
-  and Delete before it remove all of it as one undo step. The tag stays
-  plain text in `text`, so saving, find and the IME see what they always
-  did. Two limits: Replace all can still rewrite text inside a tag, and the
-  marks must be current, so update `decorations` in `edited` as for any
-  decoration. Every app's root `.slint` file must now export `EditorMark`
+  and Delete before it remove all of it as one undo step; Ctrl+Backspace
+  and Ctrl+Delete stop at it. The tag stays plain text in `text`, so saving,
+  find and the IME see what they always did. To hide decorations set
+  `show-decorations: false` and leave the list alone, or the tags lose their
+  protection. Limits: Find shows a match inside a tag by selecting the tag
+  and cannot replace it alone, while Replace all can rewrite it; a
+  middle-click paste on Linux can land inside a tag; and the marks must be
+  current, so update `decorations` in `edited` as for any decoration.
+  Backspace also removes an emoji made of several characters (a flag, a
+  family, a skin tone) whole. Every app's root `.slint` file must now export `EditorMark`
   and `MarkStyle`, used or not, because `ShellRuntime` names them.
 - **Spell checking** is `tools_frontend_slint::spell`. Hold a
   `SpellSession::for_language("en-GB")` per editor (`None` when the system
