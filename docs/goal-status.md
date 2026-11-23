@@ -217,6 +217,6 @@ one Japanese paragraph, 5,000 chars  9.4 + 13.6     9.9 + 13.8
 | [#66](https://github.com/splatterfacegames/jethaforge/pull/66) | `slint/text-tools` | Merged 2026-11-23 with the coordinator's OK, CI green on all five jobs. Main is `f32c66fa7da728abe58bead6c12b682ee2d779b0`; the branch is deleted. |
 
 | [#67](https://github.com/splatterfacegames/jethaforge/pull/67) | `tools/ui-harness` | Open. The IME and NVDA harness, `Announcement`, the Tab fix, toast wrapping. Coordinator has OK'd merging once CI is green. |
-| repin PR | `slint/repin-text-fork` | Stacked on #67. Pins `jethac/slint` `cf25089`, adds `ProseEditor.replace-selection` and `replace-range`. |
+| [#68](https://github.com/splatterfacegames/jethaforge/pull/68) | `slint/repin-text-fork` | Open, stacked on #67. Pins `jethac/slint` `cf25089`, adds `ProseEditor.replace-selection` and `replace-range`. |
 
 Apps pin the shell by git revision: main `f32c66f` or later.
