@@ -385,6 +385,8 @@ export component ProseEditor inherits Rectangle {
     }
     changed cursor-offset => { self.keep-out-of-atoms(); }
     changed anchor-offset => { self.keep-out-of-atoms(); }
+    // A new text or new marks (the next segment) can put a tag around where the caret is.
+    changed decorations => { self.keep-out-of-atoms(); }
     // Backspace after an emoji made of several characters removes all of it.
     function delete-emoji() -> bool {
         if (input.has-selection || root.read-only) { return false; }
@@ -556,12 +558,13 @@ export component ProseEditor inherits Rectangle {
                 key-pressed(event) => {
                     if (root.key-pressed(event) == EventResult.accept) { return accept; }
                     root.stepping = event.text == Key.RightArrow ? 1 : event.text == Key.LeftArrow ? -1 : 0;
-                    if (event.text == Key.Backspace && !event.modifiers.alt && root.delete-atom(-1)) { return accept; }
-                    if (event.text == Key.Backspace && event.modifiers.control && root.delete-word-to-atom(false)) { return accept; }
-                    if (event.text == Key.Delete && event.modifiers.control && !event.modifiers.shift && root.delete-atom(1)) { return accept; }
-                    if (event.text == Key.Delete && event.modifiers.control && !event.modifiers.shift && root.delete-word-to-atom(true)) { return accept; }
+                    // With any modifiers: word deletion is Ctrl on Windows and Linux, Option on
+                    // macOS, and Shift changes nothing about what must not be split.
+                    if (event.text == Key.Backspace && root.delete-atom(-1)) { return accept; }
+                    if (event.text == Key.Backspace && (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) && root.delete-word-to-atom(false)) { return accept; }
+                    if (event.text == Key.Delete && root.delete-atom(1)) { return accept; }
+                    if (event.text == Key.Delete && (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) && root.delete-word-to-atom(true)) { return accept; }
                     if (event.text == Key.Backspace && !event.modifiers.alt && !event.modifiers.control && root.delete-emoji()) { return accept; }
-                    if (event.text == Key.Delete && !event.modifiers.alt && !event.modifiers.shift && root.delete-atom(1)) { return accept; }
                     if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && (event.text == "f" || event.text == "F")) {
                         root.open-find(false);
                         return accept;
@@ -613,7 +616,7 @@ export component ProseEditor inherits Rectangle {
                 y: input.y;
                 width: 0px;
                 height: 0px;
-                if mark.interactive && mark.end > root.visible-from && mark.start < root.visible-to: TouchArea {
+                if mark.interactive && root.show-decorations && mark.end > root.visible-from && mark.start < root.visible-to: TouchArea {
                     private property <Point> from: input.position-for-byte-offset(mark.start);
                     private property <Point> to: input.position-for-byte-offset(mark.end);
                     x: self.from.x;

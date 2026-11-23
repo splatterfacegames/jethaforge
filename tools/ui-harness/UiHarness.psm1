@@ -443,31 +443,17 @@ function Send-HarnessText {
     }
 }
 
-# Pastes text into the app with Ctrl+V. For text that cannot be typed as key input: an app
-# built on winit drops characters outside the basic plane (emoji) sent as Unicode key
-# events, because each half of the pair arrives as its own key. The clipboard's contents
-# are put back afterwards, in the formats that can be copied (text, HTML, RTF, images,
-# file lists).
-function Send-HarnessPaste {
-    param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][string]$Text)
-    Add-Type -AssemblyName System.Windows.Forms
-    $saved = New-Object System.Windows.Forms.DataObject
-    $had = $false
-    try {
-        $current = [System.Windows.Forms.Clipboard]::GetDataObject()
-        if ($current) {
-            foreach ($format in $current.GetFormats($false)) {
-                try { $data = $current.GetData($format, $false); if ($null -ne $data) { $saved.SetData($format, $false, $data); $had = $true } } catch { }
-            }
-        }
-    } catch { }
-    try {
-        [System.Windows.Forms.Clipboard]::SetText($Text, [System.Windows.Forms.TextDataFormat]::UnicodeText)
-        Send-HarnessKeys $App 'ctrl+v'
-        Start-Sleep -Milliseconds 250
-    } finally {
-        try { if ($had) { [System.Windows.Forms.Clipboard]::SetDataObject($saved, $true) } else { [System.Windows.Forms.Clipboard]::Clear() } } catch { }
-    }
+# Sets the whole text of a text field through UI Automation (the Value pattern). Not
+# typing: for text that cannot be typed as key input, such as emoji, which an app built
+# on winit drops when they come as Unicode key events (each half of the pair arrives as
+# its own key). The clipboard is deliberately not used for this: on a machine someone is
+# working at, a paste can take what they have just copied, and putting the old contents
+# back loses it.
+function Set-HarnessValue {
+    param([Parameter(Mandatory)]$Element, [Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    $pattern = $Element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    $pattern.SetValue($Text)
+    Start-Sleep -Milliseconds 250
 }
 
 # Clicks an element with the real mouse: at its centre, or at -OffsetX/-OffsetY pixels from

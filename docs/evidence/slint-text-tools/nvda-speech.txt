@@ -22,14 +22,13 @@
 [caret to the start again] press ctrl+home
     The harbour master ignored the weather glass. The tide repaired what 
 [entering a glossary term announces it] press right x5
-    h
-    e
-    space
-    h
+    harbour 
     Glossary: harbour master
-    a
+    master 
+    ignored 
+    the 
+    weather 
 [the find field is announced] press ctrl+home ctrl+f
-    The harbour master ignored the weather glass. The tide repaired what 
     Find and replace, grouping
     Find, edit, blank
 [typing a query is echoed and the match count is read] type 'keeper'

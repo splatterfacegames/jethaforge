@@ -57,8 +57,11 @@ pub fn emoji_start(text: &str, offset: usize) -> Option<usize> {
     use unicode_segmentation::UnicodeSegmentation;
     let before = text.get(..offset)?;
     let (start, cluster) = before.grapheme_indices(true).next_back()?;
-    let joined = |ch: char| matches!(ch as u32, 0x200D | 0xFE0F | 0x20E3 | 0x1F3FB..=0x1F3FF | 0x1F1E6..=0x1F1FF | 0xE0020..=0xE007F);
-    (cluster.chars().count() > 1 && cluster.chars().any(joined)).then_some(start)
+    // A zero-width joiner alone does not make an emoji: Indic scripts join letters with it.
+    let pictograph = |ch: char| matches!(ch as u32, 0x2190..=0x2BFF | 0x3030 | 0x303D | 0x3297 | 0x3299 | 0x1F000..=0x1FAFF);
+    let joined = |ch: char| matches!(ch as u32, 0xFE0F | 0x20E3 | 0x1F3FB..=0x1F3FF | 0x1F1E6..=0x1F1FF | 0xE0020..=0xE007F);
+    let emoji = cluster.chars().any(joined) || (cluster.contains('\u{200D}') && cluster.chars().any(pictograph));
+    (cluster.chars().count() > 1 && emoji).then_some(start)
 }
 
 /// Where a word deletion from `offset` (Ctrl+Delete forward, Ctrl+Backspace
@@ -74,11 +77,23 @@ pub fn word_delete_stop(text: &str, offset: usize, forward: bool, atoms: impl In
     if forward {
         let mut words = text[offset..].unicode_word_indices().map(|(at, _)| offset + at);
         let reach = words.nth(1).unwrap_or(text.len());
-        atoms.filter(|&(start, end)| start < reach && end > offset && start > offset).map(|(start, _)| start).min()
+        let stop = atoms.filter(|&(start, end)| start < reach && end > offset && start > offset).map(|(start, _)| start).min()?;
+        // Not past the end of the line: a word deletion leaves the paragraph break. At the
+        // end of a line it takes the break itself and no more.
+        Some(match text[offset..stop].find('\n') {
+            Some(0) => offset + 1,
+            Some(line_end) => offset + line_end,
+            None => stop,
+        })
     } else {
         let mut words = text[..offset].unicode_word_indices().rev().map(|(at, word)| at + word.len());
         let reach = words.nth(1).unwrap_or(0);
-        atoms.filter(|&(start, end)| end > reach && start < offset && end < offset).map(|(_, end)| end).max()
+        let stop = atoms.filter(|&(start, end)| end > reach && start < offset && end < offset).map(|(_, end)| end).max()?;
+        Some(match text[stop..offset].rfind('\n') {
+            Some(line_start) if stop + line_start + 1 == offset => offset - 1,
+            Some(line_start) => stop + line_start + 1,
+            None => stop,
+        })
     }
 }
 

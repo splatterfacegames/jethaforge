@@ -506,7 +506,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-harness/checks/run-
 | Atomic tags | Real keys and the real mouse on the target editor: arrows, Shift+arrows, Backspace, Delete, Ctrl+Z, a click in a tag | 14 of 14 pass (`tags.txt`) |
 | Candidate list | Google Japanese Input: a second Space opens the list at the caret, also straight after switching input language | part of the two IME checks. It found that the list did not open after a switch of input language until the caret moved; fixed in the fork (PR #82) |
 | Korean IME | Real key presses into the Microsoft Korean IME, added to the input languages for the length of the check | 6 of 6 pass (`ime-korean.txt`) |
-| Emoji and combining sequences | Pasted and typed: arrive whole, arrows and Shift+arrows step over them, Backspace | 26 of 26 pass with 4 known gaps noted (`clusters.txt`) |
+| Emoji and combining sequences | Set through UI Automation and typed: arrive whole, arrows and Shift+arrows step over them, Backspace | 26 of 26 pass with 4 known gaps noted (`clusters.txt`) |
 | Spell checking | The real mouse against the Windows spell checker: the squiggle, a correction chosen from the context menu, Ctrl+Z, Ignore, typed Japanese left alone | 23 of 23 pass (`spell.txt`) |
 | Screen reader | NVDA 2026.3.1 portable, speech read from its log | 55 of 55 pass (`nvda.txt`, `nvda-speech.txt`) |
 
@@ -525,7 +525,7 @@ What is still not covered, and why:
 - Reconversion.
 - Emoji typed as Unicode key input (on-screen keyboards, text expanders):
   characters outside the basic plane are lost, because winit gets each half
-  of the pair as its own key. Pasted emoji are fine. The Windows emoji panel
+  of the pair as its own key. Emoji already in the text are fine. The Windows emoji panel
   could not be opened by injected keys, so that path is not checked.
 - Narrator and JAWS.
 - How typing feels on a long scene. That is a number, not a check: see

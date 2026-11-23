@@ -1,30 +1,30 @@
-﻿PASS  an accented letter as letter + combining accent: arrives whole when pasted
+﻿PASS  an accented letter as letter + combining accent: is held whole when the text is set
 PASS  an accented letter as letter + combining accent: Left steps over it whole
 PASS  an accented letter as letter + combining accent: Shift+Right selects it whole
 PASS  an accented letter as letter + combining accent: Backspace does not leave half of it
 NOTE  an accented letter as letter + combining accent: Backspace removed only the last combining mark
 PASS  an accented letter as letter + combining accent: arrives whole as Unicode key input
-PASS  an emoji outside the basic plane: arrives whole when pasted
+PASS  an emoji outside the basic plane: is held whole when the text is set
 PASS  an emoji outside the basic plane: Left steps over it whole
 PASS  an emoji outside the basic plane: Shift+Right selects it whole
 PASS  an emoji outside the basic plane: Backspace does not leave half of it
 NOTE  KNOWN GAP an emoji outside the basic plane: lost as Unicode key input (got U+0061 U+0062 U+0063 U+0064); winit drops the halves of a surrogate pair that arrive as separate keys
-PASS  an emoji with a skin tone: arrives whole when pasted
+PASS  an emoji with a skin tone: is held whole when the text is set
 PASS  an emoji with a skin tone: Left steps over it whole
 PASS  an emoji with a skin tone: Shift+Right selects it whole
 PASS  an emoji with a skin tone: Backspace does not leave half of it
 NOTE  KNOWN GAP an emoji with a skin tone: lost as Unicode key input (got U+0061 U+0062 U+0063 U+0064); winit drops the halves of a surrogate pair that arrive as separate keys
-PASS  a family emoji joined with zero-width joiners: arrives whole when pasted
+PASS  a family emoji joined with zero-width joiners: is held whole when the text is set
 PASS  a family emoji joined with zero-width joiners: Left steps over it whole
 PASS  a family emoji joined with zero-width joiners: Shift+Right selects it whole
 PASS  a family emoji joined with zero-width joiners: Backspace does not leave half of it
 NOTE  KNOWN GAP a family emoji joined with zero-width joiners: lost as Unicode key input (got U+0061 U+0062 U+200D U+200D U+0063 U+0064); winit drops the halves of a surrogate pair that arrive as separate keys
-PASS  a flag (two regional indicators): arrives whole when pasted
+PASS  a flag (two regional indicators): is held whole when the text is set
 PASS  a flag (two regional indicators): Left steps over it whole
 PASS  a flag (two regional indicators): Shift+Right selects it whole
 PASS  a flag (two regional indicators): Backspace does not leave half of it
 NOTE  KNOWN GAP a flag (two regional indicators): lost as Unicode key input (got U+0061 U+0062 U+0063 U+0064); winit drops the halves of a surrogate pair that arrive as separate keys
-PASS  a Devanagari conjunct with a vowel sign: arrives whole when pasted
+PASS  a Devanagari conjunct with a vowel sign: is held whole when the text is set
 PASS  a Devanagari conjunct with a vowel sign: Left steps over it whole
 PASS  a Devanagari conjunct with a vowel sign: Shift+Right selects it whole
 PASS  a Devanagari conjunct with a vowel sign: Backspace does not leave half of it

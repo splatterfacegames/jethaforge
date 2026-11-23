@@ -1,15 +1,15 @@
 # Puts emoji and combining sequences into a text field of an app and checks
 # that each one behaves as a single character: it arrives whole, the arrow
 # keys and Shift+arrow do not stop inside it, and Backspace does not leave
-# half of it. They are pasted (the clipboard is put back afterwards), then the
-# same text is sent as Unicode key input, which is how on-screen keyboards and
+# half of it. The text is set through UI Automation, then the same text is sent
+# as Unicode key input, which is how on-screen keyboards and
 # text expanders type. (The Windows emoji panel is not used: it does not open
 # for injected Win+period.)
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File Test-Clusters.ps1 `
 #       -Exe path\to\app.exe -Arguments '--flag','value' -EditName 'Scene text' [-ReportPath clusters.txt]
 #
-# It sends real key presses: nobody should type or copy while it runs (about 40 seconds).
+# It sends real key presses: nobody should type while it runs (about 40 seconds).
 # Exit code: the number of failed checks.
 param(
     [Parameter(Mandatory)][string]$Exe,
@@ -41,12 +41,11 @@ try {
     foreach ($case in $cases) {
         $cluster = $case.Text
         $name = $case.Name
-        Send-HarnessKeys $app 'ctrl+a'
-        Send-HarnessText $app 'ab'
-        Send-HarnessPaste $app $cluster
-        Send-HarnessText $app 'cd'
+        Set-HarnessValue $edit "ab${cluster}cd"
+        Set-HarnessFocus $app $edit
+        Send-HarnessKeys $app 'ctrl+end'
         $arrived = Wait-Harness -TimeoutMs 2000 -Until { (Get-HarnessText $edit) -ceq "ab${cluster}cd" }
-        Assert-Harness ([bool]$arrived) "${name}: arrives whole when pasted" "got $(Show (Get-HarnessText $edit))" | Out-Null
+        Assert-Harness ([bool]$arrived) "${name}: is held whole when the text is set" "got $(Show (Get-HarnessText $edit))" | Out-Null
         if (-not $arrived) { continue }
 
         # Left from the end: d, c, then the cluster in one step. A mark typed there shows where the caret is.

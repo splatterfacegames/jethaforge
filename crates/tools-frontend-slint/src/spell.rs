@@ -157,7 +157,9 @@ impl SpellChecker for DictionaryChecker {
                 last += 1;
             }
             let whole = &text[words[index].0..words[last].0 + words[last].1.len()];
-            if last == index || !accepted(whole) {
+            // `accepted` is also true of what is not checked at all (digits, Japanese): that
+            // says nothing about the Latin words joined to it.
+            if last == index || !checkable(whole) || !accepted(whole) {
                 wrong.extend(words[index..=last].iter().filter(|(_, word)| !accepted(word)).map(|&(start, word)| start..start + word.len()));
             }
             index = last + 1;
@@ -483,6 +485,9 @@ mod tests {
         assert_eq!(words(text, &checker.check(text)), ["oop", "oop"], "only where it is not the whole word");
         checker.ignore("cat-oop");
         assert_eq!(words(text, &checker.check(text)), ["oop"]);
+        // Joined to a number or to Japanese, a word is still checked.
+        let text = "teh-2 teh-猫 cat-2";
+        assert_eq!(words(text, &checker.check(text)), ["teh", "teh"]);
     }
 
     #[test]

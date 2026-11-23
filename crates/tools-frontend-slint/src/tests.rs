@@ -1089,6 +1089,25 @@ fn an_atomic_mark_is_one_unit_for_the_caret_selection_and_deletion() {
     assert_eq!(window.get_prose(), "ab {1} ef", "Ctrl+Backspace takes the word and stops at the tag");
     window.invoke_undo();
     assert_eq!(window.get_prose(), "ab {1}cd ef");
+    // Every Backspace and Delete chord takes the tag whole.
+    assert_eq!(at(6, 6), (6, 6));
+    chord(&window, &[Key::Alt], Key::Backspace);
+    assert_eq!(window.get_prose(), "ab cd ef", "Option+Backspace after a tag");
+    window.invoke_undo();
+    assert_eq!(at(3, 3), (3, 3));
+    chord(&window, &[Key::Control, Key::Shift], Key::Delete);
+    assert_eq!(window.get_prose(), "ab cd ef", "Ctrl+Shift+Delete before a tag");
+    window.invoke_undo();
+    // New marks around the caret (the next segment was loaded) move it out.
+    window.set_prose("abcdef".into());
+    window.set_decorations(Default::default());
+    assert_eq!(at(3, 3), (3, 3));
+    window.set_prose("ab{1}cd".into());
+    window.invoke_select(3, 3);
+    let loaded = vec![Mark::new(2..5, MarkKind::Tag, "{1}").atomic()];
+    window.set_decorations(crate::editor_marks!(&loaded));
+    settle();
+    assert!(matches!(selection(&window), (2, 2) | (5, 5)), "the caret is beside the tag, not in it: {:?}", selection(&window));
     // Typing beside a tag leaves it whole.
     window.set_prose(text.into());
     window.set_decorations(crate::editor_marks!(&marks));
@@ -1110,6 +1129,13 @@ fn word_deletion_stops_at_atoms() {
     assert_eq!(word_delete_stop(text, 11, false, atoms), None, "a whole word lies between");
     assert_eq!(word_delete_stop(text, 2, false, atoms), None);
     assert_eq!(word_delete_stop("plain words here", 5, true, []), None);
+    // A paragraph break is not taken along.
+    let text = "word\n\n{1}";
+    assert_eq!(word_delete_stop(text, 0, true, [(6, 9)]), Some(4), "to the end of the line");
+    assert_eq!(word_delete_stop(text, 4, true, [(6, 9)]), Some(5), "then one break at a time");
+    let text = "{1}\n\nword";
+    assert_eq!(word_delete_stop(text, 9, false, [(0, 3)]), Some(5), "back to the start of the line");
+    assert_eq!(word_delete_stop(text, 5, false, [(0, 3)]), Some(4));
 }
 
 #[test]
@@ -1161,6 +1187,9 @@ fn backspace_removes_an_emoji_of_several_characters_whole() {
     assert_eq!(emoji_start("abc", 3), None);
     assert_eq!(emoji_start("abc", 0), None);
     assert_eq!(emoji_start("a\u{1F600}", 2), None, "not a character boundary");
+    // A zero-width joiner between Devanagari letters is not an emoji.
+    let conjunct = "\u{915}\u{94D}\u{200D}\u{937}\u{93F}";
+    assert_eq!(emoji_start(conjunct, conjunct.len()), None);
 
     let window = text_tools();
     let text = format!("ab{family}cd{flag}");

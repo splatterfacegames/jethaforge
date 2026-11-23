@@ -13,8 +13,7 @@ specific to jethaForge or Slint, so an app points it at its own window.
   draws its list where it cannot be found).
 - `Test-ImeKorean.ps1`: the same for the Microsoft Korean IME. It adds Korean
   to the user's input languages while it runs and takes it out again.
-- `Test-Clusters.ps1`: emoji and combining sequences in one text field. It
-  pastes, so it uses the clipboard and puts its contents back.
+- `Test-Clusters.ps1`: emoji and combining sequences in one text field.
 - `Test-Nvda.ps1`: runs a list of steps under NVDA and checks the speech.
 - `checks/`: jethaForge's own use of both, against the text-tools spike.
 
@@ -176,7 +175,7 @@ exit (Complete-Harness -Path report.txt)
 | `Add-HarnessInputLanguage`, `Restore-HarnessInputLanguages` | Adds input languages to the user's list for the length of a check and puts the list back. |
 | `Get-HarnessCandidateWindow`, `Get-HarnessCandidateIme` | The IME's candidate list on screen, for IMEs that show it in a window of their own. |
 | `Get-HarnessLastCharacterRectangle` | Where the last character of a field's text is, which is where the caret is after Ctrl+End. |
-| `Send-HarnessPaste` | Pastes text with Ctrl+V and puts the clipboard back. For emoji, which cannot be typed as key input into a winit app. |
+| `Set-HarnessValue` | Sets a field's whole text through UI Automation. For emoji, which cannot be typed as key input into a winit app. The harness never uses the clipboard. |
 | `Start-HarnessNvda`, `Get-HarnessSpeech`, `Stop-HarnessNvda`, `Install-HarnessNvda` | NVDA and what it spoke since the last call. |
 | `Assert-Harness`, `Assert-HarnessEqual`, `Assert-HarnessSpoke`, `Write-HarnessNote`, `Complete-Harness` | Checks, notes, and the report with its exit code. |
 | `Wait-Harness` | Poll until a condition holds. |
