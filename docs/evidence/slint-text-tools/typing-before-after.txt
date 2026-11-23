@@ -1,0 +1,103 @@
+Typing cost before and after the Slint fork change (jethac/slint cf25089: paragraph reuse when reshaping).
+slint-text-tools-spike --bench <dir> --quick --rows 1000 <scene>; 200 keystrokes typed mid-scene per phase; medians in ms.
+First phase of each scene: marks off. Second: marks on. Run back to back on 2026-11-23.
+
+#### BEFORE (jethac/slint f40541c)
+== mixed-2000
+scene: 2056 words, 12039 chars, 12963 bytes, 40 paragraphs (generated in 0.6 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 10.42, p95 14.35, max 19.32
+    render ms:         median 3.65, p95 5.07, max 6.71
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 12.58, p95 21.56, max 48.47
+    render ms:         median 15.68, p95 24.78, max 37.94
+== mixed-6000
+scene: 6015 words, 35186 chars, 38048 bytes, 120 paragraphs (generated in 7.9 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 32.51, p95 36.31, max 38.11
+    render ms:         median 4.35, p95 5.31, max 10.95
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 28.51, p95 33.99, max 41.02
+    render ms:         median 30.90, p95 37.10, max 47.04
+== mixed-12000
+scene: 12009 words, 70389 chars, 75829 bytes, 240 paragraphs (generated in 20.8 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 55.23, p95 72.66, max 75.51
+    render ms:         median 3.89, p95 5.32, max 6.10
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 50.82, p95 66.38, max 69.97
+    render ms:         median 50.25, p95 67.21, max 71.21
+== japanese-20000
+scene: 214 words, 20471 chars, 60561 bytes, 214 paragraphs (generated in 0.3 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 54.76, p95 59.56, max 62.47
+    render ms:         median 6.31, p95 7.17, max 7.71
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 43.94, p95 57.13, max 60.06
+    render ms:         median 45.30, p95 59.49, max 76.61
+== paragraph-5000
+scene: 892 words, 5011 chars, 5011 bytes, 1 paragraphs (generated in 0.0 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 4.77, p95 5.58, max 6.96
+    render ms:         median 4.29, p95 5.07, max 6.22
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 4.49, p95 5.56, max 5.81
+    render ms:         median 7.37, p95 8.99, max 10.32
+== paragraph-ja-5000
+scene: 1 words, 5009 chars, 15027 bytes, 1 paragraphs (generated in 0.1 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 11.80, p95 14.52, max 16.58
+    render ms:         median 6.94, p95 8.70, max 10.66
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 9.36, p95 12.99, max 14.46
+    render ms:         median 13.61, p95 17.97, max 19.95
+
+#### AFTER (jethac/slint cf25089)
+== mixed-2000
+scene: 2056 words, 12039 chars, 12963 bytes, 40 paragraphs (generated in 0.6 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 2.59, p95 3.45, max 5.05
+    render ms:         median 3.90, p95 5.24, max 7.31
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 3.36, p95 12.33, max 71.54
+    render ms:         median 6.96, p95 27.33, max 56.97
+== mixed-6000
+scene: 6015 words, 35186 chars, 38048 bytes, 120 paragraphs (generated in 7.0 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 5.77, p95 9.97, max 83.87
+    render ms:         median 4.97, p95 12.75, max 49.62
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 4.40, p95 6.10, max 8.12
+    render ms:         median 5.57, p95 7.90, max 9.80
+== mixed-12000
+scene: 12009 words, 70389 chars, 75829 bytes, 240 paragraphs (generated in 23.0 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 10.52, p95 24.64, max 92.40
+    render ms:         median 4.77, p95 10.81, max 28.12
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 9.01, p95 11.89, max 18.92
+    render ms:         median 8.43, p95 11.42, max 13.60
+== japanese-20000
+scene: 214 words, 20471 chars, 60561 bytes, 214 paragraphs (generated in 0.3 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 5.72, p95 7.83, max 9.79
+    render ms:         median 4.80, p95 6.81, max 7.99
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 6.10, p95 8.33, max 15.18
+    render ms:         median 7.78, p95 10.43, max 15.16
+== paragraph-5000
+scene: 892 words, 5011 chars, 5011 bytes, 1 paragraphs (generated in 0.1 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 4.01, p95 5.24, max 8.43
+    render ms:         median 3.86, p95 5.04, max 6.60
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 3.88, p95 5.23, max 7.37
+    render ms:         median 6.60, p95 8.71, max 9.67
+== paragraph-ja-5000
+scene: 1 words, 5009 chars, 15027 bytes, 1 paragraphs (generated in 0.1 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 10.81, p95 15.20, max 29.80
+    render ms:         median 6.36, p95 9.05, max 12.52
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 9.87, p95 16.73, max 30.41
+    render ms:         median 13.84, p95 21.80, max 47.43

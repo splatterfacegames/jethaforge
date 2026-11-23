@@ -545,8 +545,41 @@ fn prose_editor_scrolls_to_keep_the_caret_in_view() {
 }
 
 #[test]
+fn edits_made_from_code_are_undoable_steps() {
+    let window = text_tools();
+    window.invoke_focus_editor();
+    type_text(&window, "The cat sat");
+    // Insert at the caret: its own step, apart from the typing before it.
+    window.invoke_replace_selection(" down".into());
+    assert_eq!(window.get_prose(), "The cat sat down");
+    assert_eq!(window.get_cursor_offset(), 16);
+    assert_eq!(window.get_edits(), 12, "edited is reported once");
+    ctrl(&window, "z");
+    assert_eq!(window.get_prose(), "The cat sat");
+    ctrl(&window, "y");
+    assert_eq!(window.get_prose(), "The cat sat down");
+    assert_eq!(window.get_cursor_offset(), 16, "redo leaves the caret after the text");
+    // Replace a range (a glossary term, a QA fix): one step, however it is undone.
+    window.invoke_replace_range(4, 7, "猫".into());
+    assert_eq!(window.get_prose(), "The 猫 sat down");
+    assert_eq!((window.get_anchor_offset(), window.get_cursor_offset()), (7, 7));
+    ctrl(&window, "z");
+    assert_eq!(window.get_prose(), "The cat sat down");
+    // Typing over a selection is one step as well.
+    window.invoke_select(0, 3);
+    type_text(&window, "A");
+    assert_eq!(window.get_prose(), "A cat sat down");
+    ctrl(&window, "z");
+    assert_eq!(window.get_prose(), "The cat sat down");
+    // Back through the whole history.
+    ctrl(&window, "z");
+    ctrl(&window, "z");
+    assert_eq!(window.get_prose(), "");
+}
+
+#[test]
 fn setting_the_text_from_outside_clears_the_undo_history() {
-    // A known limit (docs/slint-text-tools.md): programmatic edits are not undoable.
+    // Assigning `text` starts a new document; use replace-selection or replace-range to edit.
     let window = text_tools();
     window.invoke_focus_editor();
     type_text(&window, "abc");

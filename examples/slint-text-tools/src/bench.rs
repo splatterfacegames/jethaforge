@@ -445,11 +445,24 @@ pub fn run(app: Rc<App>, mut report: Report, directory: String, quick: bool, mem
     // a tick ever fails to produce a frame.
     let timer = Rc::new(slint::Timer::default());
     let keep = timer.clone();
+    let seen = Cell::new((0usize, 0u32));
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(250), move || {
-        match RUN.with(|run| run.borrow().clone()) {
-            Some(run) => run.app.window.window().request_redraw(),
-            None => keep.stop(),
+        let Some(run) = RUN.with(|run| run.borrow().clone()) else {
+            keep.stop();
+            return;
+        };
+        // A window that is covered or minimised is not rendered, and the run would wait
+        // for its next frame for ever. Give up after ten seconds without one.
+        let frames = run.frames.borrow().stamps.len();
+        let (last, stalled) = seen.get();
+        let stalled = if frames == last { stalled + 1 } else { 0 };
+        seen.set((frames, stalled));
+        if stalled >= 40 {
+            run.report.borrow_mut().line("STALLED: no frame for 10 s (is the window covered or minimised?); the run is incomplete");
+            run.write_report();
+            std::process::exit(2);
         }
+        run.app.window.window().request_redraw();
     });
     tick_soon();
 }

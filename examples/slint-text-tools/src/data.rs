@@ -122,6 +122,45 @@ pub fn scene(words: usize) -> String {
     out
 }
 
+/// A Japanese scene of at least `chars` characters: no spaces, paragraphs of three to five
+/// sentences separated by a blank line.
+pub fn scene_japanese(chars: usize) -> String {
+    let mut rng = Rng::new(13);
+    let mut out = String::new();
+    let mut count = 0;
+    while count < chars {
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        for _ in 0..3 + rng.below(3) {
+            let sentence = rng.pick(JAPANESE);
+            count += sentence.chars().count();
+            out.push_str(sentence);
+        }
+    }
+    out
+}
+
+/// One paragraph of at least `chars` characters with no line break in it.
+pub fn one_paragraph(chars: usize, japanese: bool) -> String {
+    let mut rng = Rng::new(17);
+    let mut out = String::new();
+    let mut count = 0;
+    while count < chars {
+        let before = out.len();
+        if japanese {
+            out.push_str(rng.pick(JAPANESE));
+        } else {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            sentence(&mut rng, &mut out);
+        }
+        count += out[before..].chars().count();
+    }
+    out
+}
+
 pub const GLOSSARY: &[&str] = &["灯台守", "灯台", "lighthouse", "keeper", "harbour master"];
 const TYPOS: &[&str] = &["teh", "recieved"];
 

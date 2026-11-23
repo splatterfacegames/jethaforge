@@ -63,20 +63,15 @@ export component ProseEditor inherits Rectangle {
     public function select-all() { input.select-all(); }
     public function clear-selection() { input.clear-selection(); }
     public function undo() { input.undo(); }
-    /// Redo, leaving the caret after re-inserted text. (Slint's own redo puts
-    /// it back where the insertion began, so typing on would land before it.)
-    public function redo() {
-        self.length-before-redo = ShellRuntime.byte-length(input.text);
-        input.redo();
-        self.redo-growth = ShellRuntime.byte-length(input.text) - self.length-before-redo;
-        if (self.redo-growth > 0) {
-            input.set-selection-offsets(
-                min(input.cursor-position-byte-offset, input.anchor-position-byte-offset) + self.redo-growth,
-                min(input.cursor-position-byte-offset, input.anchor-position-byte-offset) + self.redo-growth);
-        }
-    }
-    private property <int> length-before-redo;
-    private property <int> redo-growth;
+    public function redo() { input.redo(); }
+    /// Replaces the selection with `text`, or inserts it at the caret when
+    /// nothing is selected, as one undoable step; the caret ends up after it
+    /// and `edited` is called. An empty `text` deletes the selection. Use
+    /// this, not an assignment to `text` (which clears the undo history), to
+    /// change the text from code: a suggestion, a glossary term, a tag.
+    public function replace-selection(text: string) { input.replace-selection(text); }
+    /// The same for the bytes from `start` to `end`.
+    public function replace-range(start: int, end: int, text: string) { input.replace-range(start, end, text); }
     // Where the caret and anchor were when the editor last lost the focus.
     private property <int> parked-cursor: 0;
     private property <int> parked-anchor: 0;

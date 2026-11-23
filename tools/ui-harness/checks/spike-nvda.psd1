@@ -7,7 +7,7 @@
         @{ Name = 'the scene editor is announced'; Press = 'ctrl+g', 'ctrl+e'; Expect = 'Scene text', 'edit' }
         @{ Name = 'the first line is read'; Press = 'ctrl+home'; Expect = 'The harbour master ignored the weather glass.' }
         @{ Name = 'moving by character reads the character'; Press = 'right'; Expect = 'h' }
-        @{ Name = 'moving by word reads the word arrived at'; Press = 'ctrl+right'; Expect = 'harbour'; KnownGap = 'Ctrl+Right stops at the end of the word it leaves, so the word behind the caret is read' }
+        @{ Name = 'moving by word reads the word arrived at'; Press = 'ctrl+right'; Expect = 'harbour' }
         @{ Name = 'moving by line reads the line'; Press = 'down'; Expect = 'keeper' }
         @{ Name = 'a typed character is echoed'; Press = 'ctrl+home'; Type = 'q'; Expect = 'q' }
         @{ Name = 'a selection is read'; Press = 'shift+left'; Expect = 'q', 'selected' }

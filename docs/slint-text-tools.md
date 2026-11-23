@@ -9,22 +9,24 @@ need, on the Slint revision the crate pins (`jethac/slint` `f40541c`, Slint
 ## Verdict: go, with caveats
 
 The shell can carry both apps. Nothing found here blocks the ports, and prose
-and IME editing do not need the stack decision reopened. Three things need
-attention before either app ships:
+and IME editing do not need the stack decision reopened. The three things the
+spike flagged have since been dealt with (2026-11-23):
 
-1. **Typing slows down as one editor's text grows.** Every keystroke reshapes
-   the whole text of the `TextInput`. It is fine up to about 2,000 words and
-   lags visibly at 6,000 (see [Typing cost](#typing-cost)). Byron's scenes run
-   to several thousand words, so this needs the fork fix described below, or
-   Byron must keep each editor's text short.
+1. **Typing slowed down as one editor's text grew.** Every keystroke reshaped
+   the whole text of the `TextInput`. Fixed in the Slint fork
+   (`jethac/slint` PR #80, pinned here): an edit now reshapes the paragraph
+   it touches. A 12,000-word scene went from about 100 ms a key to about 17
+   (see [Typing cost](#typing-cost)). One very long paragraph is not helped.
 2. **The IME and the screen reader are now tested for real, and automatically.**
    The Microsoft Japanese IME and NVDA are driven with real key presses by
    `tools/ui-harness` (see [Automated IME and screen reader
    checks](#automated-ime-and-screen-reader-checks)). Both pass on the spike
    after four shell fixes they led to. What they do not cover is listed there.
-3. **Programmatic edits are not undoable.** Setting an editor's text from code
-   (insert a glossary term, apply a QA fix, accept a suggestion) clears its
-   undo history. This also needs a fork change.
+3. **Programmatic edits were not undoable.** Setting an editor's text from
+   code clears its undo history. Fixed in the same fork PR:
+   `ProseEditor.replace-selection(text)` and `replace-range(start, end, text)`
+   insert a glossary term, apply a QA fix or accept a suggestion as one
+   undoable step.
 
 The spike is `examples/slint-text-tools`. The shell gained an editor, marked
 text, segment row parts and working action shortcuts on the branch
@@ -39,7 +41,7 @@ text, segment row parts and working action shortcuts on the branch
 | 50k-row segment grid | Scripted wheel scrolling, far jumps, keyboard selection and in-place row updates in the real window | Works. About 18 rows exist at a time; 5 ms a frame. |
 | Inline marks | Pixel comparison of the mark overlay against the plain `TextInput`; unit tests of the Markdown the marks become | Works for underlines, colours, links and tags, with limits on what a mark can look like. |
 | Keyboard-first workflow | Unit tests: shortcuts from inside an editor, Tab order, palette; the spike's key map | Works after a shell fix: shortcuts were displayed but never dispatched. |
-| Windows accessibility | NVDA run on the spike with its speech read back (`tools/ui-harness`); a UI Automation client walking the tree | NVDA reads the editors by character, line and selection, the grid rows, the palette, menus, toasts and the shell's controls. One known gap: word movement. |
+| Windows accessibility | NVDA run on the spike with its speech read back (`tools/ui-harness`); a UI Automation client walking the tree | NVDA reads the editors by character, line and selection, the grid rows, the palette, menus, toasts and the shell's controls. |
 
 The bench's "scripted" input is injected with `Window::dispatch_event`. It
 goes through Slint's focus, key and scroll handling but not through Windows.
@@ -167,7 +169,35 @@ on several keyboard layouts that is AltGr, which types characters.
 
 ### Typing cost
 
-Each edit makes Slint shape the `TextInput`'s whole text again. The cache of
+**After the fork fix** (`jethac/slint` PR #80; the numbers that hold now).
+Median milliseconds per keystroke typed in the middle of the scene, marks on,
+as handling the key + rendering the next frame. Both columns were run back to
+back on the same machine (`typing-before-after.txt`):
+
+| Scene | Before | After |
+| --- | --- | --- |
+| 2,000 words, 40 paragraphs | 12.6 + 15.7 | 3.4 + 7.0 |
+| 6,000 words, 120 paragraphs | 28.5 + 30.9 | 4.4 + 5.6 |
+| 12,000 words, 240 paragraphs | 50.8 + 50.3 | 9.0 + 8.4 |
+| Japanese, 20,000 characters, 214 paragraphs | 43.9 + 45.3 | 6.1 + 7.8 |
+| One English paragraph, 5,000 characters | 4.5 + 7.4 | 3.9 + 6.6 |
+| One Japanese paragraph, 5,000 characters | 9.4 + 13.6 | 9.9 + 13.8 |
+
+With marks off the 12,000-word scene costs 10.5 + 4.8 ms a key (55 + 4
+before). At 60 Hz a frame is 16.7 ms, so typing now keeps up through 12,000
+words, with little to spare at that size.
+
+What is left grows with the text but slowly: every paragraph's lines are
+broken again after an edit, and the app re-marks the whole scene. An edit
+inside one paragraph still shapes that whole paragraph, so a scene written as
+a single 5,000-character Japanese paragraph gains nothing and costs about 24
+ms a key with marks on. Break such text into paragraphs, or debounce the
+marks, which takes the second number down to about 6.
+
+The rest of this section is the spike's original measurement, before the
+fix. It is why the fix was made.
+
+Each edit made Slint shape the `TextInput`'s whole text again. The cache of
 shaped text is keyed by item, so one changed character invalidates all of it.
 With marks on, the `StyledText` that draws them is shaped again as well, in
 the next frame. Scrolling and caret movement do not reshape and stay cheap.
@@ -194,14 +224,13 @@ handling + render, ms): arrow keys 3.0 + 4.7, wheel scrolling 1.2 + 4.3,
 Ctrl+End and Ctrl+Home 3.0 + 4.7. Finding 402 marks and building their styled
 text takes about 2 ms.
 
-**Fix (fork):** in `internal/core/textlayout/sharedparley`, shaping is already
-per paragraph (`create_text_paragraphs`). When an item's entry is invalidated,
-keep the previous `TextParagraph`s and reuse each one whose text and shaping
-inputs are unchanged, so an edit reshapes one paragraph. That should take a
-keystroke at 6,000 words from about 30 ms to about the cost of one paragraph.
-The same change fixes the `StyledText` pass.
+**Fix (done in the fork):** in `internal/core/textlayout/sharedparley`,
+shaping is per paragraph (`create_text_paragraphs`). When an item's entry is
+invalidated, the previous `TextParagraph`s are kept and each one whose text
+and shaping inputs are unchanged is reused, so an edit reshapes one
+paragraph. The same change serves the `StyledText` pass.
 
-**Workarounds until then:**
+**Workarounds, still useful for very long single paragraphs:**
 - Keep one editor's text under about 2,000 words: one `ProseEditor` per
   scene section, or per paragraph block in a `ListView`. The second is a
   real block editor (selection and caret movement across blocks) and is not
@@ -219,13 +248,14 @@ The same change fixes the `StyledText` pass.
   when the caret is moved and typing resumes elsewhere. A paragraph typed in
   one go, IME commits included, is undone in one keypress. The tests pin
   this behaviour. Fix (fork): end a step at a word boundary or after a pause.
-- **Setting `text` from code clears the undo history**, and Slint has no
-  "insert at the caret" function to call instead. So glossary insertion, tag
-  insertion, QA auto-fix, accepting an MT suggestion and replace-all are not
-  undoable with Ctrl+Z. Fix (fork): a `TextInput` function such as
-  `replace-selection(text)` that records an undo step. Workaround: the app
-  keeps the previous text for those operations and offers its own "Undo" (a
-  toast action) that puts it back.
+- **Setting `text` from code clears the undo history.** That is right for
+  loading another document and wrong for an edit. Fixed in the fork:
+  `TextInput.replace-selection(text)` and `replace-range(start, end, text)`,
+  surfaced on `ProseEditor`, change the text as one step of the undo history.
+  Glossary and tag insertion, a QA auto-fix, an accepted suggestion and a
+  replace-all go through them and are undone with Ctrl+Z. A replacement
+  (typed over a selection, pasted, or made from code) is now one undo step,
+  where Slint took two.
 - The history is unbounded and lives in the widget. It is lost when the
   editor's `text` is replaced, which happens on every segment change in the
   spike's target editor. Housecat needs per-segment undo to be the app's.
@@ -360,11 +390,12 @@ Limits:
 `tools/ui-harness/Test-Nvda.ps1` runs the spike under NVDA 2026.3.1, presses
 real keys, and checks what NVDA says, read from NVDA's own log. The steps are
 `tools/ui-harness/checks/spike-nvda.psd1`; the full transcript is
-`docs/evidence/slint-text-tools/nvda-speech.txt`. 43 checks pass.
+`docs/evidence/slint-text-tools/nvda-speech.txt`. 44 checks pass.
 
 What NVDA says:
 - **Editors.** Focus: "Scene text, edit" and the line at the caret. Moving by
-  character reads the character, by line the line. A typed character is
+  character reads the character, by word the word arrived at, by line the
+  line. A typed character is
   echoed. A selection is read ("q, selected"). The empty target editor reads
   its placeholder.
 - **Grid.** "Segment grid, grouping", then each row as the arrow keys move:
@@ -389,11 +420,11 @@ The first run found four things, fixed on the branch with the harness:
 - **Tab into an editor selected its whole text** ("selected 1906
   characters"). `ProseEditor` now puts the caret back where it was.
 
-Known gap, recorded in the steps file:
-- **Moving by word reads the wrong word.** Ctrl+Right stops at the end of the
-  word it leaves, where Windows convention is the start of the next, so NVDA
-  reads the word behind the caret. This is Slint's word movement and needs a
-  fork change.
+Found by the same run and fixed in the fork:
+- **Moving by word read the wrong word.** Ctrl+Right stopped at the end of
+  the word it left, where Windows convention is the start of the next, so
+  NVDA read the word behind the caret. With the fork change it reads the word
+  arrived at, and the steps file checks that.
 
 Also checked, with the UI Automation client in
 `examples/slint-text-tools/tools/uia-dump.ps1` (output in `uia-tree.txt`):
@@ -423,18 +454,19 @@ Limits:
 
 ## Gaps and what to do about each
 
-"Fork" means a change in `jethac/slint`. None has been made; this lane has
-not touched the fork.
+"Fork" means a change in `jethac/slint`. Rows marked "fork PR #80" are in
+`jethac/slint` PR #80, which this crate pins by revision; the PR itself is
+not merged into the fork's master yet. The other fork rows are not started.
 
 | # | Gap | Hurts | Fix or workaround | Where |
 | --- | --- | --- | --- | --- |
-| 1 | An edit reshapes the whole text; typing lags past about 2,000 words | Byron | Reuse unchanged shaped paragraphs. Until then, short editors and debounced marks | Fork |
-| 2 | Setting `text` clears undo; no insert function | Both | `replace-selection(text)` that records undo. Until then, app-level "Undo" for programmatic edits | Fork |
+| 1 | An edit reshaped the whole text; typing lagged past about 2,000 words | Byron | Unchanged shaped paragraphs are reused. One very long paragraph is still shaped whole | Done (fork PR #80) |
+| 2 | Setting `text` clears undo; there was no insert function | Both | `replace-selection(text)`, `replace-range(start, end, text)` | Done (fork PR #80) |
 | 3 | Undo steps are a whole run of typing | Both | End a step at word boundaries or pauses | Fork |
 | 4 | Marks limited to underline, colour, link, code; fixed line height; no mouse or hover on marks in an editor | Both | Decoration ranges and range rectangles on `TextInput`. Until then, the overlay | Fork |
 | 5 | Real IME was unchecked | Housecat first | Now an automated check; passes | Done (harness) |
 | 6 | Screen reader was unchecked | Both | Now an automated NVDA check; passes after the fixes in rows 16 and 17 | Done (harness) |
-| 7 | Redo left the caret before the text; Ctrl+Shift+Z did nothing on Windows | Both | Fixed in `ProseEditor`. Worth fixing in the fork too | Done (shell) |
+| 7 | Redo left the caret before the text; Ctrl+Shift+Z did nothing on Windows | Both | Redo caret fixed in the fork; `ProseEditor` maps Ctrl+Shift+Z | Done (fork PR #80, shell) |
 | 8 | Action shortcuts were display only | Both | Fixed: `ShellCommands.shortcut`, `shortcuts.rs` | Done (shell) |
 | 9 | `TextArea` can't scroll | Both | Use `ProseEditor` | Done (shell) |
 | 10 | No spell checking | Both | App feature feeding squiggle marks | Apps |
@@ -445,8 +477,9 @@ not touched the fork.
 | 15 | `ListView` scroll bar is not the shell's | Both | Cosmetic. Restyle or accept | Shell, later |
 | 16 | A highlight that moves without the focus (grid rows, palette, menus) was silent in NVDA | Both | `Announcement`; done for the palette and menus, apps do it for their lists | Done (shell), apps |
 | 17 | Tab into an editor selected all its text | Both | `ProseEditor` restores the caret | Done (shell) |
-| 18 | Ctrl+Right stops at the end of a word, so NVDA reads the wrong word | Both | Word movement in the fork | Fork |
+| 18 | Ctrl+Right stopped at the end of a word, so NVDA read the wrong word | Both | On Windows it goes to the start of the next word | Done (fork PR #80) |
 | 19 | Marks and off-screen grid rows are not exposed to assistive technology | Both | Announce findings; navigate the grid by keyboard | Apps |
+| 20 | **Known limit:** one very long paragraph with no line break is shaped whole on every key. One Japanese paragraph of 5,000 characters costs 9.9 ms to handle a key plus 13.8 ms for the next frame with marks on (9.4 + 13.6 before the fix), over a 60 Hz frame; 5,000 English characters cost 3.9 + 6.6 | Byron, if a scene is written as one paragraph | Break the text into paragraphs, or debounce the marks (the second number drops to about 6). No further work planned unless it is hit in real use | Accepted |
 
 ## Automated IME and screen reader checks
 
@@ -462,7 +495,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-harness/checks/run-
 | --- | --- | --- |
 | Japanese IME, scene editor | Real key presses into the Microsoft IME (layout 0411, hiragana mode) | 17 of 17 pass (`ime-scene.txt`) |
 | Japanese IME, target editor | The same | 11 of 11 pass (`ime-target.txt`) |
-| Screen reader | NVDA 2026.3.1 portable, speech read from its log | 43 of 43 pass, 1 known gap (`nvda.txt`, `nvda-speech.txt`) |
+| Screen reader | NVDA 2026.3.1 portable, speech read from its log | 44 of 44 pass (`nvda.txt`, `nvda-speech.txt`) |
 
 The machine needs the Japanese keyboard layout with the Microsoft IME (it was
 already installed here, so no administrator was needed) and an unlocked
