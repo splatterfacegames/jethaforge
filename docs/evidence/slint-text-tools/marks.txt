@@ -1,0 +1,14 @@
+﻿PASS  the glossary term is on screen
+PASS  nothing is shown over plain text
+PASS  resting the pointer on a glossary term shows what it is
+PASS  and on a squiggle its problem
+PASS  the tooltip goes when the pointer leaves
+PASS  a click on a glossary term places the caret in it
+PASS  and activates nothing
+PASS  the mark the caret is in is exposed by name
+PASS  the marker link is on screen
+PASS  a click on a link activates it
+PASS  moving the caret into a link exposes its name
+PASS  the text is unchanged at the end
+
+12 passed, 0 failed

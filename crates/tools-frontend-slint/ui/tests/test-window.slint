@@ -1,7 +1,7 @@
 // Compiled by build.rs: validates the library and backs the crate's unit tests.
-import { Theme, Panel, Label, Button, Checkbox, Switch, TextField, Select, WorkspaceShell, Modal, ConfirmModal, ModalMessage, DialogButtonKind, DockWorkspace, DockSlot, ActionButton, MenuEntry, ProseEditor, MarkedText, TagChip, StatusBadge, SegmentStatus } from "@jethaforge";
+import { Theme, Panel, Label, Button, Checkbox, Switch, TextField, Select, WorkspaceShell, Modal, ConfirmModal, ModalMessage, DialogButtonKind, DockWorkspace, DockSlot, ActionButton, MenuEntry, EditorMark, MarkStyle, ProseEditor, MarkedText, TagChip, StatusBadge, SegmentStatus } from "@jethaforge";
 // The globals and structs the Rust side drives (see README "Using the library").
-export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame } from "@jethaforge";
+export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame, EditorMark, MarkStyle } from "@jethaforge";
 
 export component TestWindow inherits Window {
     in-out property <bool> grid <=> grid-box.checked;
@@ -109,6 +109,10 @@ export component TextToolsTestWindow inherits WorkspaceShell {
     out property <int> find-index: editor.find-index;
     out property <string> find-status: editor.find-status;
     in property <[MenuEntry]> context-items <=> editor.context-items;
+    in property <[EditorMark]> decorations <=> editor.decorations;
+    out property <string> caret-mark: editor.caret-mark;
+    in-out property <string> activated-mark;
+    public function activate-mark() { editor.activate-mark(); }
     in-out property <string> last-context;
     public function open-find(replace: bool) { editor.open-find(replace); }
     public function find-next() { editor.find-next(); }
@@ -134,6 +138,7 @@ export component TextToolsTestWindow inherits WorkspaceShell {
             placeholder: "Start writing";
             edited => { root.edits += 1; }
             context-action(action-id) => { root.last-context = action-id; }
+            mark-activated(target) => { root.activated-mark = target; }
         }
     }
 }

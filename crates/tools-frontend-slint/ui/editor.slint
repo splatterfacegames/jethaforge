@@ -13,6 +13,101 @@ import { ContextMenu } from "menus.slint";
 import { SearchInput } from "palette.slint";
 import { ButtonFocus, FocusRing, Announcement } from "primitives.slint";
 
+/// How a decoration is drawn.
+export enum MarkStyle {
+    /// A spelling or QA error: a wavy underline in the danger colour.
+    squiggle,
+    /// A softer problem: a wavy underline in the warning colour.
+    warning,
+    /// A glossary term: a straight underline in the success colour.
+    glossary,
+    /// A link: a straight underline in the accent colour.
+    link,
+    /// A highlighted range (a search hit, a changed passage): a translucent background.
+    highlight,
+    /// An inline tag: a bordered box, like a chip.
+    tag,
+}
+
+/// A decoration over a byte range of a `ProseEditor`'s text.
+export struct EditorMark {
+    /// The range, as UTF-8 byte offsets into `text`.
+    start: int,
+    end: int,
+    style: MarkStyle,
+    /// What it is, in words: shown when the pointer rests on it and announced to
+    /// a screen reader when the caret enters it ("Spelling: teh").
+    label: string,
+    /// The app's id for it, passed to `mark-activated`.
+    target: string,
+    /// A click on it activates it (a link). Otherwise a click only places the caret.
+    interactive: bool,
+}
+
+/// One line's worth of a decoration.
+component MarkPiece inherits Rectangle {
+    in property <MarkStyle> style;
+    private property <color> ink: self.style == MarkStyle.squiggle ? Theme.color.danger
+        : self.style == MarkStyle.warning ? Theme.color.warning
+        : self.style == MarkStyle.glossary ? Theme.color.success
+        : Theme.color.accent;
+    background: self.style == MarkStyle.highlight ? Theme.color.warning.with-alpha(0.32)
+        : self.style == MarkStyle.tag ? Theme.color.surface-hover
+        : transparent;
+    border-width: self.style == MarkStyle.tag ? 1px : 0px;
+    border-color: Theme.color.border-strong;
+    border-radius: self.style == MarkStyle.tag ? 3px : 0px;
+    if root.style == MarkStyle.glossary || root.style == MarkStyle.link: Rectangle {
+        x: 0;
+        y: root.height - 2px;
+        width: root.width;
+        height: 1.5px;
+        background: root.ink;
+    }
+    if root.style == MarkStyle.squiggle || root.style == MarkStyle.warning: Image {
+        x: 0;
+        y: root.height - 3px;
+        width: root.width;
+        height: 3px;
+        source: @image-url("icons/squiggle.svg");
+        horizontal-tiling: repeat;
+        colorize: root.ink;
+    }
+}
+
+/// A decoration from the top left of its first character (`from`) to that of the
+/// character after its last (`to`), in the coordinates of a text `column` wide.
+component MarkDecoration {
+    in property <Point> from;
+    in property <Point> to;
+    in property <length> line;
+    in property <length> column;
+    in property <MarkStyle> style;
+    private property <bool> one-line: self.from.y == self.to.y;
+    MarkPiece {
+        x: root.from.x;
+        y: root.from.y;
+        width: max(0px, (root.one-line ? root.to.x : root.column) - root.from.x);
+        height: root.line;
+        style: root.style;
+    }
+    // The lines between the first and the last, whole.
+    if root.to.y - root.from.y > root.line + 0.5px: MarkPiece {
+        x: 0;
+        y: root.from.y + root.line;
+        width: root.column;
+        height: root.to.y - root.from.y - root.line;
+        style: root.style;
+    }
+    if !root.one-line && root.to.x > 0px: MarkPiece {
+        x: 0;
+        y: root.to.y;
+        width: root.to.x;
+        height: root.line;
+        style: root.style;
+    }
+}
+
 /// A small text button of the find bar; `checkable` ones are toggles.
 component FindButton inherits Rectangle {
     in property <string> text;
@@ -89,6 +184,24 @@ export component ProseEditor inherits Rectangle {
     in-out property <length> scroll-y;
     out property <length> content-height: flick.content-height;
     out property <length> visible-height: flick.height;
+
+    /// Decorations over ranges of the text: squiggles, underlines, highlights
+    /// and tag boxes. They are drawn in place and follow the text's layout;
+    /// only the ones on screen cost anything. Ranges that an edit has made
+    /// stale are clamped, so update the list in `edited`.
+    in property <[EditorMark]> decorations;
+    /// An interactive decoration was clicked, or `activate-mark()` was called
+    /// with the caret in a decoration.
+    callback mark-activated(target: string);
+    /// The label and target of the decoration the caret is in ("" when none).
+    out property <string> caret-mark;
+    out property <string> caret-mark-target;
+    /// The label of the decoration under the pointer ("" when none).
+    out property <string> hover-mark;
+    /// Activates the decoration the caret is in. Returns nothing if there is none.
+    public function activate-mark() {
+        if (self.caret-mark-target != "" || self.caret-mark != "") { self.mark-activated(self.caret-mark-target); }
+    }
 
     /// App items for the context menu (right click, the Menu key, Shift+F10),
     /// shown above the editor's own Undo, Redo, Cut, Copy, Paste, Select all
@@ -237,6 +350,12 @@ export component ProseEditor inherits Rectangle {
     private property <int> selection-start: min(input.cursor-position-byte-offset, input.anchor-position-byte-offset);
     private property <int> selection-end: max(input.cursor-position-byte-offset, input.anchor-position-byte-offset);
     private property <[int]> found;
+    // The bytes of the text that are on screen, for the decorations.
+    private property <int> visible-from: input.byte-offset-at({ x: 0px, y: max(0px, root.scroll-y - input.y) });
+    private property <int> visible-to: input.byte-offset-at({ x: input.width, y: root.scroll-y - input.y + flick.height });
+    private property <int> hover-offset: area.has-hover ? input.byte-offset-at({ x: area.mouse-x - input.x, y: area.mouse-y - input.y }) : -1;
+    private property <length> hover-x;
+    private property <length> hover-y;
     private property <int> find-origin;
     private property <string> picked;
     private property <string> find-note;
@@ -324,6 +443,35 @@ export component ProseEditor inherits Rectangle {
                 wrap: word-wrap;
                 accessible-role: none;
             }
+            // Under the text: the decorations. Each is placed from the text's own layout.
+            for mark in root.decorations: decoration := Rectangle {
+                x: input.x;
+                y: input.y;
+                width: 0px;
+                height: 0px;
+                private property <bool> on-screen: mark.end > root.visible-from && mark.start < root.visible-to;
+                private property <bool> has-caret: root.has-focus && !input.has-selection && input.cursor-position-byte-offset >= mark.start && input.cursor-position-byte-offset <= mark.end;
+                private property <bool> hovered: root.hover-offset >= mark.start && root.hover-offset < mark.end;
+                changed has-caret => {
+                    if (self.has-caret) {
+                        root.caret-mark = mark.label;
+                        root.caret-mark-target = mark.target;
+                    } else if (root.caret-mark-target == mark.target && root.caret-mark == mark.label) {
+                        root.caret-mark = "";
+                        root.caret-mark-target = "";
+                    }
+                }
+                changed hovered => {
+                    if (self.hovered) { root.hover-mark = mark.label; } else if (root.hover-mark == mark.label) { root.hover-mark = ""; }
+                }
+                if decoration.on-screen: MarkDecoration {
+                    from: input.position-for-byte-offset(mark.start);
+                    to: input.position-for-byte-offset(mark.end);
+                    line: input.bottom-for-byte-offset(mark.start).y - self.from.y;
+                    column: input.width;
+                    style: mark.style;
+                }
+            }
             input := TextInput {
                 x: root.column-x;
                 y: root.content-padding;
@@ -385,6 +533,25 @@ export component ProseEditor inherits Rectangle {
                     root.cursor-moved();
                 }
             }
+            // Over the text: a click on an interactive decoration activates it.
+            for mark in root.decorations: Rectangle {
+                x: input.x;
+                y: input.y;
+                width: 0px;
+                height: 0px;
+                if mark.interactive && mark.end > root.visible-from && mark.start < root.visible-to: TouchArea {
+                    private property <Point> from: input.position-for-byte-offset(mark.start);
+                    private property <Point> to: input.position-for-byte-offset(mark.end);
+                    x: self.from.x;
+                    y: self.from.y;
+                    // A link that wraps is clickable on its first line.
+                    width: max(0px, (self.from.y == self.to.y ? self.to.x : input.width) - self.from.x);
+                    height: input.bottom-for-byte-offset(mark.start).y - self.from.y;
+                    mouse-cursor: MouseCursor.pointer;
+                    accessible-role: none;
+                    clicked => { root.mark-activated(mark.target); }
+                }
+            }
         }
     }
 
@@ -411,6 +578,26 @@ export component ProseEditor inherits Rectangle {
             }
         }
     }
+    // What the pointer rests on, said in a small box under it.
+    if root.hover-mark != "" && !root.find-open: Rectangle {
+        x: clamp(area.mouse-x + 12px, 4px, max(4px, root.width - self.width - root.bar - 4px));
+        y: clamp(area.mouse-y + flick.content-y + 18px, 4px, max(4px, root.height - self.height - 4px));
+        width: tip.preferred-width + 16px;
+        height: tip.preferred-height + 8px;
+        background: Theme.color.surface-raised;
+        border-width: 1px;
+        border-color: Theme.color.border-strong;
+        border-radius: Theme.radius;
+        drop-shadow-offset-y: 2px;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: Theme.color.shadow;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.hover-mark;
+        accessible-description: "tooltip";
+        tip := Label { x: 8px; text: root.hover-mark; font-size: 11px; accessible-role: none; }
+    }
+    // A screen reader hears what the caret has entered.
+    Announcement { text: root.caret-mark; }
     // The find bar, over the top right corner of the text.
     find-bar := Rectangle {
         visible: root.find-open;

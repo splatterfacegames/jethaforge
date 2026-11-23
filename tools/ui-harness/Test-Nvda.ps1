@@ -67,9 +67,9 @@ try {
         $speech = @()
         $speech += Get-HarnessSpeech $nvda
         # NVDA can take a moment to speak, more so on a busy machine: while something
-        # expected has not been said yet, keep listening for a few seconds.
+        # expected has not been said yet, keep listening for up to twelve seconds.
         $wanted = @($step.Expect | Where-Object { $_ })
-        $deadline = (Get-Date).AddSeconds(5)
+        $deadline = (Get-Date).AddSeconds(12)
         while ($wanted.Count -and (Get-Date) -lt $deadline) {
             $heard = $speech -join ' | '
             if (-not @($wanted | Where-Object { $heard.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -lt 0 }).Count) { break }

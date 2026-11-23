@@ -26,8 +26,11 @@ pub enum MarkKind {
     Glossary,
     /// A link (Byron marker, cross-reference): the accent colour, underlined.
     Link,
-    /// An inline tag placeholder: drawn as inline code.
+    /// An inline tag placeholder: drawn as inline code, or as a box in an editor.
     Tag,
+    /// A highlighted range (a search hit, a changed passage). Only editors'
+    /// decorations draw it; in styled text it is left plain.
+    Highlight,
 }
 
 /// One mark over `range` (bytes). `target` is the app's id for it: the link
@@ -37,12 +40,72 @@ pub struct Mark {
     pub range: Range<usize>,
     pub kind: MarkKind,
     pub target: String,
+    /// What the mark is, in words, for a tooltip and a screen reader. Empty
+    /// for the default: the kind and the target.
+    pub label: String,
 }
 
 impl Mark {
     pub fn new(range: Range<usize>, kind: MarkKind, target: impl Into<String>) -> Self {
-        Self { range, kind, target: target.into() }
+        Self { range, kind, target: target.into(), label: String::new() }
     }
+
+    /// Says what the mark is: "Spelling: teh, did you mean the?".
+    pub fn labelled(mut self, label: impl Into<String>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    /// The label, or the kind and the target when none was given.
+    pub fn label(&self) -> String {
+        if !self.label.is_empty() {
+            return self.label.clone();
+        }
+        let kind = match self.kind {
+            MarkKind::Squiggle => "Problem",
+            MarkKind::Warning => "Warning",
+            MarkKind::Glossary => "Glossary",
+            MarkKind::Link => "Link",
+            MarkKind::Tag => "Tag",
+            MarkKind::Highlight => "Highlight",
+        };
+        format!("{kind}: {}", self.target)
+    }
+}
+
+/// The `[EditorMark]` model for `ProseEditor.decorations` from a list of
+/// marks. It is a macro because `EditorMark` and `MarkStyle` are generated in
+/// the application: export both from the app's root `.slint` file and call it
+/// where they are in scope.
+///
+/// ```ignore
+/// window.set_scene_decorations(tools_frontend_slint::editor_marks!(&marks));
+/// ```
+#[macro_export]
+macro_rules! editor_marks {
+    ($marks:expr) => {{
+        let marks: &[$crate::marks::Mark] = $marks;
+        $crate::slint::ModelRc::new($crate::slint::VecModel::from(
+            marks
+                .iter()
+                .map(|mark| EditorMark {
+                    start: mark.range.start as i32,
+                    end: mark.range.end as i32,
+                    style: match mark.kind {
+                        $crate::marks::MarkKind::Squiggle => MarkStyle::Squiggle,
+                        $crate::marks::MarkKind::Warning => MarkStyle::Warning,
+                        $crate::marks::MarkKind::Glossary => MarkStyle::Glossary,
+                        $crate::marks::MarkKind::Link => MarkStyle::Link,
+                        $crate::marks::MarkKind::Tag => MarkStyle::Tag,
+                        $crate::marks::MarkKind::Highlight => MarkStyle::Highlight,
+                    },
+                    label: mark.label().into(),
+                    target: mark.target.as_str().into(),
+                    interactive: mark.kind == $crate::marks::MarkKind::Link,
+                })
+                .collect::<Vec<_>>(),
+        ))
+    }};
 }
 
 /// Colours of the marks, from a theme palette.
@@ -156,7 +219,7 @@ fn open(out: &mut String, mark: &Mark, colors: &MarkColors) {
             let _ = write!(out, "<font color=\"{}\"><u>", hex(colors.glossary));
         }
         MarkKind::Link => out.push('['),
-        MarkKind::Tag => {}
+        MarkKind::Tag | MarkKind::Highlight => {}
     }
 }
 
@@ -166,7 +229,7 @@ fn close(out: &mut String, mark: &Mark) {
         MarkKind::Link => {
             let _ = write!(out, "]({})", link_target(&mark.target));
         }
-        MarkKind::Tag => {}
+        MarkKind::Tag | MarkKind::Highlight => {}
     }
 }
 

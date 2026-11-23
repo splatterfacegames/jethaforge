@@ -125,6 +125,9 @@ it when writing steps: run once with no `Expect`, see what is said, then pin
 what should stay. `checks\spike-nvda.psd1` is a full example.
 
 NVDA's speech is read from its log (`Speaking [...]` lines at debug level).
+The runner waits up to twelve seconds for speech a step expects, and runs
+NVDA at high priority and the app above normal: on a machine busy with builds
+a starved screen reader speaks seconds late or skips a typed character.
 What it says while the app's window is still coming to the front is dropped,
 because that belongs to other windows on the desktop.
 
@@ -157,6 +160,8 @@ exit (Complete-Harness -Path report.txt)
 | `Send-HarnessRomaji` | Letters as key presses, for the IME to compose. |
 | `Send-HarnessText` | Any text as Unicode characters, bypassing layout and IME. |
 | `Send-HarnessClick` | A real mouse click on an element (`-Right` for the context menu). Refused unless the point is on the app under test. |
+| `Send-HarnessMouse` | Moves the real pointer to a screen point (hover), or clicks there with `-Click`. Same guard. |
+| `Get-HarnessTextRectangle` | Where a piece of a text field's text is on screen, to hover or click it. |
 | `Find-HarnessElement(s)`, `Get-HarnessElements` | Elements by name, name wildcard and control type. |
 | `Get-HarnessText`, `Get-HarnessSelection` | A text field's text; its caret and selection in UTF-16 units. |
 | `Set-HarnessFocus`, `Get-HarnessFocused` | Keyboard focus through UI Automation. |

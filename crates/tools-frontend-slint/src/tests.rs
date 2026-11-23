@@ -916,3 +916,49 @@ fn the_editor_context_menu_has_app_items_above_its_own() {
     press(&window, Key::Return);
     assert!(window.get_find_open(), "Find opens the find bar");
 }
+
+#[test]
+fn decorations_say_what_the_caret_is_in_and_can_be_activated() {
+    use crate::marks::{Mark, MarkKind};
+    let window = text_tools();
+    let text = "The cat sat on teh mat [[note-1]]";
+    window.set_prose(text.into());
+    let marks = vec![
+        Mark::new(4..7, MarkKind::Glossary, "cat").labelled("Glossary: cat, 猫"),
+        Mark::new(15..18, MarkKind::Squiggle, "teh"),
+        Mark::new(23..33, MarkKind::Link, "note-1"),
+        Mark::new(0..3, MarkKind::Highlight, "changed"),
+    ];
+    window.set_decorations(crate::editor_marks!(&marks));
+    window.invoke_focus_editor();
+    window.invoke_select(10, 10);
+    settle();
+    assert_eq!(window.get_caret_mark(), "", "the caret is in no decoration");
+    // The caret enters the glossary term: its label is what a screen reader is told.
+    window.invoke_select(5, 5);
+    settle();
+    assert_eq!(window.get_caret_mark(), "Glossary: cat, 猫");
+    assert!(ElementHandle::find_by_accessible_label(&window, "Glossary: cat, 猫").any(|element| element.accessible_live_region() == Some(i_slint_backend_testing::AccessibleLiveness::Polite)));
+    // Leaving it clears the label; entering another replaces it. The default label is the kind and target.
+    window.invoke_select(16, 16);
+    settle();
+    assert_eq!(window.get_caret_mark(), "Problem: teh");
+    window.invoke_select(20, 20);
+    settle();
+    assert_eq!(window.get_caret_mark(), "");
+    // A selection is not "in" a mark.
+    window.invoke_select(4, 7);
+    settle();
+    assert_eq!(window.get_caret_mark(), "");
+    // Activating from the keyboard reports the target of the mark under the caret.
+    window.invoke_activate_mark();
+    assert_eq!(window.get_activated_mark(), "");
+    window.invoke_select(25, 25);
+    settle();
+    window.invoke_activate_mark();
+    assert_eq!(window.get_activated_mark(), "note-1");
+    // Typing still edits the text under the decorations.
+    window.invoke_select(33, 33);
+    type_text(&window, "!");
+    assert_eq!(window.get_prose(), "The cat sat on teh mat [[note-1]]!");
+}

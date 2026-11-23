@@ -12,8 +12,6 @@ use std::time::{Duration, Instant};
 
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, SharedString};
-use tools_frontend_slint::marks::{self, MarkColors};
-use tools_frontend_slint::ThemeName;
 
 use crate::{App, AppWindow};
 
@@ -317,19 +315,17 @@ impl Run {
         Some(snapshot)
     }
 
-    /// Renders the scene pane with the plain TextInput and with the overlay
-    /// showing the same text unmarked, and counts the pixels that differ.
+    /// Renders the scene pane with marks off and with marks on but none to draw, and
+    /// counts the pixels that differ: the decoration layer itself must draw nothing.
     fn compare_overlay(&self, label: &str, scroll: f32) {
         let window = &self.app.window;
-        let text = window.get_scene_text();
-        let colors = MarkColors::from(ThemeName::Light.palette());
         window.invoke_focus_grid();
         window.set_marks_on(false);
         window.invoke_scroll_scene(scroll);
         let scroll = window.get_scene_scroll();
         let plain = self.snapshot(&format!("overlay-{label}-plain"));
-        window.set_scene_marks(marks::styled(&text, &[], &colors));
-        window.set_scene_marks_text(text.clone());
+        // The decorations draw over the same TextInput: with none of them, nothing may change.
+        window.set_scene_decorations(slint::ModelRc::default());
         window.set_marks_on(true);
         let overlay = self.snapshot(&format!("overlay-{label}-styled"));
         let (Some(plain), Some(overlay)) = (plain, overlay) else { return };

@@ -390,7 +390,7 @@ Limits:
 `tools/ui-harness/Test-Nvda.ps1` runs the spike under NVDA 2026.3.1, presses
 real keys, and checks what NVDA says, read from NVDA's own log. The steps are
 `tools/ui-harness/checks/spike-nvda.psd1`; the full transcript is
-`docs/evidence/slint-text-tools/nvda-speech.txt`. 54 checks pass.
+`docs/evidence/slint-text-tools/nvda-speech.txt`. 55 checks pass.
 
 What NVDA says:
 - **Editors.** Focus: "Scene text, edit" and the line at the caret. Moving by
@@ -408,7 +408,8 @@ What NVDA says:
 - **Shell controls.** Tab reads each stop with its role: the menu buttons,
   "Search commands, button", the editors.
 - **Marks and toasts.** Jumping to a mark reads the marked text as selected.
-  A toast is read when it appears.
+  A toast is read when it appears. Moving the caret into a decoration
+  announces it ("Glossary: harbour master").
 - **Find and the context menu.** "Find and replace, grouping", "Find, edit",
   each typed character, and the match count as it changes ("1 of 7").
   The context menu reads its first item when it opens and each item moved
@@ -467,7 +468,7 @@ revision. The other fork rows are not started.
 | 1 | An edit reshaped the whole text; typing lagged past about 2,000 words | Byron | Unchanged shaped paragraphs are reused. One very long paragraph is still shaped whole | Done (fork PR #80) |
 | 2 | Setting `text` clears undo; there was no insert function | Both | `replace-selection(text)`, `replace-range(start, end, text)` | Done (fork PR #80) |
 | 3 | Undo steps are a whole run of typing | Both | End a step at word boundaries or pauses | Fork |
-| 4 | Marks limited to underline, colour, link, code; fixed line height; no mouse or hover on marks in an editor | Both | Decoration ranges and range rectangles on `TextInput`. Until then, the overlay | Fork |
+| 4 | Marks were limited to underline, colour, link, code; fixed line height; no mouse or hover on marks in an editor | Both | `ProseEditor.decorations`: wavy underlines, straight underlines, background highlights and tag boxes drawn from the text's own layout (three geometry queries added to `TextInput` in the fork, PR #81); a tooltip on hover, a click on links, and the mark under the caret announced to screen readers. Checked with the real mouse (`marks.txt`) and NVDA. The `StyledText` overlay remains for apps that use it | Done (fork PR #81, shell) |
 | 5 | Real IME was unchecked | Housecat first | Now an automated check; passes | Done (harness) |
 | 6 | Screen reader was unchecked | Both | Now an automated NVDA check; passes after the fixes in rows 16 and 17 | Done (harness) |
 | 7 | Redo left the caret before the text; Ctrl+Shift+Z did nothing on Windows | Both | Redo caret fixed in the fork; `ProseEditor` maps Ctrl+Shift+Z | Done (fork PR #80, shell) |
@@ -482,7 +483,7 @@ revision. The other fork rows are not started.
 | 16 | A highlight that moves without the focus (grid rows, palette, menus) was silent in NVDA | Both | `Announcement`; done for the palette and menus, apps do it for their lists | Done (shell), apps |
 | 17 | Tab into an editor selected all its text | Both | `ProseEditor` restores the caret | Done (shell) |
 | 18 | Ctrl+Right stopped at the end of a word, so NVDA read the wrong word | Both | On Windows it goes to the start of the next word | Done (fork PR #80) |
-| 19 | Marks and off-screen grid rows are not exposed to assistive technology | Both | Announce findings; navigate the grid by keyboard | Apps |
+| 19 | Off-screen grid rows are not exposed to assistive technology | Both | Navigate the grid by keyboard. (Decorations are announced when the caret enters them; marks drawn with the older overlay are not) | Apps |
 | 20 | **Known limit:** one very long paragraph with no line break is shaped whole on every key. One Japanese paragraph of 5,000 characters costs 9.9 ms to handle a key plus 13.8 ms for the next frame with marks on (9.4 + 13.6 before the fix), over a 60 Hz frame; 5,000 English characters cost 3.9 + 6.6 | Byron, if a scene is written as one paragraph | Break the text into paragraphs, or debounce the marks (the second number drops to about 6). No further work planned unless it is hit in real use | Accepted |
 
 ## Automated IME and screen reader checks
@@ -500,7 +501,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-harness/checks/run-
 | Japanese IME, scene editor | Real key presses into the Microsoft IME (layout 0411, hiragana mode) | 17 of 17 pass (`ime-scene.txt`) |
 | Japanese IME, target editor | The same | 11 of 11 pass (`ime-target.txt`) |
 | Find, replace and the context menu | Real keys and a real right click on the scene editor | 26 of 26 pass (`editor.txt`) |
-| Screen reader | NVDA 2026.3.1 portable, speech read from its log | 54 of 54 pass (`nvda.txt`, `nvda-speech.txt`) |
+| Decorations | The real mouse and keys: hover, click, the mark under the caret | 12 of 12 pass (`marks.txt`) |
+| Screen reader | NVDA 2026.3.1 portable, speech read from its log | 55 of 55 pass (`nvda.txt`, `nvda-speech.txt`) |
 
 The machine needs the Japanese keyboard layout with the Microsoft IME (it was
 already installed here, so no administrator was needed) and an unlocked
