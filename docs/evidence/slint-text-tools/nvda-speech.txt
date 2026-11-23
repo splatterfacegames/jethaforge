@@ -6,19 +6,17 @@
 [moving by character reads the character] press right
     English (not supported), h
 [moving by word reads the word arrived at] press ctrl+right
-    harbour 
-    Glossary: harbour master
+    The 
 [moving by line reads the line] press down
     the keeper had promised without saying a word about it. The tide 
-    Glossary: keeper
 [a typed character is echoed] press ctrl+home, type 'q'
-    The harbour master ignored the weather glass. The tide repaired what 
+    the keeper had promised without saying a word about it. The tide 
     q
 [a selection is read] press shift+left
     q,  selected
 [delete the typed character] press backspace
-    blank
-    T,  unselected
+    space
+    t,  unselected
 [caret to the start again] press ctrl+home
     The harbour master ignored the weather glass. The tide repaired what 
 [entering a glossary term announces it] press right x5
@@ -110,5 +108,6 @@
     The harbour master ignored the weather glass. The tide repaired what 
     harbour master selected
 [a toast is read] press f12
+    Glossary under the caret: harbour master
     Dismiss
     Glossary under the caret: harbour master

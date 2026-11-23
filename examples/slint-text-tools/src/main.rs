@@ -187,7 +187,8 @@ impl App {
     /// The scene's context menu is opening at `offset`: on a misspelled word, offer its corrections.
     fn spelling_menu(&self, offset: usize) {
         let text = self.window.get_scene_text();
-        let range = self.spell.as_ref().and_then(|session| session.misspelling_at(&text, offset));
+        // From what is marked, not from the checker: a word of a glossary term is not marked.
+        let range = self.scene_marks.borrow().iter().find(|mark| mark.kind == MarkKind::Squiggle && mark.range.start <= offset && offset <= mark.range.end).map(|mark| mark.range.clone());
         let items = match (&self.spell, &range) {
             (Some(session), Some(range)) => session.menu(&text[range.clone()]),
             _ => Vec::new(),

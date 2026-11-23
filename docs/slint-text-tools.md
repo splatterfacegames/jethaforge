@@ -476,7 +476,7 @@ revision. The other fork rows are not started.
 | 9 | `TextArea` can't scroll | Both | Use `ProseEditor` | Done (shell) |
 | 10 | No spell checking | Both | `tools_frontend_slint::spell`: the Windows spell checker (`ISpellChecker`) on Windows and a Hunspell dictionary elsewhere, as squiggle decorations with corrections, Add and Ignore in the editor's context menu. One language per editor; text in scripts without word spaces is never checked. Checked with the real mouse against the Windows checker (`spell.txt`). Cost with the Windows checker: 217 ms for a 6,000-word scene once, then about 5 to 8 ms per key for the paragraph being edited (measured on a busy machine). The Hunspell path has unit tests on a small dictionary only: it has not run against a system dictionary on Linux or macOS | Done (shell) |
 | 11 | Variable-height grid rows untested | Housecat | Fixed-height rows and an active-segment editor | Apps |
-| 12 | Tags are text, not atomic chips, inside an editor | Housecat | App key handling over tag marks | Apps |
+| 12 | Tags are text, not atomic chips, inside an editor | Housecat | Atomic marks (`Mark::atomic()`): the caret steps over the tag, a selection takes all of it, Backspace and Delete remove all of it in one undo step. The tag is still text in the document, drawn as a box. Checked with real keys and the real mouse (`tags.txt`). Replace all can still change text inside a tag | Done (shell) |
 | 13 | No ellipsis on one-line marked text | Housecat | `overflow: elide` on `StyledText` | Fork |
 | 14 | No context menu or find and replace in the editor | Both | Built into `ProseEditor`: Ctrl+F and Ctrl+H with match case and regular expressions, Replace all as one undo step; a context menu with the app's items above the standard ones. Checked with real keys and a real right click (`editor.txt`). Key sequences (Ctrl+K then Ctrl+S) are still not there | Done (shell) |
 | 15 | `ListView` scroll bar is not the shell's | Both | Cosmetic. Restyle or accept | Shell, later |
@@ -502,6 +502,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-harness/checks/run-
 | Japanese IME, target editor | The same | 11 of 11 pass (`ime-target.txt`) |
 | Find, replace and the context menu | Real keys and a real right click on the scene editor | 26 of 26 pass (`editor.txt`) |
 | Decorations | The real mouse and keys: hover, click, the mark under the caret | 12 of 12 pass (`marks.txt`) |
+| Atomic tags | Real keys and the real mouse on the target editor: arrows, Shift+arrows, Backspace, Delete, Ctrl+Z, a click in a tag | 14 of 14 pass (`tags.txt`) |
 | Spell checking | The real mouse against the Windows spell checker: the squiggle, a correction chosen from the context menu, Ctrl+Z, Ignore, typed Japanese left alone | 23 of 23 pass (`spell.txt`) |
 | Screen reader | NVDA 2026.3.1 portable, speech read from its log | 55 of 55 pass (`nvda.txt`, `nvda-speech.txt`) |
 

@@ -40,6 +40,7 @@ regex = "1"
 # Spell checking: word boundaries, and Hunspell dictionaries where the system has no checker.
 unicode-segmentation = "1"
 spellbook = "0.4"
+encoding_rs = "0.8"
 bytemuck = { version = "1", features = ["derive"] }
 pollster = "0.4"
 # The same wgpu 30 Slint links; adds WGSL shader input for the viewports.

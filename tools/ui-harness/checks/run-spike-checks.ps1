@@ -40,6 +40,10 @@ Write-Host "`n== Spell checking: squiggles, suggestions in the context menu, Ign
 & (Join-Path $PSScriptRoot 'spike-spell.ps1') -Exe $Exe -ReportPath (Join-Path $OutDirectory 'spell.txt')
 $failed += $LASTEXITCODE
 
+Write-Host "`n== Atomic tags: arrows, selection, Backspace and Delete, a click"
+& (Join-Path $PSScriptRoot 'spike-tags.ps1') -Exe $Exe -ReportPath (Join-Path $OutDirectory 'tags.txt')
+$failed += $LASTEXITCODE
+
 Write-Host "`n== NVDA"
 & (Join-Path $harness 'Test-Nvda.ps1') -Exe $Exe -Arguments $arguments -Steps (Join-Path $PSScriptRoot 'spike-nvda.psd1') -WorkDirectory $WorkDirectory -ReportPath (Join-Path $OutDirectory 'nvda.txt')
 $failed += $LASTEXITCODE

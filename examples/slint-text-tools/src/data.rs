@@ -226,7 +226,7 @@ pub fn find_structure(text: &str) -> Vec<Mark> {
     }
     for range in tag_ranges(text) {
         let target = text[range.clone()].to_owned();
-        marks.push(Mark::new(range, MarkKind::Tag, target));
+        marks.push(Mark::new(range, MarkKind::Tag, target).atomic());
     }
     sort_marks(&mut marks);
     marks

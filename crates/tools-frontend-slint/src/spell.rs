@@ -88,14 +88,30 @@ impl DictionaryChecker {
         Ok(Self { language: language.into(), dictionary: RefCell::new(dictionary), ignored: RefCell::default() })
     }
 
+    /// From the two files as they are on disk. Many dictionaries are not
+    /// UTF-8 (LibreOffice's Polish one is ISO-8859-2): the affix file's `SET`
+    /// line names the encoding of both, ISO-8859-1 when it has none.
+    pub fn from_bytes(language: impl Into<String>, aff: &[u8], dic: &[u8]) -> Result<Self, String> {
+        let name = aff
+            .split(|&byte| byte == b'\n')
+            .find_map(|line| line.strip_prefix(b"SET"))
+            .map(|rest| String::from_utf8_lossy(rest).trim().to_ascii_lowercase())
+            .unwrap_or_else(|| "iso8859-1".into());
+        let label = name.replace("microsoft-cp", "windows-");
+        let encoding = encoding_rs::Encoding::for_label(label.as_bytes()).ok_or_else(|| format!("the dictionary's encoding {name} is not known"))?;
+        let (aff, _, _) = encoding.decode(aff);
+        let (dic, _, _) = encoding.decode(dic);
+        Self::new(language, &aff, &dic)
+    }
+
     /// From `<directory>/<name>.aff` and `.dic`, where name is the language
     /// with `_` (`en_US`), in each of `directories`.
     pub fn from_directories(language: &str, directories: &[std::path::PathBuf]) -> Option<Self> {
         let name = language.replace('-', "_");
         directories.iter().find_map(|directory| {
-            let aff = std::fs::read_to_string(directory.join(format!("{name}.aff"))).ok()?;
-            let dic = std::fs::read_to_string(directory.join(format!("{name}.dic"))).ok()?;
-            Self::new(language, &aff, &dic).ok()
+            let aff = std::fs::read(directory.join(format!("{name}.aff"))).ok()?;
+            let dic = std::fs::read(directory.join(format!("{name}.dic"))).ok()?;
+            Self::from_bytes(language, &aff, &dic).ok()
         })
     }
 
@@ -122,10 +138,24 @@ impl SpellChecker for DictionaryChecker {
     fn check(&self, text: &str) -> Vec<Range<usize>> {
         let dictionary = self.dictionary.borrow();
         let ignored = self.ignored.borrow();
-        text.unicode_word_indices()
-            .filter(|(_, word)| checkable(word) && !ignored.contains(*word) && !dictionary.check(word))
-            .map(|(start, word)| start..start + word.len())
-            .collect()
+        let accepted = |word: &str| !checkable(word) || ignored.contains(word) || dictionary.check(word);
+        let words: Vec<(usize, &str)> = text.unicode_word_indices().collect();
+        let mut wrong = Vec::new();
+        let mut index = 0;
+        while index < words.len() {
+            // Words joined by hyphens are tried whole first: "alley-oop" is in a dictionary
+            // that has no "oop".
+            let mut last = index;
+            while last + 1 < words.len() && &text[words[last].0 + words[last].1.len()..words[last + 1].0] == "-" {
+                last += 1;
+            }
+            let whole = &text[words[index].0..words[last].0 + words[last].1.len()];
+            if last == index || !accepted(whole) {
+                wrong.extend(words[index..=last].iter().filter(|(_, word)| !accepted(word)).map(|&(start, word)| start..start + word.len()));
+            }
+            index = last + 1;
+        }
+        wrong
     }
 
     fn suggest(&self, word: &str) -> Vec<String> {
@@ -422,6 +452,32 @@ mod tests {
         assert_eq!(words(text, &checker.check(text)), ["recieved"]);
         checker.add("recieved");
         assert!(checker.check(text).is_empty());
+    }
+
+    #[test]
+    fn a_hyphenated_word_the_dictionary_has_is_accepted_whole() {
+        let aff = "SET UTF-8\nTRY esianrtolcdugmphbyfvkwz\n";
+        let checker = DictionaryChecker::new("en-GB", aff, "3\nalley-oop\nthe\ncat\n").unwrap();
+        let text = "the alley-oop cat-oop the-cat oop";
+        assert_eq!(words(text, &checker.check(text)), ["oop", "oop"], "only where it is not the whole word");
+        checker.ignore("cat-oop");
+        assert_eq!(words(text, &checker.check(text)), ["oop"]);
+    }
+
+    #[test]
+    fn a_dictionary_in_a_legacy_encoding_is_read() {
+        // "żółw" (turtle) in ISO-8859-2, as LibreOffice ships Polish.
+        let aff = b"SET ISO8859-2\nTRY aeiou\n";
+        let dic = b"2\n\xbf\xf3\xb3w\nkot\n";
+        let checker = DictionaryChecker::from_bytes("pl-PL", aff, dic).unwrap();
+        let text = "kot żółw zolw";
+        assert_eq!(words(text, &checker.check(text)), ["zolw"]);
+        // No SET line means ISO-8859-1; UTF-8 still reads.
+        let latin = DictionaryChecker::from_bytes("fr", b"TRY aeiou\n", b"1\n\xe9t\xe9\n").unwrap();
+        assert!(latin.check("été").is_empty());
+        let utf8 = DictionaryChecker::from_bytes("fr", "SET UTF-8\n".as_bytes(), "1\nété\n".as_bytes()).unwrap();
+        assert!(utf8.check("été").is_empty());
+        assert!(DictionaryChecker::from_bytes("xx", b"SET KLINGON-1\n", b"0\n").is_err());
     }
 
     #[test]

@@ -3,6 +3,7 @@
 // .slint file (see the README for the export list).
 import { ShellAction, MenuNode, MenuEntry } from "commands.slint";
 import { SelectOption } from "select-option.slint";
+import { EditorMark } from "marks.slint";
 
 export global ShellRuntime {
     /// Case-insensitive substring match (`String.includes` on lowercased text).
@@ -22,6 +23,10 @@ export global ShellRuntime {
     pure callback find-replacement(text: string, query: string, match-case: bool, regex: bool, start: int, end: int, template: string) -> string;
     /// `text` with every match replaced.
     pure callback find-replace-all(text: string, query: string, match-case: bool, regex: bool, template: string) -> string;
+    /// The `[start, end]` of the atomic mark that `offset` is strictly inside
+    /// (`edge` 0), that ends at it (`edge` -1) or that starts at it (`edge` 1);
+    /// empty when there is none.
+    pure callback atom-at(marks: [EditorMark], offset: int, edge: int) -> [int];
     /// `first`, a separator and `second` as one menu; no separator when either is empty.
     pure callback concat-entries(first: [MenuEntry], second: [MenuEntry]) -> [MenuEntry];
     /// The value of the enabled option `direction` (+1/-1) steps from `current`

@@ -43,11 +43,31 @@ pub struct Mark {
     /// What the mark is, in words, for a tooltip and a screen reader. Empty
     /// for the default: the kind and the target.
     pub label: String,
+    /// One unit in an editor: see `EditorMark.atomic`.
+    pub atomic: bool,
+}
+
+/// Which of `atoms` (start and end offsets) `offset` is strictly inside
+/// (`edge` 0), is the end of (`edge` below 0) or is the start of (`edge` above
+/// 0). The editor asks this to keep the caret out of atomic marks.
+pub fn atom_at(atoms: impl IntoIterator<Item = (i32, i32)>, offset: i32, edge: i32) -> Option<(i32, i32)> {
+    atoms.into_iter().find(|&(start, end)| match edge {
+        0 => start < offset && offset < end,
+        edge if edge < 0 => end == offset && start < end,
+        _ => start == offset && start < end,
+    })
 }
 
 impl Mark {
     pub fn new(range: Range<usize>, kind: MarkKind, target: impl Into<String>) -> Self {
-        Self { range, kind, target: target.into(), label: String::new() }
+        Self { range, kind, target: target.into(), label: String::new(), atomic: false }
+    }
+
+    /// Makes it one unit in an editor: the caret steps over it and Backspace
+    /// removes all of it. For inline tags.
+    pub fn atomic(mut self) -> Self {
+        self.atomic = true;
+        self
     }
 
     /// Says what the mark is: "Spelling: teh, did you mean the?".
@@ -102,6 +122,7 @@ macro_rules! editor_marks {
                     label: mark.label().into(),
                     target: mark.target.as_str().into(),
                     interactive: mark.kind == $crate::marks::MarkKind::Link,
+                    atomic: mark.atomic,
                 })
                 .collect::<Vec<_>>(),
         ))

@@ -1014,3 +1014,97 @@ fn spelling_suggestions_come_up_in_the_context_menu_and_fix_the_word() {
     window.invoke_undo();
     assert_eq!(window.get_prose(), text);
 }
+
+#[test]
+fn an_atomic_mark_is_one_unit_for_the_caret_selection_and_deletion() {
+    use crate::marks::{Mark, MarkKind};
+    let window = text_tools();
+    let text = "ab{1}cd <b>x</b>";
+    window.set_prose(text.into());
+    let marks = vec![Mark::new(2..5, MarkKind::Tag, "{1}").atomic(), Mark::new(8..11, MarkKind::Tag, "<b>").atomic(), Mark::new(12..16, MarkKind::Tag, "</b>").atomic(), Mark::new(5..7, MarkKind::Glossary, "cd")];
+    window.set_decorations(crate::editor_marks!(&marks));
+    window.invoke_focus_editor();
+    let at = |anchor: i32, cursor: i32| {
+        window.invoke_select(anchor, cursor);
+        settle();
+        selection(&window)
+    };
+    // The arrow keys step over it.
+    assert_eq!(at(2, 2), (2, 2));
+    press(&window, Key::RightArrow);
+    assert_eq!(selection(&window), (5, 5), "Right crosses the tag in one step");
+    press(&window, Key::LeftArrow);
+    assert_eq!(selection(&window), (2, 2), "and Left crosses back");
+    // A caret put inside from elsewhere goes to the nearer edge.
+    assert_eq!(at(0, 0), (0, 0));
+    assert_eq!(at(3, 3), (2, 2));
+    assert_eq!(at(0, 0), (0, 0));
+    assert_eq!(at(4, 4), (5, 5));
+    // A mark that is not atomic can be entered.
+    assert_eq!(at(6, 6), (6, 6));
+    // A selection covers all of it or none.
+    assert_eq!(at(0, 0), (0, 0));
+    assert_eq!(at(0, 3), (0, 5), "a selection ending inside is extended over the tag");
+    assert_eq!(at(7, 7), (7, 7));
+    assert_eq!(at(7, 4), (7, 2), "also backwards");
+    assert_eq!(at(1, 1), (1, 1));
+    assert_eq!(at(3, 10), (2, 11), "and both ends are kept out");
+    assert_eq!(at(2, 2), (2, 2));
+    chord(&window, &[Key::Shift], Key::RightArrow);
+    assert_eq!(selection(&window), (2, 5), "Shift+Right selects the tag");
+    chord(&window, &[Key::Shift], Key::LeftArrow);
+    assert_eq!(selection(&window), (2, 2), "Shift+Left lets go of it");
+    // Backspace after it and Delete before it remove all of it, as one undo step.
+    assert_eq!(at(5, 5), (5, 5));
+    press(&window, Key::Backspace);
+    assert_eq!(window.get_prose(), "abcd <b>x</b>");
+    window.invoke_undo();
+    assert_eq!(window.get_prose(), text);
+    assert_eq!(at(8, 8), (8, 8));
+    press(&window, Key::Delete);
+    assert_eq!(window.get_prose(), "ab{1}cd x</b>");
+    window.invoke_undo();
+    assert_eq!(window.get_prose(), text);
+    // Beside ordinary text they delete one character.
+    assert_eq!(at(7, 7), (7, 7));
+    press(&window, Key::Backspace);
+    assert_eq!(window.get_prose(), "ab{1}c <b>x</b>");
+    window.invoke_undo();
+    // Typing beside a tag leaves it whole.
+    assert_eq!(at(2, 2), (2, 2));
+    type_text(&window, "!");
+    assert_eq!(window.get_prose(), "ab!{1}cd <b>x</b>");
+}
+
+#[test]
+fn atom_lookup() {
+    use crate::marks::atom_at;
+    let atoms = [(2, 5), (8, 11)];
+    assert_eq!(atom_at(atoms, 3, 0), Some((2, 5)));
+    assert_eq!(atom_at(atoms, 2, 0), None);
+    assert_eq!(atom_at(atoms, 5, 0), None);
+    assert_eq!(atom_at(atoms, 5, -1), Some((2, 5)));
+    assert_eq!(atom_at(atoms, 8, 1), Some((8, 11)));
+    assert_eq!(atom_at(atoms, 8, -1), None);
+    assert_eq!(atom_at([(4, 4)], 4, 1), None, "an empty range is no atom");
+}
+
+#[test]
+fn a_right_click_inside_a_selection_reports_where_the_click_was() {
+    use slint::platform::PointerEventButton;
+    let window = text_tools();
+    window.set_prose("teh recieved".into());
+    window.invoke_focus_editor();
+    window.invoke_select(0, 12);
+    settle();
+    let field = ElementHandle::find_by_accessible_label(&window, "Scene text").next().expect("the editor's text field");
+    let origin = field.absolute_position();
+    let position = slint::LogicalPosition::new(origin.x + 2.0, origin.y + 6.0);
+    window.window().dispatch_event(WindowEvent::PointerMoved { position });
+    window.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Right });
+    window.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Right });
+    settle();
+    assert!(ElementHandle::find_by_accessible_label(&window, "Editor menu").next().is_some(), "the menu opened");
+    assert_eq!(selection(&window), (0, 12), "the selection is kept for Cut and Copy");
+    assert_eq!(window.get_menu_offset(), 0, "the offset is the click's, not the caret's at the other end");
+}

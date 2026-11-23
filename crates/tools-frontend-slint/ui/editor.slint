@@ -8,41 +8,12 @@
 import { Theme } from "theme/theme.slint";
 import { Label } from "text.slint";
 import { ShellRuntime } from "runtime.slint";
+import { EditorMark, MarkStyle } from "marks.slint";
+export { EditorMark, MarkStyle }
 import { MenuEntry, MenuItemKind } from "commands.slint";
 import { ContextMenu } from "menus.slint";
 import { SearchInput } from "palette.slint";
 import { ButtonFocus, FocusRing, Announcement } from "primitives.slint";
-
-/// How a decoration is drawn.
-export enum MarkStyle {
-    /// A spelling or QA error: a wavy underline in the danger colour.
-    squiggle,
-    /// A softer problem: a wavy underline in the warning colour.
-    warning,
-    /// A glossary term: a straight underline in the success colour.
-    glossary,
-    /// A link: a straight underline in the accent colour.
-    link,
-    /// A highlighted range (a search hit, a changed passage): a translucent background.
-    highlight,
-    /// An inline tag: a bordered box, like a chip.
-    tag,
-}
-
-/// A decoration over a byte range of a `ProseEditor`'s text.
-export struct EditorMark {
-    /// The range, as UTF-8 byte offsets into `text`.
-    start: int,
-    end: int,
-    style: MarkStyle,
-    /// What it is, in words: shown when the pointer rests on it and announced to
-    /// a screen reader when the caret enters it ("Spelling: teh").
-    label: string,
-    /// The app's id for it, passed to `mark-activated`.
-    target: string,
-    /// A click on it activates it (a link). Otherwise a click only places the caret.
-    interactive: bool,
-}
 
 /// One line's worth of a decoration.
 component MarkPiece inherits Rectangle {
@@ -193,6 +164,9 @@ export component ProseEditor inherits Rectangle {
     /// An interactive decoration was clicked, or `activate-mark()` was called
     /// with the caret in a decoration.
     callback mark-activated(target: string);
+    /// Decorations with `atomic` set are one unit: the caret and the ends of a
+    /// selection are kept out of them, and Backspace and Delete beside one
+    /// remove all of it (one undo step).
     /// The label and target of the decoration the caret is in ("" when none).
     out property <string> caret-mark;
     out property <string> caret-mark-target;
@@ -350,16 +324,60 @@ export component ProseEditor inherits Rectangle {
         else { self.context-action(action-id); }
     }
     /// Shows the context menu at a point of the window.
-    public function show-context-menu(x: length, y: length) {
-        self.context-menu-opening(input.cursor-position-byte-offset);
+    public function show-context-menu(x: length, y: length) { self.open-menu(x, y, input.cursor-position-byte-offset); }
+    function open-menu(x: length, y: length, offset: int) {
+        self.context-menu-opening(offset);
         menu.show(x, y);
     }
+    // Where the right button went down: inside a selection that is not where the caret is.
+    private property <int> clicked-offset;
     // A right click outside the selection moves the caret to it, as everywhere else; inside
     // the selection it leaves the selection for Cut and Copy.
     function caret-to-click(offset: int) {
         if (!input.has-selection || offset < self.selection-start || offset > self.selection-end) {
             self.set-selection-offsets(offset, offset);
         }
+    }
+
+    // Atomic marks. `rested` is where the caret was before this move.
+    private property <int> rested;
+    private property <[int]> atom;
+    private property <[int]> anchor-atom;
+    private property <int> snapped-caret;
+    private property <int> snapped-anchor;
+    function keep-out-of-atoms() {
+        if (root.composing) { return; }
+        self.atom = ShellRuntime.atom-at(root.decorations, input.cursor-position-byte-offset, 0);
+        self.anchor-atom = input.has-selection ? ShellRuntime.atom-at(root.decorations, input.anchor-position-byte-offset, 0) : [];
+        self.snapped-caret = input.cursor-position-byte-offset;
+        self.snapped-anchor = input.anchor-position-byte-offset;
+        if (self.atom.length == 2) {
+            // From one edge the caret crosses to the other; from elsewhere (a click, a jump)
+            // it goes to the nearer edge, or with a selection to the one that covers the atom.
+            self.snapped-caret = self.rested == self.atom[0] ? self.atom[1]
+                : self.rested == self.atom[1] ? self.atom[0]
+                : input.has-selection ? (self.snapped-caret > self.snapped-anchor ? self.atom[1] : self.atom[0])
+                : (self.snapped-caret - self.atom[0] <= self.atom[1] - self.snapped-caret ? self.atom[0] : self.atom[1]);
+        }
+        if (!input.has-selection) {
+            self.snapped-anchor = self.snapped-caret;
+        } else if (self.anchor-atom.length == 2) {
+            self.snapped-anchor = self.snapped-anchor <= self.snapped-caret ? self.anchor-atom[0] : self.anchor-atom[1];
+        }
+        if (self.snapped-caret != input.cursor-position-byte-offset || self.snapped-anchor != input.anchor-position-byte-offset) {
+            self.set-selection-offsets(self.snapped-anchor, self.snapped-caret);
+        }
+        self.rested = self.snapped-caret;
+    }
+    changed cursor-offset => { self.keep-out-of-atoms(); }
+    changed anchor-offset => { self.keep-out-of-atoms(); }
+    // Backspace after an atomic mark, or Delete before one, removes all of it.
+    function delete-atom(edge: int) -> bool {
+        if (input.has-selection || root.read-only) { return false; }
+        self.atom = ShellRuntime.atom-at(root.decorations, input.cursor-position-byte-offset, edge);
+        if (self.atom.length != 2) { return false; }
+        self.replace-range(self.atom[0], self.atom[1], "");
+        true
     }
 
     private property <int> selection-start: min(input.cursor-position-byte-offset, input.anchor-position-byte-offset);
@@ -443,12 +461,13 @@ export component ProseEditor inherits Rectangle {
                 if (event.kind == PointerEventKind.down) {
                     input.focus();
                     if (event.button == PointerEventButton.right) {
-                        root.caret-to-click(input.byte-offset-at({ x: self.mouse-x - input.x, y: self.mouse-y - input.y }));
+                        root.clicked-offset = input.byte-offset-at({ x: self.mouse-x - input.x, y: self.mouse-y - input.y });
+                        root.caret-to-click(root.clicked-offset);
                     }
                 }
                 // The menu opens when the button comes up, as on Windows.
                 if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
-                    root.show-context-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                    root.open-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, root.clicked-offset);
                 }
             }
             if root.text == "" && !root.composing && root.placeholder != "": Text {
@@ -512,6 +531,8 @@ export component ProseEditor inherits Rectangle {
                 edited => { root.edited(self.text); }
                 key-pressed(event) => {
                     if (root.key-pressed(event) == EventResult.accept) { return accept; }
+                    if (event.text == Key.Backspace && !event.modifiers.alt && root.delete-atom(-1)) { return accept; }
+                    if (event.text == Key.Delete && !event.modifiers.alt && !event.modifiers.shift && root.delete-atom(1)) { return accept; }
                     if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && (event.text == "f" || event.text == "F")) {
                         root.open-find(false);
                         return accept;

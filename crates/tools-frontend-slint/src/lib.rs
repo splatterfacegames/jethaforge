@@ -247,6 +247,11 @@ macro_rules! shell_window {
                     Ok(Some(query)) => query.replace_all(&text, &template).0.into(),
                     _ => text,
                 });
+                runtime.on_atom_at(|marks, offset, edge| {
+                    let atoms = marks.iter().filter(|mark: &EditorMark| mark.atomic).map(|mark| (mark.start, mark.end));
+                    let found = $crate::marks::atom_at(atoms, offset, edge).map(|(start, end)| vec![start, end]).unwrap_or_default();
+                    $crate::slint::ModelRc::new($crate::slint::VecModel::from(found))
+                });
                 runtime.on_concat_entries(|first, second| {
                     let mut all: Vec<MenuEntry> = first.iter().collect();
                     if !all.is_empty() && second.row_count() > 0 {

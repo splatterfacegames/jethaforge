@@ -393,6 +393,16 @@ the measurements, the limits and the fork changes still wanted.
   The older `marks` + `marks-text` + `show-marks` (a `StyledText` under the
   text) still works but costs a second layout of the text and can only
   underline; prefer decorations.
+- **Atomic marks** make a range one unit, for inline tags (`{1}`, `<b>`):
+  build the mark with `.atomic()` (`EditorMark.atomic`). The caret cannot
+  rest inside one: the arrow keys step over it, a click in it lands on the
+  nearer side, and a selection takes all of it or none. Backspace after it
+  and Delete before it remove all of it as one undo step. The tag stays
+  plain text in `text`, so saving, find and the IME see what they always
+  did. Two limits: Replace all can still rewrite text inside a tag, and the
+  marks must be current, so update `decorations` in `edited` as for any
+  decoration. Every app's root `.slint` file must now export `EditorMark`
+  and `MarkStyle`, used or not, because `ShellRuntime` names them.
 - **Spell checking** is `tools_frontend_slint::spell`. Hold a
   `SpellSession::for_language("en-GB")` per editor (`None` when the system
   has no checker for the language). In `edited`, add `session.marks(text)`
@@ -407,7 +417,9 @@ the measurements, the limits and the fork changes still wanted.
   system's (`ISpellChecker`, with the user's own dictionary, which "Add"
   writes to). Elsewhere it is a Hunspell dictionary (`<lang>.aff` and
   `.dic`) found in the usual system directories or `DICPATH`;
-  `DictionaryChecker::from_directories` reads one an app ships. Text in
+  `DictionaryChecker::from_directories` reads one an app ships, in whatever
+  encoding its `SET` line names. A hyphenated word is accepted when the
+  dictionary has it whole or has each part. Text in
   scripts without word spaces (Japanese, Chinese, Korean, Thai) is never
   given to a checker, so Japanese in an English document is not flagged.
   One language per session: a document in two spaced languages (English and
