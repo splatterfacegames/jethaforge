@@ -1,0 +1,40 @@
+== --words 500
+scene: 521 words, 3080 chars, 3308 bytes, 10 paragraphs (generated in 0.1 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 4.53, p95 29.05, max 150.57
+    render ms:         median 4.45, p95 31.81, max 46.38
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 4.67, p95 24.05, max 481.06
+    render ms:         median 8.41, p95 42.31, max 107.60
+== --words 1000
+scene: 1038 words, 6113 chars, 6603 bytes, 21 paragraphs (generated in 0.3 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 7.38, p95 19.74, max 72.85
+    render ms:         median 4.07, p95 14.49, max 76.79
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 6.70, p95 10.89, max 55.59
+    render ms:         median 9.38, p95 14.38, max 90.09
+== --words 2000
+scene: 2056 words, 12023 chars, 12979 bytes, 40 paragraphs (generated in 0.6 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 9.54, p95 14.83, max 20.85
+    render ms:         median 2.96, p95 4.66, max 6.22
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 8.96, p95 12.84, max 16.55
+    render ms:         median 10.96, p95 15.77, max 21.70
+== --words 4000
+scene: 4060 words, 23679 chars, 25703 bytes, 80 paragraphs (generated in 2.5 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 17.16, p95 34.44, max 61.46
+    render ms:         median 2.83, p95 4.44, max 34.70
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 23.50, p95 49.88, max 80.21
+    render ms:         median 24.84, p95 45.81, max 142.54
+== --words 12000
+scene: 12009 words, 70293 chars, 75925 bytes, 240 paragraphs (generated in 26.9 ms)
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 95.55, p95 186.08, max 425.14
+    render ms:         median 4.14, p95 8.00, max 55.76
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 66.32, p95 195.25, max 381.89
+    render ms:         median 69.69, p95 190.37, max 578.87

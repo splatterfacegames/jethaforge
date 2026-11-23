@@ -1,0 +1,315 @@
+//! Inline marks over plain text: QA squiggles, glossary hits, links and tag
+//! placeholders.
+//!
+//! Slint's `TextInput` and `Text` draw one colour and no decorations, so marks
+//! are drawn by a `StyledText` that shows the same text. [`styled`] turns the
+//! text and its marks into that `StyledText`; `ProseEditor` and `MarkedText`
+//! (`ui/editor.slint`) lay it out exactly where the plain text would be.
+//!
+//! Marks are byte ranges into the text. They are app data: the app keeps them,
+//! moves them when the text changes and answers "what is under the caret" with
+//! [`mark_at`], which is how a keyboard user follows a link.
+
+use std::fmt::Write as _;
+use std::ops::Range;
+
+use crate::theme::{Palette, Rgba8};
+
+/// What a mark means, which decides how it is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MarkKind {
+    /// A QA or spelling problem: underlined in the danger colour.
+    Squiggle,
+    /// A softer warning: underlined in the warning colour.
+    Warning,
+    /// A glossary term hit: underlined in the success colour.
+    Glossary,
+    /// A link (Byron marker, cross-reference): the accent colour, underlined.
+    Link,
+    /// An inline tag placeholder: drawn as inline code.
+    Tag,
+}
+
+/// One mark over `range` (bytes). `target` is the app's id for it: the link
+/// destination, the QA finding or the glossary entry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mark {
+    pub range: Range<usize>,
+    pub kind: MarkKind,
+    pub target: String,
+}
+
+impl Mark {
+    pub fn new(range: Range<usize>, kind: MarkKind, target: impl Into<String>) -> Self {
+        Self { range, kind, target: target.into() }
+    }
+}
+
+/// Colours of the marks, from a theme palette.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarkColors {
+    pub squiggle: Rgba8,
+    pub warning: Rgba8,
+    pub glossary: Rgba8,
+}
+
+impl From<&Palette> for MarkColors {
+    fn from(palette: &Palette) -> Self {
+        Self { squiggle: palette.danger, warning: palette.warning, glossary: palette.success }
+    }
+}
+
+/// The mark covering byte `offset`, for "follow the link under the caret".
+/// A caret at either edge of a mark counts as inside it.
+pub fn mark_at(marks: &[Mark], offset: usize) -> Option<&Mark> {
+    marks.iter().find(|mark| mark.range.start <= offset && offset <= mark.range.end)
+}
+
+/// Moves marks across an edit that replaced `removed` bytes at `at` with
+/// `inserted` bytes. Marks the edit touches are dropped (the app recomputes
+/// them); marks after it shift.
+pub fn shift_marks(marks: &mut Vec<Mark>, at: usize, removed: usize, inserted: usize) {
+    let end = at + removed;
+    marks.retain_mut(|mark| {
+        if mark.range.end <= at {
+            return true;
+        }
+        if mark.range.start >= end {
+            mark.range = mark.range.start - removed + inserted..mark.range.end - removed + inserted;
+            return true;
+        }
+        false
+    });
+}
+
+fn floor_boundary(text: &str, mut index: usize) -> usize {
+    index = index.min(text.len());
+    while !text.is_char_boundary(index) {
+        index -= 1;
+    }
+    index
+}
+
+/// Sorted, clamped to the text and to character boundaries, without overlaps
+/// (the earlier mark wins) and split at line breaks.
+fn normalise<'a>(text: &str, marks: &'a [Mark]) -> Vec<(Range<usize>, &'a Mark)> {
+    let mut sorted: Vec<&Mark> = marks.iter().collect();
+    sorted.sort_by_key(|mark| (mark.range.start, mark.range.end));
+    let mut out = Vec::new();
+    let mut cursor = 0;
+    for mark in sorted {
+        let start = floor_boundary(text, mark.range.start).max(cursor);
+        let end = floor_boundary(text, mark.range.end);
+        if start >= end {
+            continue;
+        }
+        let mut piece = start;
+        for (offset, _) in text[start..end].match_indices('\n') {
+            if start + offset > piece {
+                out.push((piece..start + offset, mark));
+            }
+            piece = start + offset + 1;
+        }
+        if end > piece {
+            out.push((piece..end, mark));
+        }
+        cursor = end;
+    }
+    out
+}
+
+fn escape_into(out: &mut String, text: &str) {
+    for ch in text.chars() {
+        // CommonMark lets any ASCII punctuation be backslash-escaped.
+        if ch.is_ascii_punctuation() {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+}
+
+fn link_target(target: &str) -> String {
+    let mut out = String::new();
+    for byte in target.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'/' | b'#' | b'-') {
+            out.push(byte as char);
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}
+
+fn hex(color: Rgba8) -> String {
+    format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b)
+}
+
+fn open(out: &mut String, mark: &Mark, colors: &MarkColors) {
+    match mark.kind {
+        MarkKind::Squiggle => {
+            let _ = write!(out, "<font color=\"{}\"><u>", hex(colors.squiggle));
+        }
+        MarkKind::Warning => {
+            let _ = write!(out, "<font color=\"{}\"><u>", hex(colors.warning));
+        }
+        MarkKind::Glossary => {
+            let _ = write!(out, "<font color=\"{}\"><u>", hex(colors.glossary));
+        }
+        MarkKind::Link => out.push('['),
+        MarkKind::Tag => {}
+    }
+}
+
+fn close(out: &mut String, mark: &Mark) {
+    match mark.kind {
+        MarkKind::Squiggle | MarkKind::Warning | MarkKind::Glossary => out.push_str("</u></font>"),
+        MarkKind::Link => {
+            let _ = write!(out, "]({})", link_target(&mark.target));
+        }
+        MarkKind::Tag => {}
+    }
+}
+
+/// One line of the text as Markdown that renders as exactly that line.
+fn line_markdown(out: &mut String, text: &str, line: Range<usize>, marks: &[(Range<usize>, &Mark)], colors: &MarkColors) {
+    let content = &text[line.clone()];
+    if content.is_empty() {
+        // An empty Markdown line ends the paragraph instead of making an empty
+        // one; a zero-width space keeps the line.
+        out.push('\u{200B}');
+        return;
+    }
+    // Markdown strips a line's leading and trailing spaces (and indents make
+    // code blocks), so those are written as character references.
+    let lead = content.len() - content.trim_start_matches([' ', '\t']).len();
+    let trail = content.len() - content.trim_end_matches([' ', '\t']).len();
+    let (lead, trail) = if lead == content.len() { (lead, 0) } else { (lead, trail) };
+    let plain = |out: &mut String, range: Range<usize>| {
+        let mut index = range.start;
+        for ch in text[range.clone()].chars() {
+            let local = index - line.start;
+            if (ch == ' ' || ch == '\t') && (local < lead || local >= content.len() - trail) {
+                let _ = write!(out, "&#{};", ch as u32);
+            } else if ch.is_ascii_punctuation() {
+                out.push('\\');
+                out.push(ch);
+            } else {
+                out.push(ch);
+            }
+            index += ch.len_utf8();
+        }
+    };
+    let mut cursor = line.start;
+    for (range, mark) in marks.iter().filter(|(range, _)| range.start >= line.start && range.end <= line.end) {
+        plain(out, cursor..range.start);
+        if mark.kind == MarkKind::Tag {
+            // Inline code: the backtick run must be longer than any in the content.
+            let content = &text[range.clone()];
+            let longest = content.split(|ch| ch != '`').map(str::len).max().unwrap_or(0);
+            let fence = "`".repeat(longest + 1);
+            let pad = if content.starts_with('`') || content.ends_with('`') { " " } else { "" };
+            let _ = write!(out, "{fence}{pad}{content}{pad}{fence}");
+        } else {
+            open(out, mark, colors);
+            let mut inner = String::new();
+            escape_into(&mut inner, &text[range.clone()]);
+            out.push_str(&inner);
+            close(out, mark);
+        }
+        cursor = range.end;
+    }
+    plain(out, cursor..line.end);
+}
+
+/// The Markdown `StyledText` parses back into `text` with `marks` styled.
+/// Every line of `text` becomes one paragraph, so the layout matches a
+/// `TextInput` showing `text`.
+pub fn marked_markdown(text: &str, marks: &[Mark], colors: &MarkColors) -> String {
+    let marks = normalise(text, marks);
+    let mut out = String::with_capacity(text.len() + text.len() / 8 + marks.len() * 40);
+    let mut start = 0;
+    for (index, line) in text.split('\n').enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
+        line_markdown(&mut out, text, start..start + line.len(), &marks, colors);
+        start += line.len() + 1;
+    }
+    out
+}
+
+/// `text` with `marks` as a `StyledText` for `ProseEditor.marks` or
+/// `MarkedText.text`. Falls back to the unmarked text if the styled form
+/// can't be built, so marks never hide text.
+pub fn styled(text: &str, marks: &[Mark], colors: &MarkColors) -> slint::StyledText {
+    slint::StyledText::from_markdown(&marked_markdown(text, marks, colors)).unwrap_or_else(|_| slint::StyledText::from_plain_text(text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn colors() -> MarkColors {
+        MarkColors { squiggle: Rgba8::new(255, 0, 0, 255), warning: Rgba8::new(255, 170, 0, 255), glossary: Rgba8::new(0, 128, 0, 255) }
+    }
+
+    #[test]
+    fn plain_text_is_escaped_line_by_line() {
+        let markdown = marked_markdown("# Title *not* bold\n\n  1. item_one <b>", &[], &colors());
+        assert_eq!(markdown, "\\# Title \\*not\\* bold\n\u{200B}\n&#32;&#32;1\\. item\\_one \\<b\\>");
+    }
+
+    #[test]
+    fn marks_wrap_their_ranges() {
+        let text = "The cat sat.";
+        let marks = [Mark::new(4..7, MarkKind::Glossary, "g1"), Mark::new(8..11, MarkKind::Link, "marker 7"), Mark::new(0..3, MarkKind::Squiggle, "q")];
+        let markdown = marked_markdown(text, &marks, &colors());
+        assert_eq!(markdown, "<font color=\"#ff0000\"><u>The</u></font> <font color=\"#008000\"><u>cat</u></font> [sat](marker%207)\\.");
+    }
+
+    #[test]
+    fn overlapping_marks_keep_the_first_and_marks_split_at_line_breaks() {
+        let text = "ab\ncd";
+        let marks = [Mark::new(0..5, MarkKind::Squiggle, "a"), Mark::new(1..2, MarkKind::Link, "b")];
+        let markdown = marked_markdown(text, &marks, &colors());
+        assert_eq!(markdown, "<font color=\"#ff0000\"><u>ab</u></font>\n<font color=\"#ff0000\"><u>cd</u></font>");
+    }
+
+    #[test]
+    fn ranges_inside_a_character_are_clamped() {
+        let text = "日本語";
+        let markdown = marked_markdown(text, &[Mark::new(1..4, MarkKind::Glossary, "g")], &colors());
+        // 1 floors to 0 and 4 to 3: the first character.
+        assert_eq!(markdown, "<font color=\"#008000\"><u>日</u></font>本語");
+    }
+
+    #[test]
+    fn tags_are_inline_code() {
+        assert_eq!(marked_markdown("a {1} b", &[Mark::new(2..5, MarkKind::Tag, "1")], &colors()), "a `{1}` b");
+        assert_eq!(marked_markdown("`x`", &[Mark::new(0..3, MarkKind::Tag, "1")], &colors()), "`` `x` ``");
+    }
+
+    #[test]
+    fn mark_at_includes_both_edges() {
+        let marks = [Mark::new(4..7, MarkKind::Link, "x")];
+        assert!(mark_at(&marks, 3).is_none());
+        assert_eq!(mark_at(&marks, 4).unwrap().target, "x");
+        assert_eq!(mark_at(&marks, 7).unwrap().target, "x");
+        assert!(mark_at(&marks, 8).is_none());
+    }
+
+    #[test]
+    fn edits_shift_later_marks_and_drop_touched_ones() {
+        let mut marks = vec![Mark::new(0..2, MarkKind::Link, "before"), Mark::new(4..6, MarkKind::Link, "touched"), Mark::new(10..12, MarkKind::Link, "after")];
+        shift_marks(&mut marks, 5, 1, 3);
+        assert_eq!(marks.iter().map(|mark| (mark.target.as_str(), mark.range.clone())).collect::<Vec<_>>(), [("before", 0..2), ("after", 12..14)]);
+    }
+
+    #[test]
+    fn styled_text_keeps_every_line() {
+        let text = "one\n\n  two *x*\nthree";
+        let styled = styled(text, &[Mark::new(0..3, MarkKind::Squiggle, "q")], &colors());
+        assert_ne!(styled, slint::StyledText::from_plain_text(text), "the markdown parsed");
+        assert_ne!(styled, slint::StyledText::default());
+    }
+}

@@ -4241,6 +4241,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "slint-text-tools-spike"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "slint",
+ "slint-build",
+ "tools-frontend-slint",
+]
+
+[[package]]
 name = "slotmap"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4760,6 +4770,7 @@ dependencies = [
  "bytemuck",
  "glam",
  "i-slint-backend-testing",
+ "i-slint-core",
  "pollster",
  "serde",
  "serde_json",

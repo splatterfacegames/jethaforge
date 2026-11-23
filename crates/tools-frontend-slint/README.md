@@ -60,7 +60,7 @@ import { WorkspaceShell, Panel, Label } from "@jethaforge";
 // The globals and structs the Rust side drives must be exported from the
 // root file. Export exactly these: `export *` would also export components
 // such as MenuBar, which this Slint revision can't generate as roots.
-export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption } from "@jethaforge";
+export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame } from "@jethaforge";
 
 export component AppWindow inherits WorkspaceShell {
     title-text: "Atelier";
@@ -99,6 +99,35 @@ let toasts = tools_frontend_slint::install_toasts(&window);
 toasts.success("Saved");
 let settings = tools_frontend_slint::install_settings(&window, registration, Default::default());
 ```
+
+### Depending on the crate from another repository
+
+Take the crate by git revision, with the same `slint` and `slint-build`
+revision and features as `[workspace.dependencies]` in this crate's
+`Cargo.toml`.
+
+**Give the Slint app its own Cargo workspace**, apart from any workspace that
+also holds Tauri or other large dependency trees, as this crate does. Cargo
+resolves the app with the lockfile of the workspace doing the build, and a
+lockfile shared with Tauri pairs versions that don't compile together:
+
+- `bindgen` 0.73 (built for Skia) accepts `prettyplease` 0.2 or 0.3 and `syn`
+  2 or 3, but needs both on the same `syn` major. A lock that already holds
+  `prettyplease` 0.2 gets it paired with `syn` 3, and `bindgen` fails with
+  `syn::file::File: syn::parse_quote::ParseQuote is not satisfied`. If the
+  workspace must be shared, `cargo update -p syn@<3.x> --precise <2.x>` puts
+  them back together, provided nothing else there needs `syn` 3.
+- `wgpu-hal` 30 and `gpu-allocator` 0.28 must agree on the `windows` crate
+  version; a lock holding an older one splits them ("expected
+  `ID3D12Device`, found `Direct3D12::ID3D12Device`"). Seen in a workspace
+  shared with Tauri; no tested fix there.
+
+Pins in this crate's `Cargo.toml` can't prevent either: the clashing versions
+are semver-incompatible, so cargo lets them coexist and the consumer's lock
+picks. A standalone workspace with a fresh resolution built on Windows on
+2026-11-23 (a window with `WorkspaceShell` and `ProseEditor`). Copying this
+crate's `Cargo.lock` as the starting lockfile also works and gives the
+versions CI tests.
 
 ### Shell components
 
@@ -314,6 +343,37 @@ status badge at the top right.
 
 `AboutDialog` already shows `AboutSlint`; an app that uses it shouldn't add
 its own.
+
+### Text tools
+
+For writing and translation tools (Byron, Housecat). These have no React
+counterpart. [docs/slint-text-tools.md](../../docs/slint-text-tools.md) has
+the measurements, the limits and the fork changes still wanted.
+
+- `ProseEditor`: a scrolling multi-line editor with word wrap, the view
+  following the caret, undo and redo, clipboard functions, the caret as a
+  UTF-8 byte offset, IME composition state and optional inline marks. Use it
+  wherever text can outgrow its box; `TextArea` clips and does not scroll.
+- `marks::{Mark, MarkKind, MarkColors, styled, mark_at, shift_marks}`: QA
+  squiggles, glossary hits, links and tags as byte ranges over plain text.
+  `styled()` builds the `styled-text` that `ProseEditor.marks` and
+  `MarkedText.text` draw. Set `ProseEditor.marks-text` to the text the marks
+  were built from: they are drawn only while it equals the editor's text.
+- `MarkedText`, `TagChip`, `StatusBadge` (`SegmentStatus`): the parts of a
+  segment grid row. The grid itself is the std-widgets `ListView` with a
+  `for` directly inside it and a `slint::Model` that builds rows on demand;
+  `examples/slint-text-tools` shows the pattern with 50,000 rows.
+
+**Shortcuts.** `Action::shortcut("Ctrl Enter")` is dispatched as well as
+shown: `WorkspaceShell` passes each key press to `ShellCommands.shortcut`
+before the focused element sees it, and the first enabled action with that
+shortcut runs (`shortcuts::KeyChord`). Parts are separated by spaces or `+`:
+`Ctrl`, `Alt`, `Shift`, `Cmd`/`Meta`, then one key (a character, `Enter`,
+`Esc`, `Tab`, `Space`, `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `PageUp`,
+`PageDown`, `Delete`, `Backspace`, `Insert`, `F1` to `F12`). Only chords with
+Ctrl, Alt or Meta, and function keys, are dispatched, so typing is never
+taken; nothing is dispatched while a dialog or the palette is open. Don't
+bind Ctrl+Z, Y, X, C, V or A, which text editing needs.
 
 ### Known differences from the React shell
 

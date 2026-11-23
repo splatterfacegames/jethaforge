@@ -23,9 +23,11 @@
 pub mod commands;
 pub mod docking;
 pub mod gpu;
+pub mod marks;
 pub mod preferences;
 pub mod runtime;
 pub mod settings;
+pub mod shortcuts;
 pub mod theme;
 pub mod toasts;
 pub mod tokens;
@@ -219,6 +221,7 @@ macro_rules! shell_window {
                 }
                 let runtime = self.global::<ShellRuntime>();
                 runtime.on_contains_text(|haystack, needle| $crate::runtime::contains_text(&haystack, &needle));
+                runtime.on_byte_length(|text| text.len() as i32);
                 runtime.on_step_option(|options, query, value, current, direction| {
                     let shown: Vec<SelectOption> = options
                         .iter()
@@ -321,6 +324,19 @@ macro_rules! shell_window {
                     })
                     .collect();
                 global.set_menus(ModelRc::new(VecModel::from(menus)));
+                let shortcuts = commands.clone();
+                let weak = self.as_weak();
+                global.on_shortcut(move |text: SharedString, control, alt, shift, meta| {
+                    let chord = $crate::shortcuts::KeyChord::from_event(&text, control, alt, shift, meta);
+                    let Some(id) = shortcuts.action_for_chord(&chord).map(str::to_owned) else { return false };
+                    if id == $crate::commands::SETTINGS_ACTION_ID {
+                        if let Some(window) = weak.upgrade() {
+                            window.global::<ShellSettings>().invoke_request_open();
+                        }
+                        return true;
+                    }
+                    shortcuts.invoke(&id)
+                });
                 let weak = self.as_weak();
                 global.on_invoke(move |id: SharedString| {
                     if id == $crate::commands::SETTINGS_ACTION_ID {

@@ -1,0 +1,85 @@
+scene: 6015 words, 35186 chars, 38048 bytes, 120 paragraphs (generated in 5.2 ms)
+segments: 50000 rows, 8.0 MB of Rust data (strings + structs), generated in 22.9 ms
+scene marks: 402 found and styled in 1.67 ms
+memory after the lazy 50k-row model and the scene are set: 15.2 MB private (+12.6 MB)
+machine: Intel(R) Xeon(R) W-2135 CPU @ 3.70GHz, windows
+[editor: type 200 Latin characters mid-scene, marks off]
+    input handling ms: median 23.08, p95 36.56, max 46.36
+    render ms:         median 2.98, p95 4.88, max 11.01
+    frame interval ms: median 40.26, p95 63.36, max 75.25
+    of which re-marking the scene ms: median 1.58, p95 2.38, max 2.74
+memory after this phase: 250.9 MB private (+248.3 MB)
+[editor: type 200 Latin characters mid-scene, marks on]
+    input handling ms: median 22.53, p95 31.62, max 49.52
+    render ms:         median 23.96, p95 31.47, max 54.55
+    frame interval ms: median 60.53, p95 84.44, max 117.75
+    of which re-marking the scene ms: median 1.56, p95 2.28, max 2.84
+memory after this phase: 254.2 MB private (+251.6 MB)
+[editor: type 200 Japanese characters mid-scene, marks on]
+    input handling ms: median 35.23, p95 46.96, max 58.86
+    render ms:         median 37.55, p95 52.21, max 61.35
+    frame interval ms: median 98.37, p95 117.02, max 130.49
+    of which re-marking the scene ms: median 2.41, p95 2.71, max 3.05
+memory after this phase: 256.6 MB private (+254.1 MB)
+[editor: Backspace x100 mid-scene, marks on]
+    input handling ms: median 23.33, p95 32.65, max 38.08
+    render ms:         median 24.91, p95 36.66, max 53.47
+    frame interval ms: median 63.00, p95 89.28, max 114.71
+    of which re-marking the scene ms: median 1.61, p95 2.39, max 2.67
+memory after this phase: 257.1 MB private (+254.5 MB)
+[editor: undo/redo x40, marks on]
+    input handling ms: median 31.39, p95 47.62, max 54.39
+    render ms:         median 33.32, p95 45.05, max 49.21
+    frame interval ms: median 86.45, p95 111.61, max 116.26
+    of which re-marking the scene ms: median 2.36, p95 2.66, max 2.93
+memory after this phase: 257.1 MB private (+254.5 MB)
+[editor: arrow Down x200 (caret moves, view follows), marks on]
+    input handling ms: median 3.03, p95 4.65, max 8.27
+    render ms:         median 4.72, p95 5.85, max 10.11
+    frame interval ms: median 30.98, p95 37.76, max 44.32
+memory after this phase: 256.9 MB private (+254.4 MB)
+[editor: wheel scroll 300 x 60px, marks on]
+    input handling ms: median 1.22, p95 2.00, max 3.47
+    render ms:         median 4.30, p95 5.15, max 7.62
+    frame interval ms: median 24.35, p95 31.20, max 37.88
+memory after this phase: 256.9 MB private (+254.3 MB)
+[editor: wheel scroll 300 x 60px, marks off]
+    input handling ms: median 1.31, p95 2.17, max 4.11
+    render ms:         median 3.95, p95 4.83, max 5.80
+    frame interval ms: median 23.43, p95 28.48, max 38.40
+memory after this phase: 254.9 MB private (+252.4 MB)
+[editor: Ctrl+End / Ctrl+Home x40, marks on]
+    input handling ms: median 2.96, p95 4.20, max 5.14
+    render ms:         median 4.72, p95 5.75, max 5.96
+    frame interval ms: median 34.24, p95 44.16, max 52.23
+memory after this phase: 255.4 MB private (+252.8 MB)
+[grid: wheel scroll 300 x 96px (3 rows a frame)]
+    input handling ms: median 1.13, p95 1.55, max 2.44
+    render ms:         median 5.42, p95 6.77, max 18.78
+    frame interval ms: median 27.35, p95 32.29, max 41.31
+    rows built by the model: 900 (3.0 a frame)
+memory after this phase: 255.8 MB private (+253.2 MB)
+[grid: jump to a far offset every frame x200 (every visible row rebuilt)]
+    input handling ms: median 0.01, p95 0.07, max 1.05
+    render ms:         median 8.69, p95 12.45, max 53.38
+    frame interval ms: median 33.66, p95 41.32, max 78.83
+    rows built by the model: 3572 (17.9 a frame)
+memory after this phase: 260.2 MB private (+257.6 MB)
+[grid: arrow Down x200 (selection moves, target loads)]
+    input handling ms: median 0.95, p95 1.24, max 1.99
+    render ms:         median 5.11, p95 6.33, max 11.32
+    frame interval ms: median 27.16, p95 34.22, max 58.79
+    rows built by the model: 201 (1.0 a frame)
+memory after this phase: 260.3 MB private (+257.7 MB)
+[grid: type 100 characters into the target (row updates in place)]
+    input handling ms: median 1.37, p95 2.08, max 6.56
+    render ms:         median 4.52, p95 5.14, max 7.02
+    frame interval ms: median 16.55, p95 18.02, max 39.87
+    rows built by the model: 100 (1.0 a frame)
+memory after this phase: 260.3 MB private (+257.7 MB)
+window: 1920x1200 physical px at scale factor 1.5
+overlay alignment at scroll 0px (top): 0 of 115687 text pixels differ by more than 24/255 (worst channel difference 0); compared 942x1035 px at scale 1.5
+overlay alignment at scroll 12717px (deep): 0 of 120164 text pixels differ by more than 24/255 (worst channel difference 0); compared 942x1035 px at scale 1.5
+eager model: 50000 rows built in 379 ms (7.6 us a row)
+memory with every row built up front (not what the spike does): 324.1 MB private (+32.3 MB)
+memory at the end of the run: 290.5 MB private (+287.9 MB)

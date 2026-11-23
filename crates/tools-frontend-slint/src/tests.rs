@@ -457,3 +457,248 @@ fn toolbar_actions_show_disabled_reasons_and_pressed_state() {
     assert_eq!(find(&window, "Show grid", AccessibleRole::ListItem).accessible_checked(), Some(true));
     assert_eq!(find(&window, "Snap", AccessibleRole::ListItem).accessible_checkable(), Some(true));
 }
+
+// The text-tool components: the prose editor, action shortcuts and marks.
+
+crate::shell_window!(TextToolsTestWindow);
+
+fn text_tools() -> TextToolsTestWindow {
+    i_slint_backend_testing::init_no_event_loop();
+    let window = TextToolsTestWindow::new().unwrap();
+    window.install_runtime();
+    window.show().unwrap();
+    settle();
+    window
+}
+
+fn chord(window: &impl ComponentHandle, modifiers: &[Key], text: impl Into<slint::SharedString>) {
+    for modifier in modifiers {
+        window.window().dispatch_event(WindowEvent::KeyPressed { text: (*modifier).into() });
+    }
+    press(window, text);
+    for modifier in modifiers.iter().rev() {
+        window.window().dispatch_event(WindowEvent::KeyReleased { text: (*modifier).into() });
+    }
+    settle();
+}
+
+#[test]
+fn prose_editor_types_undoes_and_redoes() {
+    let window = text_tools();
+    window.invoke_focus_editor();
+    settle();
+    assert!(window.get_editor_focused());
+    type_text(&window, "Hello");
+    press(&window, " ");
+    type_text(&window, "world");
+    assert_eq!(window.get_prose(), "Hello world");
+    assert_eq!(window.get_edits(), 11);
+    assert_eq!(window.get_cursor_offset(), 11);
+    ctrl(&window, "z");
+    // One run of typing is one undo step (docs/slint-text-tools.md, undo granularity).
+    assert_eq!(window.get_prose(), "");
+    chord(&window, &[Key::Control, Key::Shift], "Z");
+    assert_eq!(window.get_prose(), "Hello world", "Ctrl+Shift+Z redoes");
+    ctrl(&window, "z");
+    assert_eq!(window.get_prose(), "");
+    ctrl(&window, "y");
+    assert_eq!(window.get_prose(), "Hello world", "Ctrl+Y redoes");
+    // A line break starts a new undo step.
+    press(&window, Key::Return);
+    type_text(&window, "Next");
+    ctrl(&window, "z");
+    assert_eq!(window.get_prose(), "Hello world
+");
+}
+
+#[test]
+fn prose_editor_takes_mixed_scripts_and_reports_byte_offsets() {
+    let window = text_tools();
+    window.invoke_focus_editor();
+    type_text(&window, "猫はcatです。");
+    assert_eq!(window.get_prose(), "猫はcatです。");
+    // 3 bytes per kana or kanji, 1 per Latin letter.
+    assert_eq!(window.get_cursor_offset(), 3 + 3 + 3 + 3 + 3 + 3);
+    press(&window, Key::LeftArrow);
+    assert_eq!(window.get_cursor_offset(), 15, "the caret steps over one character, not one byte");
+    press(&window, Key::Backspace);
+    assert_eq!(window.get_prose(), "猫はcatで。");
+    window.invoke_select(0, 6);
+    settle();
+    assert_eq!((window.get_anchor_offset(), window.get_cursor_offset()), (0, 6));
+    type_text(&window, "犬が");
+    assert_eq!(window.get_prose(), "犬がcatで。", "typing replaces the selection");
+}
+
+#[test]
+fn prose_editor_scrolls_to_keep_the_caret_in_view() {
+    let window = text_tools();
+    let scene: String = (0..400).map(|index| format!("Paragraph {index} of the scene, long enough to wrap in a narrow column.\n")).collect();
+    window.set_prose(scene.into());
+    window.invoke_focus_editor();
+    settle();
+    assert_eq!(window.get_scroll_y(), 0.0);
+    chord(&window, &[Key::Control], Key::End);
+    assert!(window.get_scroll_y() > 1000.0, "Ctrl+End scrolled to the end: {}", window.get_scroll_y());
+    chord(&window, &[Key::Control], Key::Home);
+    assert_eq!(window.get_scroll_y(), 0.0, "Ctrl+Home scrolled back");
+}
+
+#[test]
+fn setting_the_text_from_outside_clears_the_undo_history() {
+    // A known limit (docs/slint-text-tools.md): programmatic edits are not undoable.
+    let window = text_tools();
+    window.invoke_focus_editor();
+    type_text(&window, "abc");
+    window.set_prose("replaced".into());
+    settle();
+    ctrl(&window, "z");
+    assert_eq!(window.get_prose(), "replaced");
+}
+
+#[test]
+fn prose_editor_is_a_labelled_text_input_with_its_text_as_value() {
+    let window = text_tools();
+    window.set_prose("First line\nSecond line".into());
+    settle();
+    let editor = ElementHandle::find_by_accessible_label(&window, "Scene text")
+        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput))
+        .expect("the editor is a text input named by its label");
+    assert_eq!(editor.accessible_value().as_deref(), Some("First line\nSecond line"));
+    assert_eq!(editor.accessible_placeholder_text().as_deref(), Some("Start writing"));
+    // The row parts name themselves.
+    assert!(ElementHandle::find_by_accessible_label(&window, "Reviewed").next().is_some());
+    assert!(ElementHandle::find_by_accessible_label(&window, "tag </b>, problem").next().is_some());
+    assert!(ElementHandle::find_by_accessible_label(&window, "Source segment").next().is_some());
+}
+
+#[test]
+fn marks_do_not_change_what_is_edited() {
+    use crate::marks::{Mark, MarkColors, MarkKind, styled};
+    let window = text_tools();
+    let text = "The cat sat.";
+    let colors = MarkColors::from(ThemeName::Light.palette());
+    window.set_prose(text.into());
+    window.set_prose_marks(styled(text, &[Mark::new(4..7, MarkKind::Glossary, "cat")], &colors));
+    window.set_show_marks(true);
+    assert!(!window.get_marks_visible(), "marks without the text they were built from are not drawn");
+    window.set_prose_marks_text(text.into());
+    assert!(window.get_marks_visible());
+    window.set_source(styled(text, &[Mark::new(8..11, MarkKind::Link, "marker-1")], &colors));
+    window.invoke_focus_editor();
+    settle();
+    chord(&window, &[Key::Control], Key::End);
+    type_text(&window, "!");
+    assert_eq!(window.get_prose(), "The cat sat.!");
+    assert!(!window.get_marks_visible(), "stale marks are hidden, so the typed text is never covered");
+    let text = window.get_prose();
+    window.set_prose_marks(styled(&text, &[Mark::new(4..7, MarkKind::Glossary, "cat")], &colors));
+    window.set_prose_marks_text(text);
+    assert!(window.get_marks_visible());
+    // An IME composition hides them until it ends.
+    compose(&window, "に");
+    assert!(!window.get_marks_visible());
+    compose(&window, "");
+    assert!(window.get_marks_visible());
+}
+
+#[test]
+fn action_shortcuts_run_from_inside_the_editor_and_typing_is_left_alone() {
+    let window = text_tools();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let record = |id: &'static str| {
+        let log = log.clone();
+        move || log.borrow_mut().push(id)
+    };
+    window.set_commands(Rc::new(Commands::new(
+        vec![
+            Action::new("file.save", "Save").shortcut("Ctrl S").on_invoke(record("save")),
+            Action::new("segment.confirm", "Confirm segment").shortcut("Ctrl Enter").on_invoke(record("confirm")),
+            Action::new("qa.next", "Next finding").shortcut("F8").on_invoke(record("next")),
+            Action::new("file.print", "Print").shortcut("Ctrl P").disabled(Some("No printer")).on_invoke(record("print")),
+            Action::new("bare", "Bare key").shortcut("S").on_invoke(record("bare")),
+        ],
+        Vec::new(),
+    )));
+    window.invoke_focus_editor();
+    settle();
+    type_text(&window, "sSs");
+    assert_eq!(window.get_prose(), "sSs", "bare keys type");
+    ctrl(&window, "s");
+    chord(&window, &[Key::Control], Key::Return);
+    press(&window, Key::F8);
+    ctrl(&window, "p");
+    assert_eq!(*log.borrow(), ["save", "confirm", "next"]);
+    assert_eq!(window.get_prose(), "sSs", "shortcut keys did not reach the editor");
+    // Not while a dialog is open: the palette takes the keyboard.
+    ctrl(&window, "k");
+    assert_eq!(window.modal_depth(), 1);
+    ctrl(&window, "s");
+    assert_eq!(log.borrow().len(), 3);
+}
+
+/// What the winit backend sends for `Ime::Preedit` and `Ime::Commit`.
+fn compose(window: &impl ComponentHandle, preedit: &str) {
+    use i_slint_core::input::{InternalKeyEvent, KeyEventType};
+    let event = InternalKeyEvent { event_type: KeyEventType::UpdateComposition, preedit_text: preedit.into(), preedit_selection: Some(preedit.len() as i32..preedit.len() as i32), ..Default::default() };
+    window.window().dispatch_event(WindowEvent::internal(event));
+    settle();
+}
+
+fn commit(window: &impl ComponentHandle, text: &str) {
+    use i_slint_core::input::{InternalKeyEvent, KeyEventType};
+    let mut key_event = i_slint_core::input::KeyEvent::default();
+    key_event.text = text.into();
+    let event = InternalKeyEvent { event_type: KeyEventType::CommitComposition, key_event, ..Default::default() };
+    window.window().dispatch_event(WindowEvent::internal(event));
+    settle();
+}
+
+#[test]
+fn ime_composition_stays_out_of_the_text_until_it_is_committed() {
+    // The events are synthesised: this covers Slint's composition handling and
+    // the editor's, not the Windows IME itself.
+    let window = text_tools();
+    window.invoke_focus_editor();
+    type_text(&window, "猫は");
+    compose(&window, "に");
+    compose(&window, "にほ");
+    compose(&window, "にほんご");
+    assert!(window.get_composing());
+    assert_eq!(window.get_preedit(), "にほんご");
+    assert_eq!(window.get_prose(), "猫は", "composing text is not in the document");
+    assert_eq!(window.get_edits(), 2, "and does not report an edit");
+    // The candidate window picks 日本語.
+    compose(&window, "日本語");
+    assert_eq!(window.get_prose(), "猫は");
+    commit(&window, "日本語");
+    assert!(!window.get_composing());
+    assert_eq!(window.get_preedit(), "");
+    assert_eq!(window.get_prose(), "猫は日本語");
+    assert_eq!(window.get_cursor_offset(), 15, "the caret is after the committed text");
+    assert_eq!(window.get_edits(), 3);
+    // Composing in the middle of text, then cancelling (an empty preedit).
+    press(&window, Key::LeftArrow);
+    compose(&window, "ご");
+    assert_eq!(window.get_prose(), "猫は日本語");
+    compose(&window, "");
+    assert!(!window.get_composing());
+    assert_eq!(window.get_prose(), "猫は日本語", "a cancelled composition leaves the text alone");
+    // Undo takes the committed word out, and with it the typing it continued:
+    // adjacent insertions are one undo step (docs/slint-text-tools.md).
+    ctrl(&window, "z");
+    assert_eq!(window.get_prose(), "");
+}
+
+#[test]
+fn tab_leaves_the_editor_and_shift_tab_comes_back() {
+    let window = text_tools();
+    window.invoke_focus_editor();
+    settle();
+    type_text(&window, "a");
+    press(&window, Key::Tab);
+    assert!(!window.get_editor_focused(), "Tab moves focus on; it is not typed");
+    assert_eq!(window.get_prose(), "a");
+    press(&window, Key::Backtab);
+    assert!(window.get_editor_focused(), "Shift+Tab returns to the editor");
+}

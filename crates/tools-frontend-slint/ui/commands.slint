@@ -63,6 +63,11 @@ export global ShellCommands {
     in property <[MenuDefinition]> menus;
     /// Runs an action. Disabled actions are never invoked.
     callback invoke(action-id: string);
+    /// A key press, before the focused element sees it. Runs the enabled
+    /// action whose shortcut it is and returns true; false leaves the key
+    /// alone. Only chords with Ctrl, Alt or Meta, and function keys, can match
+    /// (`tools_frontend_slint::shortcuts`).
+    callback shortcut(text: string, control: bool, alt: bool, shift: bool, meta: bool) -> bool;
     /// The shell's context menu (`ShellWindow::show_context_menu`), which
     /// runs its items with the catalogue it was shown from.
     in property <[MenuEntry]> context-items;

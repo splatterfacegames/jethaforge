@@ -196,6 +196,12 @@ export component WorkspaceShell inherits Window {
                 ShellCommands.palette-open = true;
                 return accept;
             }
+            // Action shortcuts ("Ctrl S", "F2"): never plain typing, and not
+            // while a dialog is open.
+            if (ShellRuntime.modal-depth == 0
+                && ShellCommands.shortcut(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta)) {
+                return accept;
+            }
             reject
         }
         // Space and Escape that nothing focused took (text fields and buttons

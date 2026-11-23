@@ -7,6 +7,8 @@ import { SelectOption } from "select-option.slint";
 export global ShellRuntime {
     /// Case-insensitive substring match (`String.includes` on lowercased text).
     pure callback contains-text(haystack: string, needle: string) -> bool;
+    /// Length in UTF-8 bytes, the unit of TextInput's cursor offsets.
+    pure callback byte-length(text: string) -> int;
     /// The value of the enabled option `direction` (+1/-1) steps from `current`
     /// among those a Select shows (matching `query`, or the selected `value`),
     /// wrapping; with `current` empty, the first (or last) one.
