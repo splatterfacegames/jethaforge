@@ -9,6 +9,21 @@ export global ShellRuntime {
     pure callback contains-text(haystack: string, needle: string) -> bool;
     /// Length in UTF-8 bytes, the unit of TextInput's cursor offsets.
     pure callback byte-length(text: string) -> int;
+    /// The text between two byte offsets ("" when they are not character boundaries).
+    pure callback byte-slice(text: string, start: int, end: int) -> string;
+    /// Find (`tools_frontend_slint::find`). The match to go to from byte offset
+    /// `from`: with `direction` 1 the first one starting at or after it, with -1
+    /// the last one starting before it, wrapping. Returns
+    /// `[start, end, index, count]`, or `[-1, -1, -1, 0]` when nothing matches.
+    pure callback find-step(text: string, query: string, match-case: bool, regex: bool, from: int, direction: int) -> [int];
+    /// Why `query` can't be searched for ("" when it can): an invalid regular expression.
+    pure callback find-error(query: string, match-case: bool, regex: bool) -> string;
+    /// What `template` becomes for the match at `start..end` (`$1` groups with a regular expression).
+    pure callback find-replacement(text: string, query: string, match-case: bool, regex: bool, start: int, end: int, template: string) -> string;
+    /// `text` with every match replaced.
+    pure callback find-replace-all(text: string, query: string, match-case: bool, regex: bool, template: string) -> string;
+    /// `first`, a separator and `second` as one menu; no separator when either is empty.
+    pure callback concat-entries(first: [MenuEntry], second: [MenuEntry]) -> [MenuEntry];
     /// The value of the enabled option `direction` (+1/-1) steps from `current`
     /// among those a Select shows (matching `query`, or the selected `value`),
     /// wrapping; with `current` empty, the first (or last) one.

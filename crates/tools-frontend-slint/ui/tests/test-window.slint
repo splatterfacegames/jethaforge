@@ -1,5 +1,5 @@
 // Compiled by build.rs: validates the library and backs the crate's unit tests.
-import { Theme, Panel, Label, Button, Checkbox, Switch, TextField, Select, WorkspaceShell, Modal, ConfirmModal, ModalMessage, DialogButtonKind, DockWorkspace, DockSlot, ActionButton, ProseEditor, MarkedText, TagChip, StatusBadge, SegmentStatus } from "@jethaforge";
+import { Theme, Panel, Label, Button, Checkbox, Switch, TextField, Select, WorkspaceShell, Modal, ConfirmModal, ModalMessage, DialogButtonKind, DockWorkspace, DockSlot, ActionButton, MenuEntry, ProseEditor, MarkedText, TagChip, StatusBadge, SegmentStatus } from "@jethaforge";
 // The globals and structs the Rust side drives (see README "Using the library").
 export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame } from "@jethaforge";
 
@@ -100,6 +100,21 @@ export component TextToolsTestWindow inherits WorkspaceShell {
     in-out property <string> last-link;
     public function focus-editor() { editor.focus-input(); }
     public function select(anchor: int, focus: int) { editor.set-selection-offsets(anchor, focus); }
+    in-out property <bool> find-open <=> editor.find-open;
+    in-out property <string> find-query <=> editor.find-query;
+    in-out property <string> find-replacement <=> editor.find-replacement;
+    in-out property <bool> find-match-case <=> editor.find-match-case;
+    in-out property <bool> find-regex <=> editor.find-regex;
+    out property <int> find-count: editor.find-count;
+    out property <int> find-index: editor.find-index;
+    out property <string> find-status: editor.find-status;
+    in property <[MenuEntry]> context-items <=> editor.context-items;
+    in-out property <string> last-context;
+    public function open-find(replace: bool) { editor.open-find(replace); }
+    public function find-next() { editor.find-next(); }
+    public function replace-current() { editor.replace-current(); }
+    public function replace-all() { editor.replace-all(); }
+    public function show-editor-menu(x: length, y: length) { editor.show-context-menu(x, y); }
     public function replace-selection(text: string) { editor.replace-selection(text); }
     public function replace-range(start: int, end: int, text: string) { editor.replace-range(start, end, text); }
     width: 900px;
@@ -118,6 +133,7 @@ export component TextToolsTestWindow inherits WorkspaceShell {
             label: "Scene text";
             placeholder: "Start writing";
             edited => { root.edits += 1; }
+            context-action(action-id) => { root.last-context = action-id; }
         }
     }
 }

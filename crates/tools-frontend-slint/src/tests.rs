@@ -775,3 +775,144 @@ fn announcements_are_live_regions_named_by_their_text() {
         .expect("the palette announces the highlighted command");
     assert_eq!(announced.accessible_live_region(), Some(i_slint_backend_testing::AccessibleLiveness::Polite));
 }
+
+// Find and replace, and the editor's context menu.
+
+fn selection(window: &TextToolsTestWindow) -> (i32, i32) {
+    (window.get_anchor_offset(), window.get_cursor_offset())
+}
+
+#[test]
+fn ctrl_f_finds_as_you_type_and_enter_steps_through_the_matches() {
+    let window = text_tools();
+    window.set_prose("The cat sat on the Cat mat. cat".into());
+    window.invoke_focus_editor();
+    window.invoke_select(0, 0);
+    settle();
+    ctrl(&window, "f");
+    assert!(window.get_find_open());
+    assert!(!window.get_editor_focused(), "the find field has the focus");
+    type_text(&window, "cat");
+    assert_eq!(window.get_prose(), "The cat sat on the Cat mat. cat", "typing goes to the find field");
+    assert_eq!(window.get_find_query(), "cat");
+    assert_eq!((window.get_find_count(), window.get_find_index()), (3, 0));
+    assert_eq!(selection(&window), (4, 7));
+    assert_eq!(window.get_find_status(), "1 of 3");
+    press(&window, Key::Return);
+    assert_eq!(selection(&window), (19, 22), "case is ignored by default");
+    press(&window, Key::Return);
+    assert_eq!(selection(&window), (28, 31));
+    press(&window, Key::Return);
+    assert_eq!(selection(&window), (4, 7), "the search wraps");
+    chord(&window, &[Key::Shift], Key::Return);
+    assert_eq!(selection(&window), (28, 31), "Shift+Enter goes back, wrapping too");
+    press(&window, Key::F3);
+    assert_eq!(selection(&window), (4, 7));
+
+    window.set_find_match_case(true);
+    window.invoke_select(0, 0);
+    window.invoke_find_next();
+    assert_eq!(window.get_find_status(), "1 of 2");
+    window.invoke_find_next();
+    assert_eq!(selection(&window), (28, 31), "with match case, Cat is skipped");
+
+    type_text(&window, "x");
+    assert_eq!(window.get_find_status(), "No results");
+    press(&window, Key::Escape);
+    assert!(!window.get_find_open());
+    assert!(window.get_editor_focused(), "Esc gives the focus back to the text");
+
+    // Opening the bar again with a query already there selects the first match from the caret.
+    window.set_find_match_case(false);
+    window.set_find_query("cat".into());
+    window.invoke_select(0, 0);
+    settle();
+    ctrl(&window, "f");
+    settle();
+    assert_eq!(selection(&window), (4, 7), "the match stays selected while the find field has the focus");
+    press(&window, Key::Return);
+    assert_eq!(selection(&window), (19, 22));
+}
+
+#[test]
+fn replace_one_and_replace_all_are_undoable_steps() {
+    let window = text_tools();
+    let text = "2026-11-23 and 2025-01-02 and 2024-05-06";
+    window.set_prose(text.into());
+    window.invoke_focus_editor();
+    window.invoke_select(0, 0);
+    settle();
+    ctrl(&window, "h");
+    assert!(window.get_find_open());
+    window.set_find_regex(true);
+    window.set_find_query(r"(\d+)-(\d+)-(\d+)".into());
+    window.set_find_replacement("$3/$2/$1".into());
+    window.invoke_find_next();
+    assert_eq!((window.get_find_count(), selection(&window)), (3, (0, 10)));
+    // Replace the selected match: groups are expanded, and the next match is selected.
+    window.invoke_replace_current();
+    assert_eq!(window.get_prose(), "23/11/2026 and 2025-01-02 and 2024-05-06");
+    assert_eq!(selection(&window), (15, 25));
+    assert_eq!(window.get_find_status(), "1 of 2");
+    // Replace all: every remaining match, as one undo step.
+    window.invoke_replace_all();
+    assert_eq!(window.get_prose(), "23/11/2026 and 02/01/2025 and 06/05/2024");
+    assert_eq!(window.get_find_status(), "Replaced 2");
+    window.invoke_focus_editor();
+    settle();
+    ctrl(&window, "z");
+    assert_eq!(window.get_prose(), "23/11/2026 and 2025-01-02 and 2024-05-06", "one undo takes Replace all back");
+    ctrl(&window, "z");
+    assert_eq!(window.get_prose(), text, "and one more the single replacement");
+
+    // An invalid regular expression is reported, not searched.
+    window.set_find_query("(unclosed".into());
+    window.invoke_find_next();
+    assert_eq!(window.get_find_count(), 0);
+    assert!(window.get_find_status().contains("unclosed group"), "{}", window.get_find_status());
+    // A literal query takes the replacement as it is.
+    window.set_find_regex(false);
+    window.set_find_query("and".into());
+    window.set_find_replacement("$1 &".into());
+    window.invoke_select(0, 0);
+    window.invoke_replace_all();
+    assert_eq!(window.get_prose(), "2026-11-23 $1 & 2025-01-02 $1 & 2024-05-06");
+}
+
+#[test]
+fn the_editor_context_menu_has_app_items_above_its_own() {
+    let window = text_tools();
+    window.set_prose("The cat sat".into());
+    window.invoke_focus_editor();
+    settle();
+    let item = |id: &str, label: &str| MenuEntry { kind: MenuItemKind::Action, key: id.into(), action_id: id.into(), label: label.into(), enabled: true, ..Default::default() };
+    window.set_context_items(slint::ModelRc::new(slint::VecModel::from(vec![item("app.lookup", "Look up in glossary")])));
+
+    // The Menu key opens it at the caret.
+    press(&window, Key::Menu);
+    assert_eq!(window.modal_depth(), 0, "a context menu is not a dialog");
+    assert!(ElementHandle::find_by_accessible_label(&window, "Editor menu").next().is_some());
+    for label in ["Look up in glossary", "Undo", "Redo", "Cut", "Copy", "Paste", "Select all", "Find"] {
+        assert!(ElementHandle::find_by_accessible_label(&window, label).next().is_some(), "{label} is in the menu");
+    }
+    // Nothing is selected, so Cut and Copy are disabled.
+    let enabled = |label: &str| ElementHandle::find_by_accessible_label(&window, label).next().unwrap().accessible_enabled();
+    assert_eq!((enabled("Cut"), enabled("Copy"), enabled("Paste")), (Some(false), Some(false), Some(true)));
+    // The first item is the app's; Enter runs it.
+    press(&window, Key::Return);
+    assert_eq!(window.get_last_context(), "app.lookup");
+    assert!(window.get_editor_focused(), "the focus is back in the text");
+
+    // The editor's own items act on the text.
+    window.invoke_show_editor_menu(100.0, 100.0);
+    settle();
+    press(&window, Key::End);
+    press(&window, Key::UpArrow);
+    press(&window, Key::Return);
+    assert_eq!(selection(&window), (0, 11), "Select all");
+    window.invoke_show_editor_menu(100.0, 100.0);
+    settle();
+    press(&window, Key::End);
+    press(&window, Key::Return);
+    assert!(window.get_find_open(), "Find opens the find bar");
+}

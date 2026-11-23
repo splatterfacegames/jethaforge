@@ -22,6 +22,7 @@
 
 pub mod commands;
 pub mod docking;
+pub mod find;
 pub mod gpu;
 pub mod marks;
 pub mod preferences;
@@ -222,6 +223,37 @@ macro_rules! shell_window {
                 let runtime = self.global::<ShellRuntime>();
                 runtime.on_contains_text(|haystack, needle| $crate::runtime::contains_text(&haystack, &needle));
                 runtime.on_byte_length(|text| text.len() as i32);
+                runtime.on_byte_slice(|text, start, end| {
+                    let (start, end) = (start.max(0) as usize, end.max(0) as usize);
+                    text.get(start..end).unwrap_or_default().into()
+                });
+                fn find_options(match_case: bool, regex: bool) -> $crate::find::FindOptions {
+                    $crate::find::FindOptions { match_case, regex }
+                }
+                runtime.on_find_step(|text, query, match_case, regex, from, direction| {
+                    let found = $crate::find::step_for_slint(&text, &query, find_options(match_case, regex), from, direction);
+                    $crate::slint::ModelRc::new($crate::slint::VecModel::from(found.to_vec()))
+                });
+                runtime.on_find_error(|query, match_case, regex| $crate::find::Query::new(&query, find_options(match_case, regex)).err().unwrap_or_default().into());
+                runtime.on_find_replacement(|text, query, match_case, regex, start, end, template| {
+                    let (start, end) = (start.max(0) as usize, end.max(0) as usize);
+                    match $crate::find::Query::new(&query, find_options(match_case, regex)) {
+                        Ok(Some(query)) if text.get(start..end).is_some() => query.replacement(&text, start..end, &template).into(),
+                        _ => template,
+                    }
+                });
+                runtime.on_find_replace_all(|text, query, match_case, regex, template| match $crate::find::Query::new(&query, find_options(match_case, regex)) {
+                    Ok(Some(query)) => query.replace_all(&text, &template).0.into(),
+                    _ => text,
+                });
+                runtime.on_concat_entries(|first, second| {
+                    let mut all: Vec<MenuEntry> = first.iter().collect();
+                    if !all.is_empty() && second.row_count() > 0 {
+                        all.push(MenuEntry { kind: MenuItemKind::Separator, key: "concat/separator".into(), ..Default::default() });
+                    }
+                    all.extend(second.iter());
+                    $crate::slint::ModelRc::new($crate::slint::VecModel::from(all))
+                });
                 runtime.on_step_option(|options, query, value, current, direction| {
                     let shown: Vec<SelectOption> = options
                         .iter()

@@ -13,6 +13,15 @@
         @{ Name = 'a selection is read'; Press = 'shift+left'; Expect = 'q', 'selected' }
         @{ Name = 'delete the typed character'; Press = 'backspace' }
 
+        # Find and the context menu.
+        @{ Name = 'the find field is announced'; Press = 'ctrl+home', 'ctrl+f'; Expect = 'Find', 'edit' }
+        @{ Name = 'typing a query is echoed and the match count is read'; Type = 'keeper'; Expect = 'r', ' of 7' }
+        @{ Name = 'stepping reads the new position'; Press = 'enter'; Expect = ' of 7' }
+        @{ Name = 'Esc returns to the text'; Press = 'esc'; Expect = 'Scene text', 'edit' }
+        @{ Name = 'the context menu reads its first item'; Press = 'shift+f10'; Expect = 'Undo' }
+        @{ Name = 'and the item moved to'; Press = 'down'; Expect = 'Redo' }
+        @{ Name = 'Esc closes the context menu'; Press = 'esc'; Expect = 'Scene text' }
+
         # The segment grid.
         @{ Name = 'the grid is announced'; Press = 'ctrl+g'; Expect = 'Segment grid' }
         @{ Name = 'the row arrived at is read'; Press = 'down'; Expect = 'Segment 2', 'translated' }
@@ -40,7 +49,7 @@
         @{ Name = 'Esc closes the menu'; Press = 'esc'; Expect = 'Go', 'button' }
 
         # Marks and toasts.
-        @{ Name = 'jumping to a mark reads the marked text'; Press = 'ctrl+e', 'f8'; Expect = 'harbour master', 'selected' }
+        @{ Name = 'jumping to a mark reads the marked text'; Press = 'ctrl+e', 'ctrl+home', 'f8'; Expect = 'harbour master', 'selected' }
         @{ Name = 'a toast is read'; Press = 'f12'; Expect = 'Glossary under the caret: harbour master' }
     )
 }
