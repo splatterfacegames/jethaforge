@@ -1,5 +1,6 @@
-# Types Japanese into a text field of an app through the real Microsoft IME and
-# checks what lands in the field.
+# Types Japanese into a text field of an app through the real IME the user has
+# for Japanese (Microsoft's, or Google Japanese Input) and checks what lands in
+# the field, and that the candidate list opens at the caret.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File Test-Ime.ps1 `
 #       -Exe path\to\app.exe -Arguments '--flag','value' -EditName 'Scene text' `
@@ -18,7 +19,10 @@ param(
     [string[]]$Arguments = @(),
     [Parameter(Mandatory)][string]$EditName,
     [string]$ComposingLike,
-    [string]$ReportPath
+    [string]$ReportPath,
+    # The app is known not to show the candidate list straight after a switch of input
+    # language: note it instead of failing.
+    [switch]$CandidateListKnownMissing
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'UiHarness.psm1') -Force
@@ -62,9 +66,24 @@ try {
         }
     }
 
-    # 2. Convert.
+    # 2. Convert. An IME orders its candidates by what was chosen before, so Space is
+    # pressed until the kanji shows (four times at most) where the composition can be read.
     Send-HarnessKeys $app 'space'
     Start-Sleep -Milliseconds 600
+    if ($ComposingLike) {
+        for ($press = 1; $press -lt 4; $press++) {
+            $composing = Find-HarnessElement -App $app -NameLike $ComposingLike -TimeoutMs 1000 -Optional
+            if (-not $composing -or $composing.Current.Name.Contains($kanjiNihongo)) { break }
+            Send-HarnessKeys $app 'space'
+            Start-Sleep -Milliseconds 600
+        }
+    } else {
+        for ($press = 1; $press -lt 4; $press++) {
+            if ((Get-HarnessText $edit) -ceq $before + $kanjiNihongo) { break }
+            Send-HarnessKeys $app 'space'
+            Start-Sleep -Milliseconds 600
+        }
+    }
     $shown = Get-HarnessText $edit
     Assert-Harness (($shown -ceq $before + $kanjiNihongo) -or ($shown -ceq $before)) 'while converting, the field shows its text with at most the kanji candidate added at the caret' "it ends with <$(Format-HarnessTail $shown 30)>" | Out-Null
     $candidate = $null
@@ -104,7 +123,7 @@ try {
     Send-HarnessKeys $app 'esc'
     Start-Sleep -Milliseconds 400
     if ($ComposingLike -and (Find-HarnessElement -App $app -NameLike $ComposingLike -TimeoutMs 300 -Optional)) {
-        # The Microsoft IME may need Esc twice: once to clear the conversion, once to cancel.
+        # An IME may need Esc twice: once to clear the conversion, once to cancel.
         Send-HarnessKeys $app 'esc'
         Start-Sleep -Milliseconds 400
     }
@@ -113,7 +132,50 @@ try {
         Assert-Harness (-not (Find-HarnessElement -App $app -NameLike $ComposingLike -TimeoutMs 300 -Optional)) 'the app reports no composition after the cancel' | Out-Null
     }
 
-    # 6. With the IME closed the same keys type Latin letters.
+    # 6. The candidate list: a second Space opens it, at the caret. Once as things stand
+    # (the caret has moved since the IME came on), and once straight after switching to
+    # the Japanese layout with the caret where it was, which is what a person does who
+    # clicks, switches input language and types.
+    $candidateIme = Get-HarnessCandidateIme
+    if (-not $candidateIme) {
+        Write-HarnessNote 'the candidate list was not checked: this IME draws it where it cannot be found'
+    } else {
+        foreach ($when in 'after the caret has moved', 'straight after switching to Japanese') {
+            if ($when -like 'straight*') {
+                Disable-HarnessJapaneseIme $app
+                Start-Sleep -Milliseconds 400
+                Enable-HarnessJapaneseIme $app | Out-Null
+            }
+            $last = Get-HarnessLastCharacterRectangle $edit
+            Send-HarnessRomaji $app 'nihongo'
+            Start-Sleep -Milliseconds 500
+            Send-HarnessKeys $app 'space'
+            Start-Sleep -Milliseconds 600
+            Send-HarnessKeys $app 'space'
+            $list = Get-HarnessCandidateWindow -TimeoutMs 2500
+            if (-not $list -and $CandidateListKnownMissing -and $when -like 'straight*') {
+                Write-HarnessNote "KNOWN GAP ${when}, the candidate list of $candidateIme does not open on the second Space (it does once the caret has moved)"
+            } else {
+                Assert-Harness ($null -ne $list) "${when}, the candidate list of $candidateIme opens on the second Space" | Out-Null
+            }
+            if ($list -and $last) {
+                # Below the caret's line (or above it when there is no room), and near the caret across.
+                $near = $list.X -ge $last.Right - 40 * $last.Height -and $list.X -le $last.Right + 12 * $last.Height
+                $beside = ($list.Y -ge $last.Y -and $list.Y -le $last.Bottom + 3 * $last.Height) -or ($list.Bottom -le $last.Bottom -and $list.Bottom -ge $last.Y - 3 * $last.Height)
+                Assert-Harness ($near -and $beside) "${when}, the candidate list is at the caret" "the list is at $($list.X),$($list.Y) $($list.Width)x$($list.Height); the caret is at $($last.Right),$($last.Y) on a line $($last.Height) high" | Out-Null
+            } elseif ($list) {
+                Write-HarnessNote 'the text is empty or ends a line: where the candidate list opened was not checked'
+            }
+            Send-HarnessKeys $app 'esc'
+            Start-Sleep -Milliseconds 300
+            Send-HarnessKeys $app 'esc'
+            Start-Sleep -Milliseconds 300
+            if ((Get-HarnessText $edit) -cne $before) { Send-HarnessKeys $app 'esc'; Start-Sleep -Milliseconds 300 }
+            Assert-HarnessEqual (Get-HarnessText $edit) $before "${when}, cancelling from the candidate list leaves nothing behind"
+        }
+    }
+
+    # 7. With the IME closed the same keys type Latin letters.
     Disable-HarnessJapaneseIme $app
     Start-Sleep -Milliseconds 300
     Send-HarnessRomaji $app 'ka'

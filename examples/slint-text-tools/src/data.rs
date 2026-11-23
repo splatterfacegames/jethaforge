@@ -199,12 +199,24 @@ pub fn tags(text: &str) -> Vec<String> {
 /// Every mark in `text`: glossary hits, typos, `[[marker-N]]` links and tags.
 /// Overlaps are resolved by the styling (the earlier, longer mark wins).
 pub fn find_marks(text: &str) -> Vec<Mark> {
+    let mut marks = find_structure(text);
+    for typo in TYPOS {
+        push_all(text, typo, MarkKind::Squiggle, &mut marks);
+    }
+    sort_marks(&mut marks);
+    marks
+}
+
+/// Longer marks first among those starting together, so "灯台守" beats "灯台".
+pub fn sort_marks(marks: &mut [Mark]) {
+    marks.sort_by_key(|mark| (mark.range.start, std::cmp::Reverse(mark.range.end)));
+}
+
+/// The marks of `text` other than spelling, for a text a spell checker reads.
+pub fn find_structure(text: &str) -> Vec<Mark> {
     let mut marks = Vec::new();
     for term in GLOSSARY {
         push_all(text, term, MarkKind::Glossary, &mut marks);
-    }
-    for typo in TYPOS {
-        push_all(text, typo, MarkKind::Squiggle, &mut marks);
     }
     push_all(text, "  ", MarkKind::Warning, &mut marks);
     for (start, _) in text.match_indices("[[") {
@@ -214,10 +226,9 @@ pub fn find_marks(text: &str) -> Vec<Mark> {
     }
     for range in tag_ranges(text) {
         let target = text[range.clone()].to_owned();
-        marks.push(Mark::new(range, MarkKind::Tag, target));
+        marks.push(Mark::new(range, MarkKind::Tag, target).atomic());
     }
-    // Longer marks first among those starting together, so "灯台守" beats "灯台".
-    marks.sort_by_key(|mark| (mark.range.start, std::cmp::Reverse(mark.range.end)));
+    sort_marks(&mut marks);
     marks
 }
 

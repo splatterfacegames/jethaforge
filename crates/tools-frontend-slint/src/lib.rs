@@ -29,6 +29,7 @@ pub mod preferences;
 pub mod runtime;
 pub mod settings;
 pub mod shortcuts;
+pub mod spell;
 pub mod theme;
 pub mod toasts;
 pub mod tokens;
@@ -245,6 +246,16 @@ macro_rules! shell_window {
                 runtime.on_find_replace_all(|text, query, match_case, regex, template| match $crate::find::Query::new(&query, find_options(match_case, regex)) {
                     Ok(Some(query)) => query.replace_all(&text, &template).0.into(),
                     _ => text,
+                });
+                runtime.on_emoji_start(|text, offset| $crate::marks::emoji_start(&text, offset.max(0) as usize).map_or(-1, |start| start as i32));
+                runtime.on_word_delete_stop(|text, offset, forward, marks| {
+                    let atoms = marks.iter().filter(|mark: &EditorMark| mark.atomic).map(|mark| (mark.start, mark.end));
+                    $crate::marks::word_delete_stop(&text, offset.max(0) as usize, forward, atoms).map_or(-1, |stop| stop as i32)
+                });
+                runtime.on_atom_at(|marks, offset, edge| {
+                    let atoms = marks.iter().filter(|mark: &EditorMark| mark.atomic).map(|mark| (mark.start, mark.end));
+                    let found = $crate::marks::atom_at(atoms, offset, edge).map(|(start, end)| vec![start, end]).unwrap_or_default();
+                    $crate::slint::ModelRc::new($crate::slint::VecModel::from(found))
                 });
                 runtime.on_concat_entries(|first, second| {
                     let mut all: Vec<MenuEntry> = first.iter().collect();

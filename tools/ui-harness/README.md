@@ -1,14 +1,19 @@
 # ui-harness
 
 Automated checks that used to need a person at the keyboard: typing through
-the real Microsoft Japanese IME, and hearing what a screen reader says. It
+the real Japanese IME the user has (and the Microsoft Korean IME), and hearing what a screen reader says. It
 drives any Windows app that has a UI Automation tree. Nothing in it is
 specific to jethaForge or Slint, so an app points it at its own window.
 
 - `UiHarness.psm1`: the PowerShell module. Start an app, send real key
   presses, read text fields and carets through UI Automation, switch on the
   Japanese IME, run NVDA and read what it spoke.
-- `Test-Ime.ps1`: a ready-made IME check for one text field.
+- `Test-Ime.ps1`: a ready-made Japanese IME check for one text field, including
+  where the candidate list opens (Google Japanese Input only: Microsoft's IME
+  draws its list where it cannot be found).
+- `Test-ImeKorean.ps1`: the same for the Microsoft Korean IME. It adds Korean
+  to the user's input languages while it runs and takes it out again.
+- `Test-Clusters.ps1`: emoji and combining sequences in one text field.
 - `Test-Nvda.ps1`: runs a list of steps under NVDA and checks the speech.
 - `checks/`: jethaForge's own use of both, against the text-tools spike.
 
@@ -159,13 +164,18 @@ exit (Complete-Harness -Path report.txt)
 | `Send-HarnessKeys` | Real key presses for chords. Names: letters, digits, `enter`, `esc`, `space`, `tab`, `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`, arrows, `f1`..`f12`, `convert`, `nonconvert`, with `ctrl`, `alt`, `shift`, `win`. |
 | `Send-HarnessRomaji` | Letters as key presses, for the IME to compose. |
 | `Send-HarnessText` | Any text as Unicode characters, bypassing layout and IME. |
-| `Send-HarnessClick` | A real mouse click on an element (`-Right` for the context menu). Refused unless the point is on the app under test. |
+| `Send-HarnessClick` | A real mouse click on an element (`-Right` for the context menu). The pointer moves there first and the button follows 80 ms later, as a hand does. Refused unless the point is on the app under test. |
 | `Send-HarnessMouse` | Moves the real pointer to a screen point (hover), or clicks there with `-Click`. Same guard. |
 | `Get-HarnessTextRectangle` | Where a piece of a text field's text is on screen, to hover or click it. |
 | `Find-HarnessElement(s)`, `Get-HarnessElements` | Elements by name, name wildcard and control type. |
 | `Get-HarnessText`, `Get-HarnessSelection` | A text field's text; its caret and selection in UTF-16 units. |
 | `Set-HarnessFocus`, `Get-HarnessFocused` | Keyboard focus through UI Automation. |
 | `Enable-HarnessJapaneseIme`, `Disable-HarnessJapaneseIme`, `Get-HarnessImeState`, `Test-HarnessJapaneseIme` | Layout 0411, IME open in hiragana mode, and back. |
+| `Enable-HarnessIme`, `Disable-HarnessIme` | The same for any keyboard layout and conversion mode. |
+| `Add-HarnessInputLanguage`, `Restore-HarnessInputLanguages` | Adds input languages to the user's list for the length of a check and puts the list back. |
+| `Get-HarnessCandidateWindow`, `Get-HarnessCandidateIme` | The IME's candidate list on screen, for IMEs that show it in a window of their own. |
+| `Get-HarnessLastCharacterRectangle` | Where the last character of a field's text is, which is where the caret is after Ctrl+End. |
+| `Set-HarnessValue` | Sets a field's whole text through UI Automation. For emoji, which cannot be typed as key input into a winit app. The harness never uses the clipboard. |
 | `Start-HarnessNvda`, `Get-HarnessSpeech`, `Stop-HarnessNvda`, `Install-HarnessNvda` | NVDA and what it spoke since the last call. |
 | `Assert-Harness`, `Assert-HarnessEqual`, `Assert-HarnessSpoke`, `Write-HarnessNote`, `Complete-Harness` | Checks, notes, and the report with its exit code. |
 | `Wait-Harness` | Poll until a condition holds. |

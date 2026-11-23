@@ -43,11 +43,81 @@ pub struct Mark {
     /// What the mark is, in words, for a tooltip and a screen reader. Empty
     /// for the default: the kind and the target.
     pub label: String,
+    /// One unit in an editor: see `EditorMark.atomic`.
+    pub atomic: bool,
+}
+
+/// Where the emoji that ends at byte `offset` of `text` starts, when it is made
+/// of several characters: a flag, a skin tone, a sequence joined with
+/// zero-width joiners, a keycap. Backspace removes such an emoji whole, because
+/// what one character less leaves is a different or a broken emoji. `None` for
+/// anything else, including a letter with combining marks, where Backspace
+/// taking only the last mark is what people expect.
+pub fn emoji_start(text: &str, offset: usize) -> Option<usize> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let before = text.get(..offset)?;
+    let (start, cluster) = before.grapheme_indices(true).next_back()?;
+    // A zero-width joiner alone does not make an emoji: Indic scripts join letters with it.
+    let pictograph = |ch: char| matches!(ch as u32, 0x2190..=0x2BFF | 0x3030 | 0x303D | 0x3297 | 0x3299 | 0x1F000..=0x1FAFF);
+    let joined = |ch: char| matches!(ch as u32, 0xFE0F | 0x20E3 | 0x1F3FB..=0x1F3FF | 0x1F1E6..=0x1F1FF | 0xE0020..=0xE007F);
+    let emoji = cluster.chars().any(joined) || (cluster.contains('\u{200D}') && cluster.chars().any(pictograph));
+    (cluster.chars().count() > 1 && emoji).then_some(start)
+}
+
+/// Where a word deletion from `offset` (Ctrl+Delete forward, Ctrl+Backspace
+/// back) has to stop so that it does not take part of an atomic mark: the
+/// near edge of the first atom within reach. `None` when no atom is within
+/// reach and the text field's own word deletion is safe. Reach is generous:
+/// the next word and whatever lies between it and the word after, because
+/// platforms differ on where a word deletion ends.
+pub fn word_delete_stop(text: &str, offset: usize, forward: bool, atoms: impl IntoIterator<Item = (i32, i32)>) -> Option<usize> {
+    use unicode_segmentation::UnicodeSegmentation;
+    text.get(..offset)?;
+    let atoms = atoms.into_iter().map(|(start, end)| (start.max(0) as usize, end.max(0) as usize)).filter(|(start, end)| start < end);
+    if forward {
+        let mut words = text[offset..].unicode_word_indices().map(|(at, _)| offset + at);
+        let reach = words.nth(1).unwrap_or(text.len());
+        let stop = atoms.filter(|&(start, end)| start < reach && end > offset && start > offset).map(|(start, _)| start).min()?;
+        // Not past the end of the line: a word deletion leaves the paragraph break. At the
+        // end of a line it takes the break itself and no more.
+        Some(match text[offset..stop].find('\n') {
+            Some(0) => offset + 1,
+            Some(line_end) => offset + line_end,
+            None => stop,
+        })
+    } else {
+        let mut words = text[..offset].unicode_word_indices().rev().map(|(at, word)| at + word.len());
+        let reach = words.nth(1).unwrap_or(0);
+        let stop = atoms.filter(|&(start, end)| end > reach && start < offset && end < offset).map(|(_, end)| end).max()?;
+        Some(match text[stop..offset].rfind('\n') {
+            Some(line_start) if stop + line_start + 1 == offset => offset - 1,
+            Some(line_start) => stop + line_start + 1,
+            None => stop,
+        })
+    }
+}
+
+/// Which of `atoms` (start and end offsets) `offset` is strictly inside
+/// (`edge` 0), is the end of (`edge` below 0) or is the start of (`edge` above
+/// 0). The editor asks this to keep the caret out of atomic marks.
+pub fn atom_at(atoms: impl IntoIterator<Item = (i32, i32)>, offset: i32, edge: i32) -> Option<(i32, i32)> {
+    atoms.into_iter().find(|&(start, end)| match edge {
+        0 => start < offset && offset < end,
+        edge if edge < 0 => end == offset && start < end,
+        _ => start == offset && start < end,
+    })
 }
 
 impl Mark {
     pub fn new(range: Range<usize>, kind: MarkKind, target: impl Into<String>) -> Self {
-        Self { range, kind, target: target.into(), label: String::new() }
+        Self { range, kind, target: target.into(), label: String::new(), atomic: false }
+    }
+
+    /// Makes it one unit in an editor: the caret steps over it and Backspace
+    /// removes all of it. For inline tags.
+    pub fn atomic(mut self) -> Self {
+        self.atomic = true;
+        self
     }
 
     /// Says what the mark is: "Spelling: teh, did you mean the?".
@@ -102,6 +172,7 @@ macro_rules! editor_marks {
                     label: mark.label().into(),
                     target: mark.target.as_str().into(),
                     interactive: mark.kind == $crate::marks::MarkKind::Link,
+                    atomic: mark.atomic,
                 })
                 .collect::<Vec<_>>(),
         ))

@@ -6,7 +6,7 @@ The write-up, with results and the verdict, is
 
 - **Scene** (left): a `ProseEditor` holding a generated scene of about 6,000
   words in English, Japanese and mixed script, with inline marks: glossary
-  hits (green underline), typos (red underline), doubled spaces (amber) and
+  hits (green underline), misspellings from the system's spell checker (red wavy underline, corrections in the context menu), doubled spaces (amber) and
   `[[marker-N]]` links.
 - **Segments** (right): a virtualized `ListView` over 50,000 segments, each
   row with a status dot, the marked source, the target and its tag chips. The

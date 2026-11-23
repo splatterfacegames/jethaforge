@@ -1,0 +1,37 @@
+// Decorations over the text of a `ProseEditor`. In their own file because both the
+// editor and the runtime global use them.
+
+/// How a decoration is drawn.
+export enum MarkStyle {
+    /// A spelling or QA error: a wavy underline in the danger colour.
+    squiggle,
+    /// A softer problem: a wavy underline in the warning colour.
+    warning,
+    /// A glossary term: a straight underline in the success colour.
+    glossary,
+    /// A link: a straight underline in the accent colour.
+    link,
+    /// A highlighted range (a search hit, a changed passage): a translucent background.
+    highlight,
+    /// An inline tag: a bordered box, like a chip.
+    tag,
+}
+
+/// A decoration over a byte range of a `ProseEditor`'s text.
+export struct EditorMark {
+    /// The range, as UTF-8 byte offsets into `text`.
+    start: int,
+    end: int,
+    style: MarkStyle,
+    /// What it is, in words: shown when the pointer rests on it and announced to
+    /// a screen reader when the caret enters it ("Spelling: teh").
+    label: string,
+    /// The app's id for it, passed to `mark-activated`.
+    target: string,
+    /// A click on it activates it (a link). Otherwise a click only places the caret.
+    interactive: bool,
+    /// One unit in the editor, like an inline tag (`{1}`, `<b>`): the caret
+    /// cannot go inside it, the arrow keys step over it, Backspace and Delete
+    /// remove all of it, and a selection covers all of it or none.
+    atomic: bool,
+}

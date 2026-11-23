@@ -35,7 +35,7 @@ try {
     $typo = Get-HarnessTextRectangle $edit 'teh'
     if ($typo) {
         Send-HarnessMouse $app $typo.CenterX $typo.CenterY
-        Assert-Harness ($null -ne (Find-Named $app 'Problem: teh')) 'and on a squiggle its problem' | Out-Null
+        Assert-Harness ($null -ne (Find-Named $app 'Spelling: teh')) 'and on a misspelling that it is one' | Out-Null
     } else {
         Write-HarnessNote 'no typo in the visible part of this scene; the squiggle hover was not checked'
     }

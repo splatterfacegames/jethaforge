@@ -1,0 +1,16 @@
+﻿PASS  a segment with two tags was typed
+PASS  two Rights reach the tag
+PASS  the next Right steps over all of it
+PASS  and Left steps back over it
+PASS  Shift+Right selects the whole tag
+PASS  Shift+Left lets go of it
+PASS  Backspace after a tag removes all of it
+PASS  one Ctrl+Z brings it back
+PASS  Delete before a tag removes all of it
+PASS  and Ctrl+Z brings it back
+PASS  Delete before a letter removes the letter
+PASS  the tag is on screen
+PASS  a click in the tag puts the caret beside it, not in it
+PASS  typing there leaves the tag whole
+
+14 passed, 0 failed

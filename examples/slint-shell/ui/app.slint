@@ -6,7 +6,7 @@ import {
     DialogButtonKind, Viewport2D, Viewport3D, ShellCommands, ShellRuntime,
 } from "@jethaforge";
 // The globals and structs the Rust side drives.
-export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame } from "@jethaforge";
+export { EditorMark, MarkStyle, Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame } from "@jethaforge";
 
 export component AppWindow inherits WorkspaceShell {
     preferred-width: 1280px;
@@ -118,7 +118,7 @@ export component AppWindow inherits WorkspaceShell {
                     Label { x: 10px; text: "Right-click here for a context menu"; color: Theme.color.text-muted; }
                     TouchArea {
                         pointer-event(event) => {
-                            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
                                 root.context-menu(context-area.absolute-position.x + self.mouse-x, context-area.absolute-position.y + self.mouse-y);
                             }
                         }

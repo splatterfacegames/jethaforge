@@ -962,3 +962,249 @@ fn decorations_say_what_the_caret_is_in_and_can_be_activated() {
     type_text(&window, "!");
     assert_eq!(window.get_prose(), "The cat sat on teh mat [[note-1]]!");
 }
+
+#[test]
+fn spelling_suggestions_come_up_in_the_context_menu_and_fix_the_word() {
+    use crate::spell::{DictionaryChecker, SpellAction, SpellSession};
+    use std::rc::Rc;
+    let aff = "SET UTF-8\nTRY esianrtolcdugmphbyfvkwz\n";
+    let dic = "5\nthe\ncat\nsat\non\nmat\n";
+    let session = Rc::new(SpellSession::new(Box::new(DictionaryChecker::new("en-US", aff, dic).unwrap())));
+    let window = text_tools();
+    let text = "The cat sat on teh mat 猫";
+    window.set_prose(text.into());
+    let marks = session.marks(text);
+    assert_eq!(marks.iter().map(|mark| (mark.range.start, mark.range.end)).collect::<Vec<_>>(), [(15, 18)]);
+    window.set_decorations(crate::editor_marks!(&marks));
+    // The app fills the menu for the word the menu opens on.
+    let weak = window.as_weak();
+    let opening = session.clone();
+    window.on_context_opening(move |offset| {
+        let window = weak.unwrap();
+        let text = window.get_prose();
+        let items = opening.misspelling_at(&text, offset as usize).map(|range| opening.menu(&text[range])).unwrap_or_default();
+        window.set_context_items(crate::spell_menu!(&items));
+    });
+    window.invoke_focus_editor();
+    // On a correct word: only the editor's own items.
+    window.invoke_select(5, 5);
+    press(&window, Key::Menu);
+    settle();
+    assert_eq!(window.get_menu_offset(), 5);
+    assert!(ElementHandle::find_by_accessible_label(&window, "Undo").next().is_some());
+    assert!(ElementHandle::find_by_accessible_label(&window, "the").next().is_none());
+    press(&window, Key::Escape);
+    settle();
+    // On the misspelled one: its suggestions first.
+    window.invoke_select(16, 16);
+    press(&window, Key::Menu);
+    settle();
+    assert_eq!(window.get_menu_offset(), 16);
+    assert!(ElementHandle::find_by_accessible_label(&window, "the").next().is_some(), "the suggestion is offered");
+    assert!(ElementHandle::find_by_accessible_label(&window, "Ignore \u{201c}teh\u{201d}").next().is_some());
+    // The first item is the first suggestion: choose it.
+    press(&window, Key::Return);
+    settle();
+    let chosen = window.get_last_context().to_string();
+    assert_eq!(session.resolve(&chosen, 15..18), Some(SpellAction::Replace { range: 15..18, with: "the".into() }));
+    window.invoke_replace_range(15, 18, "the".into());
+    assert_eq!(window.get_prose(), "The cat sat on the mat 猫");
+    assert!(session.marks(&window.get_prose()).is_empty());
+    // One undo step puts the misspelling back.
+    window.invoke_undo();
+    assert_eq!(window.get_prose(), text);
+}
+
+#[test]
+fn an_atomic_mark_is_one_unit_for_the_caret_selection_and_deletion() {
+    use crate::marks::{Mark, MarkKind};
+    let window = text_tools();
+    let text = "ab{1}cd <b>x</b>";
+    window.set_prose(text.into());
+    let marks = vec![Mark::new(2..5, MarkKind::Tag, "{1}").atomic(), Mark::new(8..11, MarkKind::Tag, "<b>").atomic(), Mark::new(12..16, MarkKind::Tag, "</b>").atomic(), Mark::new(5..7, MarkKind::Glossary, "cd")];
+    window.set_decorations(crate::editor_marks!(&marks));
+    window.invoke_focus_editor();
+    let at = |anchor: i32, cursor: i32| {
+        window.invoke_select(anchor, cursor);
+        settle();
+        selection(&window)
+    };
+    // The arrow keys step over it.
+    assert_eq!(at(2, 2), (2, 2));
+    press(&window, Key::RightArrow);
+    assert_eq!(selection(&window), (5, 5), "Right crosses the tag in one step");
+    press(&window, Key::LeftArrow);
+    assert_eq!(selection(&window), (2, 2), "and Left crosses back");
+    // A caret put inside from elsewhere goes to the nearer edge.
+    assert_eq!(at(0, 0), (0, 0));
+    assert_eq!(at(3, 3), (2, 2));
+    assert_eq!(at(0, 0), (0, 0));
+    assert_eq!(at(4, 4), (5, 5));
+    // A mark that is not atomic can be entered.
+    assert_eq!(at(6, 6), (6, 6));
+    // A selection covers all of it or none.
+    assert_eq!(at(0, 0), (0, 0));
+    assert_eq!(at(0, 3), (0, 5), "a selection ending inside is extended over the tag");
+    assert_eq!(at(7, 7), (7, 7));
+    assert_eq!(at(7, 4), (7, 2), "also backwards");
+    assert_eq!(at(1, 1), (1, 1));
+    assert_eq!(at(3, 10), (2, 11), "and both ends are kept out");
+    assert_eq!(at(2, 2), (2, 2));
+    chord(&window, &[Key::Shift], Key::RightArrow);
+    assert_eq!(selection(&window), (2, 5), "Shift+Right selects the tag");
+    chord(&window, &[Key::Shift], Key::LeftArrow);
+    assert_eq!(selection(&window), (2, 2), "Shift+Left lets go of it");
+    // Backspace after it and Delete before it remove all of it, as one undo step.
+    assert_eq!(at(5, 5), (5, 5));
+    press(&window, Key::Backspace);
+    assert_eq!(window.get_prose(), "abcd <b>x</b>");
+    window.invoke_undo();
+    assert_eq!(window.get_prose(), text);
+    assert_eq!(at(8, 8), (8, 8));
+    press(&window, Key::Delete);
+    assert_eq!(window.get_prose(), "ab{1}cd x</b>");
+    window.invoke_undo();
+    assert_eq!(window.get_prose(), text);
+    // Beside ordinary text they delete one character.
+    assert_eq!(at(7, 7), (7, 7));
+    press(&window, Key::Backspace);
+    assert_eq!(window.get_prose(), "ab{1}c <b>x</b>");
+    window.invoke_undo();
+    // A jump to just inside a tag from beside it lands back on the near side: only an
+    // arrow key crosses.
+    assert_eq!(at(2, 2), (2, 2));
+    assert_eq!(at(3, 3), (2, 2), "a click just inside the near edge stays on that side");
+    assert_eq!(at(5, 5), (5, 5));
+    assert_eq!(at(4, 4), (5, 5));
+    // Word deletion stops at a tag instead of taking part of it.
+    window.set_prose("ab {1}cd ef".into());
+    let tagged = vec![Mark::new(3..6, MarkKind::Tag, "{1}").atomic()];
+    window.set_decorations(crate::editor_marks!(&tagged));
+    assert_eq!(at(2, 2), (2, 2));
+    chord(&window, &[Key::Control], Key::Delete);
+    assert_eq!(window.get_prose(), "ab{1}cd ef", "Ctrl+Delete takes the space and stops at the tag");
+    window.invoke_undo();
+    assert_eq!(at(8, 8), (8, 8));
+    chord(&window, &[Key::Control], Key::Backspace);
+    assert_eq!(window.get_prose(), "ab {1} ef", "Ctrl+Backspace takes the word and stops at the tag");
+    window.invoke_undo();
+    assert_eq!(window.get_prose(), "ab {1}cd ef");
+    // Every Backspace and Delete chord takes the tag whole.
+    assert_eq!(at(6, 6), (6, 6));
+    chord(&window, &[Key::Alt], Key::Backspace);
+    assert_eq!(window.get_prose(), "ab cd ef", "Option+Backspace after a tag");
+    window.invoke_undo();
+    assert_eq!(at(3, 3), (3, 3));
+    chord(&window, &[Key::Control, Key::Shift], Key::Delete);
+    assert_eq!(window.get_prose(), "ab cd ef", "Ctrl+Shift+Delete before a tag");
+    window.invoke_undo();
+    // New marks around the caret (the next segment was loaded) move it out.
+    window.set_prose("abcdef".into());
+    window.set_decorations(Default::default());
+    assert_eq!(at(3, 3), (3, 3));
+    window.set_prose("ab{1}cd".into());
+    window.invoke_select(3, 3);
+    let loaded = vec![Mark::new(2..5, MarkKind::Tag, "{1}").atomic()];
+    window.set_decorations(crate::editor_marks!(&loaded));
+    settle();
+    assert!(matches!(selection(&window), (2, 2) | (5, 5)), "the caret is beside the tag, not in it: {:?}", selection(&window));
+    // Typing beside a tag leaves it whole.
+    window.set_prose(text.into());
+    window.set_decorations(crate::editor_marks!(&marks));
+    assert_eq!(at(2, 2), (2, 2));
+    type_text(&window, "!");
+    assert_eq!(window.get_prose(), "ab!{1}cd <b>x</b>");
+}
+
+#[test]
+fn word_deletion_stops_at_atoms() {
+    use crate::marks::word_delete_stop;
+    let text = "ab {1}cd ef {2}";
+    let atoms = [(3, 6), (12, 15)];
+    assert_eq!(word_delete_stop(text, 2, true, atoms), Some(3));
+    assert_eq!(word_delete_stop(text, 0, true, atoms), Some(3), "within reach of the word after next");
+    assert_eq!(word_delete_stop(text, 6, true, atoms), None, "the next atom is two words away");
+    assert_eq!(word_delete_stop(text, 9, true, atoms), Some(12));
+    assert_eq!(word_delete_stop(text, 8, false, atoms), Some(6));
+    assert_eq!(word_delete_stop(text, 11, false, atoms), None, "a whole word lies between");
+    assert_eq!(word_delete_stop(text, 2, false, atoms), None);
+    assert_eq!(word_delete_stop("plain words here", 5, true, []), None);
+    // A paragraph break is not taken along.
+    let text = "word\n\n{1}";
+    assert_eq!(word_delete_stop(text, 0, true, [(6, 9)]), Some(4), "to the end of the line");
+    assert_eq!(word_delete_stop(text, 4, true, [(6, 9)]), Some(5), "then one break at a time");
+    let text = "{1}\n\nword";
+    assert_eq!(word_delete_stop(text, 9, false, [(0, 3)]), Some(5), "back to the start of the line");
+    assert_eq!(word_delete_stop(text, 5, false, [(0, 3)]), Some(4));
+}
+
+#[test]
+fn atom_lookup() {
+    use crate::marks::atom_at;
+    let atoms = [(2, 5), (8, 11)];
+    assert_eq!(atom_at(atoms, 3, 0), Some((2, 5)));
+    assert_eq!(atom_at(atoms, 2, 0), None);
+    assert_eq!(atom_at(atoms, 5, 0), None);
+    assert_eq!(atom_at(atoms, 5, -1), Some((2, 5)));
+    assert_eq!(atom_at(atoms, 8, 1), Some((8, 11)));
+    assert_eq!(atom_at(atoms, 8, -1), None);
+    assert_eq!(atom_at([(4, 4)], 4, 1), None, "an empty range is no atom");
+}
+
+#[test]
+fn a_right_click_inside_a_selection_reports_where_the_click_was() {
+    use slint::platform::PointerEventButton;
+    let window = text_tools();
+    window.set_prose("teh recieved".into());
+    window.invoke_focus_editor();
+    window.invoke_select(0, 12);
+    settle();
+    let field = ElementHandle::find_by_accessible_label(&window, "Scene text").next().expect("the editor's text field");
+    let origin = field.absolute_position();
+    let position = slint::LogicalPosition::new(origin.x + 2.0, origin.y + 6.0);
+    window.window().dispatch_event(WindowEvent::PointerMoved { position });
+    window.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Right });
+    window.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Right });
+    settle();
+    assert!(ElementHandle::find_by_accessible_label(&window, "Editor menu").next().is_some(), "the menu opened");
+    assert_eq!(selection(&window), (0, 12), "the selection is kept for Cut and Copy");
+    assert_eq!(window.get_menu_offset(), 0, "the offset is the click's, not the caret's at the other end");
+}
+
+#[test]
+fn backspace_removes_an_emoji_of_several_characters_whole() {
+    use crate::marks::emoji_start;
+    let flag = "\u{1F1EF}\u{1F1F5}";
+    let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+    let thumb = "\u{1F44D}\u{1F3FD}";
+    for emoji in [flag, family, thumb, "1\u{FE0F}\u{20E3}"] {
+        let text = format!("ab{emoji}");
+        assert_eq!(emoji_start(&text, text.len()), Some(2), "{emoji}");
+    }
+    // One character, a letter with an accent, plain text: the default is right.
+    assert_eq!(emoji_start("ab\u{1F600}", 6), None);
+    assert_eq!(emoji_start("abe\u{301}", 5), None);
+    assert_eq!(emoji_start("abc", 3), None);
+    assert_eq!(emoji_start("abc", 0), None);
+    assert_eq!(emoji_start("a\u{1F600}", 2), None, "not a character boundary");
+    // A zero-width joiner between Devanagari letters is not an emoji.
+    let conjunct = "\u{915}\u{94D}\u{200D}\u{937}\u{93F}";
+    assert_eq!(emoji_start(conjunct, conjunct.len()), None);
+
+    let window = text_tools();
+    let text = format!("ab{family}cd{flag}");
+    window.set_prose(text.as_str().into());
+    window.invoke_focus_editor();
+    let end = text.len() as i32;
+    window.invoke_select(end, end);
+    settle();
+    press(&window, Key::Backspace);
+    assert_eq!(window.get_prose(), format!("ab{family}cd"), "the flag goes whole");
+    press(&window, Key::Backspace);
+    assert_eq!(window.get_prose(), format!("ab{family}c"));
+    press(&window, Key::Backspace);
+    press(&window, Key::Backspace);
+    assert_eq!(window.get_prose(), "ab", "the family goes whole");
+    window.invoke_undo();
+    assert_eq!(window.get_prose(), format!("ab{family}"), "as one undo step");
+}

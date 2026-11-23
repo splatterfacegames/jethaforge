@@ -9,6 +9,12 @@ PASS  Enter commits the converted text at the caret, once
 PASS  the caret is after the committed text
 PASS  Ctrl+Z removes the committed text
 PASS  Esc cancels a composition without inserting anything
+PASS  after the caret has moved, the candidate list of Google Japanese Input opens on the second Space
+PASS  after the caret has moved, the candidate list is at the caret
+PASS  after the caret has moved, cancelling from the candidate list leaves nothing behind
+PASS  straight after switching to Japanese, the candidate list of Google Japanese Input opens on the second Space
+PASS  straight after switching to Japanese, the candidate list is at the caret
+PASS  straight after switching to Japanese, cancelling from the candidate list leaves nothing behind
 PASS  with the IME closed, the keys type Latin letters
 
-11 passed, 0 failed
+17 passed, 0 failed
