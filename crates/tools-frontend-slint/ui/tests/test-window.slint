@@ -86,12 +86,16 @@ export component DockTestWindow inherits WorkspaceShell {
 export component TextToolsTestWindow inherits WorkspaceShell {
     in-out property <string> prose <=> editor.text;
     in property <styled-text> prose-marks <=> editor.marks;
+    in property <string> prose-marks-text <=> editor.marks-text;
+    out property <bool> marks-visible: editor.marks-visible;
     in property <bool> show-marks <=> editor.show-marks;
     in property <styled-text> source;
     out property <int> cursor-offset: editor.cursor-offset;
     out property <int> anchor-offset: editor.anchor-offset;
     out property <length> scroll-y: editor.scroll-y;
     out property <bool> editor-focused: editor.has-focus;
+    out property <bool> composing: editor.composing;
+    out property <string> preedit: editor.preedit-text;
     in-out property <int> edits;
     in-out property <string> last-link;
     public function focus-editor() { editor.focus-input(); }

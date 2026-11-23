@@ -1,0 +1,145 @@
+Window "Text tools spike" [Window, Transform]
+  Custom ""
+  Text "Text tools spike"
+  Group "Application menus"
+    Button "File" [Invoke] (focusable)
+      Text "File"
+    Button "View" [Invoke] (focusable)
+      Text "View"
+    Button "Go" [Invoke] (focusable)
+      Text "Go"
+    Button "Segment" [Invoke] (focusable)
+      Text "Segment"
+  Group "Application tools"
+    Button "Search commands" [Invoke] (focusable)
+      Custom ""
+      Text "Search commands"
+      Text "Ctrl K"
+  Text "Scene"
+  Text "Ctrl+E focus · F8 next mark · F12 follow link · Ctrl+M marks"
+  Edit "Scene text" [Value, Text] (focusable, FOCUSED)
+    > TextPattern: 35186 UTF-16 units, starts "The harbour master ignored the weather glass. The tide repai..."
+    > selection/caret at UTF-16 offset 0, selected "", 1 bounding rectangle(s)
+    > line at caret: "The harbour master ignored the weather glass. The tide repaired what "
+    > word at caret: "The "
+    > supported selection: Single
+    > Value: 35186 UTF-16 units "The harbour master ignored the weather glass. The ..." readonly=False
+  Text "Segments"
+  Text "Ctrl+G focus · ↑↓ PgUp PgDn Home End · Enter edit · Ctrl+Enter confirm"
+  List "Segments, 50000 rows" [Selection]
+    ListItem "Segment 1, Translated: A stranger carried the lighthouse beam and did ..." [SelectionItem] (focusable)
+      Custom "1"
+      Custom "Translated"
+      Custom ""
+      Custom "「まだ帰ってこないの？」と彼女は小さな声で尋ねた。"
+    ListItem "Segment 2, Translated: 彼は答えず、窓の外のフェリーを見ていた。" [SelectionItem] (focusable)
+      Custom "2"
+      Custom "Translated"
+      Custom ""
+      Custom "The keeper remembered the letters from the mainland."
+    ListItem "Segment 3, Untranslated: The keeper followed what the keeper{1} had pr..." [SelectionItem] (focusable)
+      Custom "3"
+      Custom "Untranslated"
+      Custom ""
+      Custom ""
+      Custom "tag {1}"
+        Custom "{1}"
+      Custom "tag {2}"
+        Custom "{2}"
+    ListItem "Segment 4, Untranslated: The tide wrote down a boat that never arrived..." [SelectionItem] (focusable)
+      Custom "4"
+      Custom "Untranslated"
+      Custom ""
+      Custom ""
+    ListItem "Segment 5, Draft: ランプに火を入れるのは、いつも灯台守の仕事だった。" [SelectionItem] (focusable)
+      Custom "5"
+      Custom "Draft"
+      Custom ""
+      Custom "The tide waited for the last ferry of the season."
+    ListItem "Segment 6, Rejected: Every lamp in the village listened to what the ke..." [SelectionItem] (focusable)
+      Custom "6"
+      Custom "Rejected"
+      Custom ""
+      Custom "ランプに火を入れるのは、いつも灯台守の仕事だった。"
+    ListItem "Segment 7, Untranslated: Every lamp in the village wrote down three wi..." [SelectionItem] (focusable)
+      Custom "7"
+      Custom "Untranslated"
+      Custom ""
+      Custom ""
+    ListItem "Segment 8, Draft: 「まだ帰ってこないの？」{1}と彼女は小さな声で尋ねた。{2}" [SelectionItem] (focusable)
+      Custom "8"
+      Custom "Draft"
+      Custom ""
+      Custom "The harbour master followed a boat that never arrived while the gulls ..."
+      Custom "tag {1}, problem"
+        Custom "{1}"
+      Custom "tag {2}, problem"
+        Custom "{2}"
+    ListItem "Segment 9, Rejected: The harbour master repaired what the keeper had p..." [SelectionItem] (focusable)
+      Custom "9"
+      Custom "Rejected"
+      Custom ""
+      Custom "「まだ帰ってこないの？」と彼女は小さな声で尋ねた。"
+    ListItem "Segment 10, Rejected: The keeper carried a boat that never arrived and..." [SelectionItem] (focusable)
+      Custom "10"
+      Custom "Rejected"
+      Custom ""
+      Custom "「まだ帰ってこないの？」と彼女は小さな声で尋ねた。"
+    ListItem "Segment 11, Untranslated: ランプに火を入れるのは、いつも灯台守の仕事だった。" [SelectionItem] (focusable)
+      Custom "11"
+      Custom "Untranslated"
+      Custom ""
+      Custom ""
+    ListItem "Segment 12, Untranslated: Mara waited for a boat that never arrived." [SelectionItem] (focusable)
+      Custom "12"
+      Custom "Untranslated"
+      Custom ""
+      Custom ""
+    ListItem "Segment 13, Draft: A stranger wrote down the last ferry {1}of the seas..." [SelectionItem] (focusable)
+      Custom "13"
+      Custom "Draft"
+      Custom ""
+      Custom "霧が海から上がってくると、村は音を失った。{1}{2}"
+      Custom "tag {1}"
+        Custom "{1}"
+      Custom "tag {2}"
+        Custom "{2}"
+    ListItem "Segment 14, Translated: 「まだ帰ってこないの？」と彼女は小さな声で尋ねた。" [SelectionItem] (focusable)
+      Custom "14"
+      Custom "Translated"
+      Custom ""
+      Custom "A stranger repaired the names carved into the stair because someone ha..."
+    ListItem "Segment 15, Translated: The old lighthouse counted the lighthouse beam..." [SelectionItem] (focusable)
+      Custom "15"
+      Custom "Translated"
+      Custom ""
+      Custom "手紙は本土から届いたが、誰も封を切らなかった。"
+    ListItem "Segment 16, Reviewed: A stranger ignored the names carved into the sta..." [SelectionItem] (focusable)
+      Custom "16"
+      Custom "Reviewed"
+      Custom ""
+      Custom "彼は答えず、窓の外のフェリーを見ていた。"
+    ListItem "Segment 17, Translated: 港の人々は灯台の光を当たり前のものだと思っていた。" [SelectionItem] (focusable)
+      Custom "17"
+      Custom "Translated"
+      Custom ""
+      Custom "Her brother watched what the keeper had promised long after the others..."
+  Text "Target"
+  Text "Esc back to grid · Alt+↓ / Alt+↑ next / previous segment"
+  Edit "Target text" [Value, Text] (focusable)
+    > TextPattern: 25 UTF-16 units, starts "「まだ帰ってこないの？」と彼女は小さな声で尋ねた。"
+    > selection/caret at UTF-16 offset 0, selected "", 1 bounding rectangle(s)
+    > line at caret: "「まだ帰ってこないの？」と彼女は小さな声で尋ねた。"
+    > word at caret: "「"
+    > supported selection: Single
+    > Value: 25 UTF-16 units "「まだ帰ってこないの？」と彼女は小さな声で尋ねた。" readonly=False
+  Group "Application status"
+    Text "Scene: 6015 words"
+    Text "Caret 0"
+    Text "IME idle"
+    Text "Segment 1 of 50000"
+    Text "Marks on"
+
+elements visited: 129
+control types shown: Button=5, Custom=82, Edit=2, Group=3, List=1, ListItem=17, Text=18, Window=1
+UIA focused element: ControlType.Edit "Scene text"

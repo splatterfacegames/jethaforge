@@ -13,14 +13,20 @@ import { ShellRuntime } from "runtime.slint";
 /// at most `measure`, caret-following scroll, undo/redo, clipboard, IME
 /// composition and optional inline marks.
 ///
-/// Marks: set `marks` to the styled form of `text` and `show-marks`. Update
-/// `marks` in `edited` (same turn), or the old marks show until you do. While
-/// an IME composition is in progress the marks are hidden, because the
-/// composing text is not in `text` yet.
+/// Marks: set `marks` to the styled form of `text`, `marks-text` to the text
+/// it was built from, and `show-marks`. The marks are drawn only while
+/// `marks-text` equals `text`, so after an edit the plain text shows until
+/// the app has re-marked it: do that in `edited`, or later (debounced) for a
+/// long text. While an IME composition is in progress the marks are hidden
+/// too, because the composing text is not in `text` yet.
 export component ProseEditor inherits Rectangle {
     in-out property <string> text <=> input.text;
     /// `text` with its marks (`marks::styled`). Only shown with `show-marks`.
     in property <styled-text> marks;
+    /// The text `marks` was built from.
+    in property <string> marks-text;
+    /// Whether the marks are being drawn now.
+    out property <bool> marks-visible: root.overlay;
     in property <bool> show-marks: false;
     in property <bool> read-only: false;
     in property <bool> enabled: true;
@@ -76,7 +82,7 @@ export component ProseEditor inherits Rectangle {
     public function paste() { input.paste(); }
     public function scroll-to(y: length) { root.scroll-y = clamp(y, 0px, root.max-scroll); }
 
-    private property <bool> overlay: root.show-marks && !root.composing;
+    private property <bool> overlay: root.show-marks && !root.composing && root.marks-text == root.text;
     private property <length> bar: 10px;
     private property <length> column: max(40px, min(root.measure, root.width - 2 * root.content-padding - root.bar));
     private property <length> column-x: max(root.content-padding, (root.width - root.bar - root.column) / 2);

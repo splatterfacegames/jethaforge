@@ -60,7 +60,7 @@ import { WorkspaceShell, Panel, Label } from "@jethaforge";
 // The globals and structs the Rust side drives must be exported from the
 // root file. Export exactly these: `export *` would also export components
 // such as MenuBar, which this Slint revision can't generate as roots.
-export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption } from "@jethaforge";
+export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame } from "@jethaforge";
 
 export component AppWindow inherits WorkspaceShell {
     title-text: "Atelier";
@@ -314,6 +314,37 @@ status badge at the top right.
 
 `AboutDialog` already shows `AboutSlint`; an app that uses it shouldn't add
 its own.
+
+### Text tools
+
+For writing and translation tools (Byron, Housecat). These have no React
+counterpart. [docs/slint-text-tools.md](../../docs/slint-text-tools.md) has
+the measurements, the limits and the fork changes still wanted.
+
+- `ProseEditor`: a scrolling multi-line editor with word wrap, the view
+  following the caret, undo and redo, clipboard functions, the caret as a
+  UTF-8 byte offset, IME composition state and optional inline marks. Use it
+  wherever text can outgrow its box; `TextArea` clips and does not scroll.
+- `marks::{Mark, MarkKind, MarkColors, styled, mark_at, shift_marks}`: QA
+  squiggles, glossary hits, links and tags as byte ranges over plain text.
+  `styled()` builds the `styled-text` that `ProseEditor.marks` and
+  `MarkedText.text` draw. Set `ProseEditor.marks-text` to the text the marks
+  were built from: they are drawn only while it equals the editor's text.
+- `MarkedText`, `TagChip`, `StatusBadge` (`SegmentStatus`): the parts of a
+  segment grid row. The grid itself is the std-widgets `ListView` with a
+  `for` directly inside it and a `slint::Model` that builds rows on demand;
+  `examples/slint-text-tools` shows the pattern with 50,000 rows.
+
+**Shortcuts.** `Action::shortcut("Ctrl Enter")` is dispatched as well as
+shown: `WorkspaceShell` passes each key press to `ShellCommands.shortcut`
+before the focused element sees it, and the first enabled action with that
+shortcut runs (`shortcuts::KeyChord`). Parts are separated by spaces or `+`:
+`Ctrl`, `Alt`, `Shift`, `Cmd`/`Meta`, then one key (a character, `Enter`,
+`Esc`, `Tab`, `Space`, `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `PageUp`,
+`PageDown`, `Delete`, `Backspace`, `Insert`, `F1` to `F12`). Only chords with
+Ctrl, Alt or Meta, and function keys, are dispatched, so typing is never
+taken; nothing is dispatched while a dialog or the palette is open. Don't
+bind Ctrl+Z, Y, X, C, V or A, which text editing needs.
 
 ### Known differences from the React shell
 

@@ -581,12 +581,25 @@ fn marks_do_not_change_what_is_edited() {
     window.set_prose(text.into());
     window.set_prose_marks(styled(text, &[Mark::new(4..7, MarkKind::Glossary, "cat")], &colors));
     window.set_show_marks(true);
+    assert!(!window.get_marks_visible(), "marks without the text they were built from are not drawn");
+    window.set_prose_marks_text(text.into());
+    assert!(window.get_marks_visible());
     window.set_source(styled(text, &[Mark::new(8..11, MarkKind::Link, "marker-1")], &colors));
     window.invoke_focus_editor();
     settle();
     chord(&window, &[Key::Control], Key::End);
     type_text(&window, "!");
     assert_eq!(window.get_prose(), "The cat sat.!");
+    assert!(!window.get_marks_visible(), "stale marks are hidden, so the typed text is never covered");
+    let text = window.get_prose();
+    window.set_prose_marks(styled(&text, &[Mark::new(4..7, MarkKind::Glossary, "cat")], &colors));
+    window.set_prose_marks_text(text);
+    assert!(window.get_marks_visible());
+    // An IME composition hides them until it ends.
+    compose(&window, "に");
+    assert!(!window.get_marks_visible());
+    compose(&window, "");
+    assert!(window.get_marks_visible());
 }
 
 #[test]
@@ -622,4 +635,70 @@ fn action_shortcuts_run_from_inside_the_editor_and_typing_is_left_alone() {
     assert_eq!(window.modal_depth(), 1);
     ctrl(&window, "s");
     assert_eq!(log.borrow().len(), 3);
+}
+
+/// What the winit backend sends for `Ime::Preedit` and `Ime::Commit`.
+fn compose(window: &impl ComponentHandle, preedit: &str) {
+    use i_slint_core::input::{InternalKeyEvent, KeyEventType};
+    let event = InternalKeyEvent { event_type: KeyEventType::UpdateComposition, preedit_text: preedit.into(), preedit_selection: Some(preedit.len() as i32..preedit.len() as i32), ..Default::default() };
+    window.window().dispatch_event(WindowEvent::internal(event));
+    settle();
+}
+
+fn commit(window: &impl ComponentHandle, text: &str) {
+    use i_slint_core::input::{InternalKeyEvent, KeyEventType};
+    let mut key_event = i_slint_core::input::KeyEvent::default();
+    key_event.text = text.into();
+    let event = InternalKeyEvent { event_type: KeyEventType::CommitComposition, key_event, ..Default::default() };
+    window.window().dispatch_event(WindowEvent::internal(event));
+    settle();
+}
+
+#[test]
+fn ime_composition_stays_out_of_the_text_until_it_is_committed() {
+    // The events are synthesised: this covers Slint's composition handling and
+    // the editor's, not the Windows IME itself.
+    let window = text_tools();
+    window.invoke_focus_editor();
+    type_text(&window, "猫は");
+    compose(&window, "に");
+    compose(&window, "にほ");
+    compose(&window, "にほんご");
+    assert!(window.get_composing());
+    assert_eq!(window.get_preedit(), "にほんご");
+    assert_eq!(window.get_prose(), "猫は", "composing text is not in the document");
+    assert_eq!(window.get_edits(), 2, "and does not report an edit");
+    // The candidate window picks 日本語.
+    compose(&window, "日本語");
+    assert_eq!(window.get_prose(), "猫は");
+    commit(&window, "日本語");
+    assert!(!window.get_composing());
+    assert_eq!(window.get_preedit(), "");
+    assert_eq!(window.get_prose(), "猫は日本語");
+    assert_eq!(window.get_cursor_offset(), 15, "the caret is after the committed text");
+    assert_eq!(window.get_edits(), 3);
+    // Composing in the middle of text, then cancelling (an empty preedit).
+    press(&window, Key::LeftArrow);
+    compose(&window, "ご");
+    assert_eq!(window.get_prose(), "猫は日本語");
+    compose(&window, "");
+    assert!(!window.get_composing());
+    assert_eq!(window.get_prose(), "猫は日本語", "a cancelled composition leaves the text alone");
+    // Undo takes the committed word out, and with it the typing it continued:
+    // adjacent insertions are one undo step (docs/slint-text-tools.md).
+    ctrl(&window, "z");
+    assert_eq!(window.get_prose(), "");
+}
+
+#[test]
+fn tab_leaves_the_editor_and_shift_tab_comes_back() {
+    let window = text_tools();
+    window.invoke_focus_editor();
+    settle();
+    type_text(&window, "a");
+    press(&window, Key::Tab);
+    assert!(!window.get_editor_focused(), "Tab moves focus on; it is not typed");
+    assert_eq!(window.get_prose(), "a");
+    press(&window, Key::Backtab);
+    assert!(window.get_editor_focused(), "Shift+Tab returns to the editor");
 }
