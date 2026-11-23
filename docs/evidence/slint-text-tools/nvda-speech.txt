@@ -1,0 +1,75 @@
+﻿[the scene editor is announced] press ctrl+g ctrl+e
+    Segment grid, grouping, Arrow keys move between segments, Enter edits the target
+    Scene text, edit, The harbour master ignored the weather glass. The tide repaired what 
+[the first line is read] press ctrl+home
+    The harbour master ignored the weather glass. The tide repaired what 
+[moving by character reads the character] press right
+    English (not supported), h
+[moving by word reads the word arrived at] press ctrl+right
+    The 
+[moving by line reads the line] press down
+    the keeper had promised without saying a word about it. The tide 
+[a typed character is echoed] press ctrl+home, type 'q'
+    The harbour master ignored the weather glass. The tide repaired what 
+    q
+[a selection is read] press shift+left
+    q,  selected
+[delete the typed character] press backspace
+    blank
+    T,  unselected
+[the grid is announced] press ctrl+g
+    Segment grid, grouping, Arrow keys move between segments, Enter edits the target
+[the row arrived at is read] press down
+    Segment 2, translated: 彼は答えず、窓の外のフェリーを見ていた。
+[the next row is read with its status] press down
+    Segment 3, untranslated: The keeper followed what the keeper{1} had promised until the fog came in.{2}
+[Enter moves to the target editor] press enter
+    Target text, edit, Translation, blank
+[Esc returns to the grid] press esc
+    Segment grid, grouping, Arrow keys move between segments, Enter edits the target
+[confirming reads the next row] press ctrl+enter
+    Segment 4, untranslated: The tide wrote down a boat that never arrived.
+[the palette is announced as a dialog] press ctrl+k
+    Command palette, grouping, dialog
+    Search commands, edit, blank
+[typing in the palette is echoed] type 'theme'
+    t
+    h
+    e
+    m
+    e
+[the highlighted command is read] press down
+    theme
+    Toggle theme
+[Esc closes the palette] press esc
+    Segment grid, grouping, Arrow keys move between segments, Enter edits the target
+[a menu button is announced] focus 'File'
+    Application menus, grouping
+    File, button
+[Tab moves along the menu bar] press tab
+    View, button
+[Tab reaches the command search] press tab x3
+    Go, button
+    Segment, button
+    Application tools, grouping
+    Search commands, button
+[Tab enters the editor without selecting its text] press tab
+    Scene text, edit, The harbour master ignored the weather glass. The tide repaired what 
+[Shift+Tab goes back] press shift+tab
+    Application tools, grouping
+    Search commands, button
+[a menu opens on its first item, which is read] focus 'Go', press enter
+    Application menus, grouping
+    Go, button
+    Focus the scene editor
+    window
+[the highlighted menu item is read] press down
+    Focus the segment grid
+[Esc closes the menu] press esc
+    Go, button
+[jumping to a mark reads the marked text] press ctrl+e f8
+    Scene text, edit, The harbour master ignored the weather glass. The tide repaired what 
+    harbour master selected
+[a toast is read] press f12
+    Glossary under the caret: harbour master
+    Dismiss

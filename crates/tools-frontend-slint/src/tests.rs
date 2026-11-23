@@ -702,3 +702,43 @@ fn tab_leaves_the_editor_and_shift_tab_comes_back() {
     press(&window, Key::Backtab);
     assert!(window.get_editor_focused(), "Shift+Tab returns to the editor");
 }
+
+#[test]
+fn tabbing_into_the_editor_keeps_the_caret_instead_of_selecting_everything() {
+    let window = text_tools();
+    window.set_prose("First line\nSecond line".into());
+    window.invoke_focus_editor();
+    settle();
+    window.invoke_select(6, 6);
+    settle();
+    press(&window, Key::Tab);
+    assert!(!window.get_editor_focused());
+    press(&window, Key::Backtab);
+    settle();
+    assert!(window.get_editor_focused());
+    assert_eq!((window.get_anchor_offset(), window.get_cursor_offset()), (6, 6), "the caret is where it was left");
+    type_text(&window, "x");
+    assert_eq!(window.get_prose(), "First xline\nSecond line", "typing after Tab does not replace the text");
+    // Slint drops a selection when the focus leaves; the caret stays at its end.
+    window.invoke_select(0, 5);
+    settle();
+    press(&window, Key::Tab);
+    press(&window, Key::Backtab);
+    settle();
+    assert_eq!((window.get_anchor_offset(), window.get_cursor_offset()), (5, 5));
+}
+
+#[test]
+fn announcements_are_live_regions_named_by_their_text() {
+    let window = shell();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    window.set_commands(commands(log));
+    ctrl(&window, "k");
+    type_text(&window, "vect");
+    press(&window, Key::DownArrow);
+    // The highlighted command is exposed as a polite live region.
+    let announced = ElementHandle::find_by_accessible_label(&window, "Export SVG")
+        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Text))
+        .expect("the palette announces the highlighted command");
+    assert_eq!(announced.accessible_live_region(), Some(i_slint_backend_testing::AccessibleLiveness::Polite));
+}

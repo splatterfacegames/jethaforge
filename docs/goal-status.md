@@ -5,7 +5,11 @@ Housecat on the jethaForge Slint shell). This lane owns jethaForge: step 0
 (its part) and step 1 (the Slint text-tools spike), then shell gaps the app
 lanes report.
 
-- Branch: `slint/text-tools` (from `origin/main` `f46989f`)
+- Branches: `slint/text-tools` (merged as PR #66, main `f32c66f`), then
+  `tools/ui-harness`. Fork work is on `jethac/slint` branch
+  `text/undoable-insert-incremental-shaping`.
+- Build output goes to `D:\build\jethaforge\<name>` with `CARGO_TARGET_DIR`
+  (B: filled up on 2026-11-23).
 - Lane agent: `jethaforge`. Coordinator: the main session. Messages go through
   SendMessage (the agent-bus topic `6cd9e12930` was dropped on 2026-11-23
   because all lanes shared one MCP session; reclaim token for the name
@@ -37,9 +41,10 @@ add under `src/docking/`, `src/viewport/` and `src/preferences.rs` is
 byte-identical to the merged commit. `git cherry` still lists them only
 because the changed context gives a different patch id.
 
-Neither branch is on `origin` (they exist locally and on the `strix` remote).
-The local branches and their two worktrees under `.claude/worktrees/` are
-stale. They are left in place; deleting them needs the coordinator's OK.
+Neither branch was on `origin`. With the coordinator's OK (2026-11-23) the
+local branches `slint/docking-model`, `slint/viewport-math` and
+`worktree-agent-*` and their two worktrees under `.claude/worktrees/` were
+removed. The copies on the `strix` remote were left alone.
 
 ## Step 1: Slint text-tools spike
 
@@ -47,17 +52,18 @@ See `docs/slint-text-tools.md` for the write-up and verdict. Evidence and
 commands are in the sections below.
 
 Verdict: **go, with caveats** (2026-11-23). The caveats are typing cost on
-long text, the unchecked real IME and screen reader, and programmatic edits
-not being undoable.
+long text and programmatic edits not being undoable, both being fixed in the
+fork. The real IME and a real screen reader are now checked automatically
+(see "Automated IME and screen reader checks" below).
 
 | Checklist item (GOAL.md step 1) | State | Evidence |
 | --- | --- | --- |
 | Long-form prose editing | Measured; works, lags past about 2,000 words | `report.txt` editor phases, `typing-sweep.txt`, tests `prose_editor_*` |
-| IME, CJK, mixed scripts | Composition path tested with synthesised events; rendering checked; **real IME not checked** | tests `ime_composition_*`, `prose_editor_takes_mixed_scripts_*`, `spike-light.png` |
+| IME, CJK, mixed scripts | Real Microsoft Japanese IME driven by the harness: passes. Composition path also unit tested | `ime-scene.txt`, `ime-target.txt`, tests `ime_composition_*`, `prose_editor_takes_mixed_scripts_*` |
 | 50k-row segment grid with tag chips and status | Measured; works | `report.txt` grid phases |
 | Inline marks | Measured; overlay matches the plain text pixel for pixel | `report.txt` overlay lines, `marks.rs` tests |
 | Keyboard-first workflow | Tested; shortcut dispatch was missing and is fixed | tests `action_shortcuts_*`, `tab_leaves_*`, `shortcuts.rs` tests |
-| Windows accessibility | UIA tree dumped; **no screen reader run** | `uia-tree.txt` |
+| Windows accessibility | NVDA run by the harness: passes, one known gap (word movement). UIA tree dumped | `nvda.txt`, `nvda-speech.txt`, `uia-tree.txt` |
 | Write-up | Done | `docs/slint-text-tools.md` |
 | Shell fixes | Done on this branch | see "What the shell gained" in the write-up |
 
@@ -120,13 +126,38 @@ target/release/slint-text-tools-spike --hold 40 &
 powershell -NoProfile -ExecutionPolicy Bypass -File examples/slint-text-tools/tools/uia-dump.ps1 -ProcessId <pid> -MaxChildren 30
 ```
 
+### Automated IME and screen reader checks (2026-11-23)
+
+Jetha asked for the manual checklist to be replaced by tests. The harness is
+`tools/ui-harness` (PowerShell; README there). Preconditions found on this
+machine: Japanese (`ja`, layout 0411 with the Microsoft IME) was already in
+the user's language list, so nothing was installed and no administrator was
+needed; NVDA 2026.3.1 was downloaded from NV Access's GitHub release,
+its Authenticode signature checked (Valid, CN=NV Access Limited), and
+unpacked as a portable copy under `%LOCALAPPDATA%\ui-harness\nvda`.
+
+```text
+$ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-harness/checks/run-spike-checks.ps1 \
+      -Exe D:\build\jethaforge\tools-frontend-slint\release\slint-text-tools-spike.exe
+== Japanese IME, scene editor     17 passed, 0 failed
+== Japanese IME, target editor    11 passed, 0 failed
+== NVDA                           43 passed, 0 failed   (1 known gap: word movement)
+0 check(s) failed in total
+```
+
+The first NVDA run failed on real defects, which are fixed on the branch:
+the grid, the palette and the menus said nothing as the highlight moved
+(`Announcement`), and Tab into an editor selected its whole text
+(`ProseEditor`). After the fixes: `cargo test --workspace --locked` 181
+passed; the run above.
+
 ### Not done, and why
 
-- **Real IME and screen reader checks.** They need a person at the keyboard.
-  The steps are in "Manual checks for Jetha" in the write-up.
-- **Fork changes** (incremental paragraph shaping, an undoable insert
-  function, finer undo steps, text decorations). `jethac/slint` is outside
-  this lane's repo; none was attempted. They are specified in the write-up.
+- **Parts of the old manual list with no automated check yet:** the IME
+  candidate window's position, reconversion, Chinese and Korean input, emoji
+  and combining sequences, Narrator and JAWS. See the write-up.
+- **Fork changes** beyond the two in progress (finer undo steps, text
+  decorations, Windows word movement). Specified in the write-up.
 - **Variable-height grid rows, atomic tags, spell checking, find and
   replace, an editor context menu.** Listed as gaps; to be built when an app
   lane asks.
@@ -138,14 +169,16 @@ Shell gaps reported by `byron` and `housecat` are implemented here as PRs.
 | Request | From | State |
 | --- | --- | --- |
 | Consumer builds fail unless they use this crate's lockfile; pin the fragile versions or document it | housecat | Answered and documented (crate README, "Depending on the crate from another repository"). Cause: a lockfile shared with Tauri pairs `prettyplease` 0.2 with `syn` 3 under `bindgen`, and splits the `windows` version under `wgpu-hal`. Not fixable by pins in this crate. Evidence: a scratch standalone consumer with no lockfile ran `cargo build` to `Finished` on Windows; `bindgen` 0.73.2 alone compiles with prettyplease 0.3.0 + syn 3.0.10 and with 0.2.37 + 2.0.119, and fails with 0.2.37 + 3.0.10. |
-| Insert at the caret that keeps undo | housecat | Noted; needs a `jethac/slint` change; waiting on the coordinator. |
+| Insert at the caret that keeps undo (`replace-selection`, `replace-range`) | housecat, byron | Written and tested in the fork branch; reaches the apps with the repin PR. |
+| Typing lag on long scenes; inputs for the fix (scene sizes, one long paragraph, CJK) | byron | Paragraph reuse written and unit tested in the fork branch; typing sweep before and after still to run. |
+| Toast text wraps in the middle of a word | byron | Fixed on `tools/ui-harness` (`ToastCard` used char-wrap). |
+| `Label` has no wrap; subtle danger and warning tokens or a banner | byron | README note added; tokens or `Banner` not started. |
 | Deleting an inline tag as one unit | housecat | Noted; shell work in `ProseEditor`; not started, wanted before Housecat's editor slice. |
 
 ## Pull requests
 
 | PR | Branch | State |
 | --- | --- | --- |
-| [#66](https://github.com/splatterfacegames/jethaforge/pull/66) | `slint/text-tools` | Open, CI green on `b5d03a5` (all five jobs, including the Linux "Slint shell" job). Not merged; merging needs the coordinator's OK. |
+| [#66](https://github.com/splatterfacegames/jethaforge/pull/66) | `slint/text-tools` | Merged 2026-11-23 with the coordinator's OK, CI green on all five jobs. Main is `f32c66fa7da728abe58bead6c12b682ee2d779b0`; the branch is deleted. |
 
-Apps pin the shell by git revision. Until #66 merges, pin the tip of
-`slint/text-tools`; the verdict message to the lanes names the exact commit.
+Apps pin the shell by git revision: main `f32c66f` or later.

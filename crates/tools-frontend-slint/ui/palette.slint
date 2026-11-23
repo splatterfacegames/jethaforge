@@ -3,7 +3,7 @@
 import { Theme } from "theme/theme.slint";
 import { Icon, Icons } from "icons.slint";
 import { Label, FontMetrics, TextPlacement } from "text.slint";
-import { IconButton, FitScrollArea } from "primitives.slint";
+import { IconButton, FitScrollArea, Announcement } from "primitives.slint";
 import { ShellRuntime } from "runtime.slint";
 import { ShellCommands, ShellAction } from "commands.slint";
 
@@ -126,6 +126,11 @@ export component CommandPalette {
                     accessible-description: "dialog";
                     clip: true;
                     TouchArea { }
+                    // The arrow keys move a highlight, not the focus, which stays in the
+                    // search field: the highlighted command is announced instead.
+                    Announcement {
+                        text: root.active-id == "" ? "" : ShellRuntime.find-action(root.actions, root.active-id).label;
+                    }
                     VerticalLayout {
                         padding: 1px;
                         search := HorizontalLayout {

@@ -40,6 +40,20 @@ export component ButtonFocus inherits FocusScope {
     }
 }
 
+/// Something for a screen reader to say that is not the focused element's own
+/// name: the row a keyboard-driven list has moved to, the option highlighted in
+/// a popup, a finding. Whenever `text` changes it is announced (a live region);
+/// nothing is drawn. `assertive` interrupts what is being spoken.
+export component Announcement inherits Rectangle {
+    in property <string> text;
+    in property <bool> assertive: false;
+    width: 1px;
+    height: 1px;
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    accessible-live-region: self.assertive ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
+}
+
 /// `.atelier-icon-button`: 28x28, transparent, surface-hover on hover.
 export component IconButton inherits Rectangle {
     in property <image> icon;
