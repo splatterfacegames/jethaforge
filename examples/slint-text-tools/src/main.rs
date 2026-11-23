@@ -154,15 +154,13 @@ impl App {
     pub fn remark_scene(&self, text: &str) {
         let started = Instant::now();
         let found = data::find_marks(text);
-        self.window.set_scene_marks(marks::styled(text, &found, &self.colors()));
-        self.window.set_scene_marks_text(text.into());
+        self.window.set_scene_decorations(tools_frontend_slint::editor_marks!(&found));
         *self.scene_marks.borrow_mut() = found;
         self.last_mark_time.set(started.elapsed());
     }
 
     fn remark_target(&self, text: &str) {
-        self.window.set_target_marks(marks::styled(text, &data::find_marks(text), &self.colors()));
-        self.window.set_target_marks_text(text.into());
+        self.window.set_target_decorations(tools_frontend_slint::editor_marks!(&data::find_marks(text)));
     }
 
     fn load_target(&self, index: usize) {
@@ -310,6 +308,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
             app.remark_target(&text);
+        }
+    });
+    let weak = Rc::downgrade(&app);
+    window.on_mark_activated(move |target| {
+        if let Some(app) = weak.upgrade() {
+            app.toasts.info(format!("Activated: {target}"));
         }
     });
     let weak = Rc::downgrade(&app);

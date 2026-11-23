@@ -13,6 +13,10 @@
         @{ Name = 'a selection is read'; Press = 'shift+left'; Expect = 'q', 'selected' }
         @{ Name = 'delete the typed character'; Press = 'backspace' }
 
+        # Decorations: the mark the caret enters is announced.
+        @{ Name = 'caret to the start again'; Press = 'ctrl+home' }
+        @{ Name = 'entering a glossary term announces it'; Press = 'right'; Times = 5; Expect = 'Glossary: harbour master' }
+
         # Find and the context menu.
         @{ Name = 'the find field is announced'; Press = 'ctrl+home', 'ctrl+f'; Expect = 'Find', 'edit' }
         @{ Name = 'typing a query is echoed and the match count is read'; Type = 'keeper'; Expect = 'r', ' of 7' }

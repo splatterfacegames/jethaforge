@@ -375,6 +375,22 @@ the measurements, the limits and the fork changes still wanted.
   `replace-range(start, end, text)`: each is one undoable step that leaves
   the caret after the inserted text and calls `edited`. Assigning `text`
   loads a new document and clears the undo history.
+- **Decorations** are how an editor marks ranges of its text:
+  `ProseEditor.decorations: [EditorMark]`, each a byte range with a
+  `MarkStyle` (`squiggle` and `warning`: wavy underlines; `glossary` and
+  `link`: straight underlines; `highlight`: a translucent background; `tag`:
+  a bordered box), a `label` and a `target`. They are drawn from the text's
+  own layout, so they follow every edit, wrap and scroll, and only the ones
+  on screen cost anything. Resting the pointer on one shows its label. When
+  the caret enters one, `caret-mark` is its label and a screen reader is
+  told it. A click on an `interactive` one (a link) calls
+  `mark-activated(target)`; `activate-mark()` does the same from the
+  keyboard for the one under the caret. Build the list in Rust with
+  `tools_frontend_slint::editor_marks!(&marks)`, and export `EditorMark` and
+  `MarkStyle` from the app's root `.slint` file. Update it in `edited`.
+  The older `marks` + `marks-text` + `show-marks` (a `StyledText` under the
+  text) still works but costs a second layout of the text and can only
+  underline; prefer decorations.
 - `marks::{Mark, MarkKind, MarkColors, styled, mark_at, shift_marks}`: QA
   squiggles, glossary hits, links and tags as byte ranges over plain text.
   `styled()` builds the `styled-text` that `ProseEditor.marks` and

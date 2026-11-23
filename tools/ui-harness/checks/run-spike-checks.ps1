@@ -30,6 +30,10 @@ Write-Host "`n== Find, replace and the context menu"
 & (Join-Path $PSScriptRoot 'spike-editor.ps1') -Exe $Exe -ReportPath (Join-Path $OutDirectory 'editor.txt')
 $failed += $LASTEXITCODE
 
+Write-Host "`n== Decorations: hover, click, the mark under the caret"
+& (Join-Path $PSScriptRoot 'spike-marks.ps1') -Exe $Exe -ReportPath (Join-Path $OutDirectory 'marks.txt')
+$failed += $LASTEXITCODE
+
 Write-Host "`n== NVDA"
 & (Join-Path $harness 'Test-Nvda.ps1') -Exe $Exe -Arguments $arguments -Steps (Join-Path $PSScriptRoot 'spike-nvda.psd1') -WorkDirectory $WorkDirectory -ReportPath (Join-Path $OutDirectory 'nvda.txt')
 $failed += $LASTEXITCODE
