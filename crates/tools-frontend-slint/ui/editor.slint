@@ -8,6 +8,44 @@
 import { Theme } from "theme/theme.slint";
 import { Label } from "text.slint";
 import { ShellRuntime } from "runtime.slint";
+import { MenuEntry, MenuItemKind } from "commands.slint";
+import { ContextMenu } from "menus.slint";
+import { SearchInput } from "palette.slint";
+import { ButtonFocus, FocusRing, Announcement } from "primitives.slint";
+
+/// A small text button of the find bar; `checkable` ones are toggles.
+component FindButton inherits Rectangle {
+    in property <string> text;
+    in property <string> label;
+    in property <bool> checkable;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 22px;
+    width: max(24px, caption.preferred-width + 12px);
+    border-radius: 3px;
+    border-width: self.checked ? 1px : 0px;
+    border-color: Theme.color.accent;
+    background: self.checked ? Theme.color.accent-subtle : touch.has-hover && self.enabled ? Theme.color.surface-hover : transparent;
+    opacity: self.enabled ? 1 : 0.5;
+    accessible-role: button;
+    accessible-label: self.label;
+    accessible-checkable: self.checkable;
+    accessible-checked: self.checked;
+    accessible-enabled: self.enabled;
+    accessible-action-default => { if (self.enabled) { self.clicked(); } }
+    forward-focus: focus;
+    focus := ButtonFocus {
+        enabled: root.enabled;
+        activated => { root.clicked(); }
+    }
+    caption := Label { text: root.text; font-size: 11px; horizontal-alignment: center; accessible-role: none; }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+    if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
+}
 
 /// A scrolling multi-line editor for prose: word wrap, a centred column of
 /// at most `measure`, caret-following scroll, undo/redo, clipboard, IME
@@ -52,6 +90,28 @@ export component ProseEditor inherits Rectangle {
     out property <length> content-height: flick.content-height;
     out property <length> visible-height: flick.height;
 
+    /// App items for the context menu (right click, the Menu key, Shift+F10),
+    /// shown above the editor's own Undo, Redo, Cut, Copy, Paste, Select all
+    /// and Find. Choosing one calls `context-action` with its `action-id`.
+    in property <[MenuEntry]> context-items;
+    callback context-action(action-id: string);
+    /// The find bar (Ctrl+F, Ctrl+H for replace). The app may open it and set
+    /// the query; the editor does the searching.
+    in-out property <bool> find-open: false;
+    in-out property <bool> find-replace-open: false;
+    in-out property <string> find-query;
+    in-out property <string> find-replacement;
+    in-out property <bool> find-match-case: false;
+    in-out property <bool> find-regex: false;
+    /// How many matches the query has, and which one is selected (-1: none).
+    out property <int> find-count: 0;
+    out property <int> find-index: -1;
+    out property <string> find-status: self.find-error != "" ? self.find-error
+        : self.find-query == "" ? ""
+        : self.find-note != "" ? self.find-note
+        : self.find-count == 0 ? "No results"
+        : (self.find-index + 1) + " of " + self.find-count;
+
     callback edited(text: string);
     /// Keys the editor has not handled yet; return `accept` to take one.
     callback key-pressed(event: KeyEvent) -> EventResult;
@@ -59,8 +119,17 @@ export component ProseEditor inherits Rectangle {
     callback cursor-moved();
 
     public function focus-input() { input.focus(); }
-    public function set-selection-offsets(anchor: int, focus: int) { input.set-selection-offsets(anchor, focus); }
-    public function select-all() { input.select-all(); }
+    public function set-selection-offsets(anchor: int, focus: int) {
+        input.set-selection-offsets(anchor, focus);
+        // A selection made from code is kept when the focus comes back (see `focused`).
+        self.parked-anchor = input.anchor-position-byte-offset;
+        self.parked-cursor = input.cursor-position-byte-offset;
+    }
+    public function select-all() {
+        input.select-all();
+        self.parked-anchor = input.anchor-position-byte-offset;
+        self.parked-cursor = input.cursor-position-byte-offset;
+    }
     public function clear-selection() { input.clear-selection(); }
     public function undo() { input.undo(); }
     public function redo() { input.redo(); }
@@ -94,6 +163,101 @@ export component ProseEditor inherits Rectangle {
     public function paste() { input.paste(); }
     public function scroll-to(y: length) { root.scroll-y = clamp(y, 0px, root.max-scroll); }
 
+    /// Opens the find bar (with the replace row when `replace`) and searches
+    /// for the selection when it is a short piece of one line.
+    public function open-find(replace: bool) {
+        self.find-open = true;
+        self.find-replace-open = replace && !self.read-only;
+        self.picked = ShellRuntime.byte-slice(input.text, self.selection-start, self.selection-end);
+        if (self.picked != "" && ShellRuntime.byte-length(self.picked) <= 200 && !ShellRuntime.contains-text(self.picked, "\n")) {
+            self.find-query = self.picked;
+        }
+        // The TextInput drops its selection when it loses the focus, so the focus moves
+        // first and the match is selected after.
+        self.find-origin = self.selection-start;
+        find-field.focus-input();
+        find-field.select-all();
+        self.find-go(self.find-origin, 1);
+    }
+    public function close-find() {
+        self.find-open = false;
+        input.focus();
+    }
+    /// Selects the next or the previous match, wrapping at the ends.
+    public function find-next() { self.find-go(self.selection-end, 1); }
+    public function find-previous() { self.find-go(self.selection-start, -1); }
+    /// Replaces the selected match and goes to the next one. If no match is
+    /// selected it only goes to the next one.
+    public function replace-current() {
+        if (self.read-only || self.find-query == "") { return; }
+        self.found = ShellRuntime.find-step(input.text, self.find-query, self.find-match-case, self.find-regex, self.selection-start, 1);
+        if (self.found.length == 4 && self.found[0] == self.selection-start && self.found[1] == self.selection-end && self.found[0] >= 0) {
+            input.replace-range(self.found[0], self.found[1],
+                ShellRuntime.find-replacement(input.text, self.find-query, self.find-match-case, self.find-regex, self.found[0], self.found[1], self.find-replacement));
+        }
+        self.find-next();
+    }
+    /// Replaces every match. It is one step of the undo history.
+    public function replace-all() {
+        if (self.read-only || self.find-query == "") { return; }
+        self.found = ShellRuntime.find-step(input.text, self.find-query, self.find-match-case, self.find-regex, 0, 1);
+        if (self.found.length != 4 || self.found[3] == 0) { return; }
+        self.replaced-count = self.found[3];
+        self.caret-before-replace = self.selection-start;
+        input.replace-range(0, ShellRuntime.byte-length(input.text),
+            ShellRuntime.find-replace-all(input.text, self.find-query, self.find-match-case, self.find-regex, self.find-replacement));
+        // The caret would be left at the end of the text: put it back near where it was.
+        self.set-selection-offsets(self.caret-before-replace, self.caret-before-replace);
+        self.find-count = 0;
+        self.find-index = -1;
+        self.find-note = "Replaced " + self.replaced-count;
+    }
+    function find-go(from: int, direction: int) {
+        self.find-note = "";
+        self.found = ShellRuntime.find-step(input.text, self.find-query, self.find-match-case, self.find-regex, from, direction);
+        if (self.found.length == 4) {
+            self.find-count = self.found[3];
+            self.find-index = self.found[2];
+            if (self.found[0] >= 0) { self.set-selection-offsets(self.found[0], self.found[1]); }
+        }
+    }
+    function run-context(action-id: string) {
+        if (action-id == "editor.undo") { self.undo(); }
+        else if (action-id == "editor.redo") { self.redo(); }
+        else if (action-id == "editor.cut") { self.cut(); }
+        else if (action-id == "editor.copy") { self.copy(); }
+        else if (action-id == "editor.paste") { self.paste(); }
+        else if (action-id == "editor.select-all") { self.select-all(); }
+        else if (action-id == "editor.find") { self.open-find(false); }
+        else { self.context-action(action-id); }
+    }
+    /// Shows the context menu at a point of the window.
+    public function show-context-menu(x: length, y: length) { menu.show(x, y); }
+
+    private property <int> selection-start: min(input.cursor-position-byte-offset, input.anchor-position-byte-offset);
+    private property <int> selection-end: max(input.cursor-position-byte-offset, input.anchor-position-byte-offset);
+    private property <[int]> found;
+    private property <int> find-origin;
+    private property <string> picked;
+    private property <string> find-note;
+    private property <string> find-error: ShellRuntime.find-error(self.find-query, self.find-match-case, self.find-regex);
+    private property <int> replaced-count;
+    private property <int> caret-before-replace;
+    // The caret inside the TextInput, for a context menu opened from the keyboard.
+    private property <length> caret-x;
+    private property <length> caret-y;
+    private property <[MenuEntry]> standard-items: [
+        { kind: MenuItemKind.action, key: "editor/undo", action-id: "editor.undo", label: "Undo", shortcut: "Ctrl Z", enabled: !root.read-only },
+        { kind: MenuItemKind.action, key: "editor/redo", action-id: "editor.redo", label: "Redo", shortcut: "Ctrl Y", enabled: !root.read-only },
+        { kind: MenuItemKind.separator, key: "editor/separator-1" },
+        { kind: MenuItemKind.action, key: "editor/cut", action-id: "editor.cut", label: "Cut", shortcut: "Ctrl X", enabled: !root.read-only && input.has-selection },
+        { kind: MenuItemKind.action, key: "editor/copy", action-id: "editor.copy", label: "Copy", shortcut: "Ctrl C", enabled: input.has-selection },
+        { kind: MenuItemKind.action, key: "editor/paste", action-id: "editor.paste", label: "Paste", shortcut: "Ctrl V", enabled: !root.read-only },
+        { kind: MenuItemKind.separator, key: "editor/separator-2" },
+        { kind: MenuItemKind.action, key: "editor/select-all", action-id: "editor.select-all", label: "Select all", shortcut: "Ctrl A", enabled: true },
+        { kind: MenuItemKind.action, key: "editor/find", action-id: "editor.find", label: "Find", shortcut: "Ctrl F", enabled: true },
+    ];
+
     private property <bool> overlay: root.show-marks && !root.composing && root.marks-text == root.text;
     private property <length> bar: 10px;
     private property <length> column: max(40px, min(root.measure, root.width - 2 * root.content-padding - root.bar));
@@ -119,27 +283,9 @@ export component ProseEditor inherits Rectangle {
         content-height: max(self.height, input.preferred-height + 2 * root.content-padding);
         changed content-y => { root.scroll-y = -self.content-y; }
 
-        // Clicks beside or below the text focus the editor.
-        TouchArea {
-            width: flick.content-width;
-            height: flick.content-height;
-            enabled: root.enabled;
-            mouse-cursor: MouseCursor.text;
-            pointer-event(event) => { if (event.kind == PointerEventKind.down) { input.focus(); } }
-        }
-        if root.text == "" && !root.composing && root.placeholder != "": Text {
-            x: root.column-x;
-            y: root.content-padding;
-            width: root.column;
-            text: root.placeholder;
-            color: Theme.color.text-muted;
-            font-family: root.font-family;
-            font-size: root.font-size;
-            wrap: word-wrap;
-            accessible-role: none;
-        }
         // The visible glyphs when marks are on; the TextInput above it then
-        // draws only the caret and the selection.
+        // draws only the caret and the selection. It sits under the pointer area
+        // because a StyledText takes every pointer event that reaches it.
         if root.overlay: StyledText {
             x: root.column-x;
             y: root.content-padding;
@@ -151,43 +297,93 @@ export component ProseEditor inherits Rectangle {
             link-color: root.link-color;
             accessible-role: none;
         }
-        input := TextInput {
-            x: root.column-x;
-            y: root.content-padding;
-            width: root.column;
-            height: max(self.preferred-height, flick.height - 2 * root.content-padding);
+        // The text is inside this area, so what the TextInput does not take (clicks beside or
+        // below the text, the right button, pointer movement) arrives here.
+        area := TouchArea {
+            width: flick.content-width;
+            height: flick.content-height;
             enabled: root.enabled;
-            read-only: root.read-only;
-            single-line: false;
-            wrap: TextWrap.word-wrap;
-            color: root.overlay ? transparent : Theme.color.text;
-            // Translucent, so the styled glyphs below stay readable.
-            selection-background-color: Theme.color.accent.with-alpha(0.28);
-            selection-foreground-color: root.overlay ? transparent : Theme.color.text;
-            font-family: root.font-family;
-            font-size: root.font-size;
-            page-height: flick.height;
-            accessible-label: root.label;
-            accessible-placeholder-text: root.placeholder;
-            edited => { root.edited(self.text); }
-            key-pressed(event) => {
-                if (root.key-pressed(event) == EventResult.accept) { return accept; }
-                // Slint redoes with Ctrl+Y on Windows and Ctrl+Shift+Z elsewhere; take both.
-                if (event.modifiers.control && !event.modifiers.alt && !root.read-only
-                    && ((event.modifiers.shift && (event.text == "z" || event.text == "Z")) || (!event.modifiers.shift && (event.text == "y" || event.text == "Y")))) {
-                    root.redo();
-                    return accept;
+            mouse-cursor: MouseCursor.text;
+            // The TextInput takes left clicks on the text; everything else lands here.
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    input.focus();
+                    if (event.button == PointerEventButton.right) {
+                        root.show-context-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                    }
                 }
-                reject
             }
-            cursor-position-changed(position) => {
-                // `position` is the caret's top left inside the TextInput.
-                if (position.y + self.y + flick.content-y < 0px) {
-                    flick.content-y = -max(0px, position.y + self.y - root.content-padding);
-                } else if (position.y + self.y + root.caret-line + flick.content-y > flick.height) {
-                    flick.content-y = -min(root.max-scroll, position.y + self.y + root.caret-line + root.content-padding - flick.height);
+            if root.text == "" && !root.composing && root.placeholder != "": Text {
+                x: root.column-x;
+                y: root.content-padding;
+                width: root.column;
+                text: root.placeholder;
+                color: Theme.color.text-muted;
+                font-family: root.font-family;
+                font-size: root.font-size;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+            input := TextInput {
+                x: root.column-x;
+                y: root.content-padding;
+                width: root.column;
+                height: max(self.preferred-height, flick.height - 2 * root.content-padding);
+                enabled: root.enabled;
+                read-only: root.read-only;
+                single-line: false;
+                wrap: TextWrap.word-wrap;
+                color: root.overlay ? transparent : Theme.color.text;
+                // Translucent, so the styled glyphs below stay readable.
+                selection-background-color: Theme.color.accent.with-alpha(0.28);
+                selection-foreground-color: root.overlay ? transparent : Theme.color.text;
+                font-family: root.font-family;
+                font-size: root.font-size;
+                page-height: flick.height;
+                accessible-label: root.label;
+                accessible-placeholder-text: root.placeholder;
+                edited => { root.edited(self.text); }
+                key-pressed(event) => {
+                    if (root.key-pressed(event) == EventResult.accept) { return accept; }
+                    if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && (event.text == "f" || event.text == "F")) {
+                        root.open-find(false);
+                        return accept;
+                    }
+                    if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && (event.text == "h" || event.text == "H")) {
+                        root.open-find(true);
+                        return accept;
+                    }
+                    if (event.text == Key.F3 && root.find-query != "") {
+                        if (event.modifiers.shift) { root.find-previous(); } else { root.find-next(); }
+                        return accept;
+                    }
+                    if (event.text == Key.Escape && root.find-open) {
+                        root.find-open = false;
+                        return accept;
+                    }
+                    if (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) {
+                        root.show-context-menu(self.absolute-position.x + root.caret-x, self.absolute-position.y + root.caret-y + root.caret-line);
+                        return accept;
+                    }
+                    // Slint redoes with Ctrl+Y on Windows and Ctrl+Shift+Z elsewhere; take both.
+                    if (event.modifiers.control && !event.modifiers.alt && !root.read-only
+                        && ((event.modifiers.shift && (event.text == "z" || event.text == "Z")) || (!event.modifiers.shift && (event.text == "y" || event.text == "Y")))) {
+                        root.redo();
+                        return accept;
+                    }
+                    reject
                 }
-                root.cursor-moved();
+                cursor-position-changed(position) => {
+                    // `position` is the caret's top left inside the TextInput.
+                    root.caret-x = position.x;
+                    root.caret-y = position.y;
+                    if (position.y + self.y + flick.content-y < 0px) {
+                        flick.content-y = -max(0px, position.y + self.y - root.content-padding);
+                    } else if (position.y + self.y + root.caret-line + flick.content-y > flick.height) {
+                        flick.content-y = -min(root.max-scroll, position.y + self.y + root.caret-line + root.content-padding - flick.height);
+                    }
+                    root.cursor-moved();
+                }
             }
         }
     }
@@ -214,6 +410,133 @@ export component ProseEditor inherits Rectangle {
                 }
             }
         }
+    }
+    // The find bar, over the top right corner of the text.
+    find-bar := Rectangle {
+        visible: root.find-open;
+        x: root.width - self.width - root.bar - 8px;
+        y: 8px;
+        width: min(460px, root.width - root.bar - 16px);
+        height: find-layout.preferred-height;
+        background: Theme.color.surface-raised;
+        border-width: 1px;
+        border-color: Theme.color.border-strong;
+        border-radius: Theme.radius;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: Theme.color.shadow;
+        accessible-role: groupbox;
+        accessible-label: "Find and replace";
+        // Clicks on the bar stay on the bar.
+        TouchArea { }
+        Announcement { text: root.find-open ? root.find-status : ""; }
+        FocusScope {
+            // Seen before the fields: Enter and F3 step, Esc closes.
+            capture-key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    root.close-find();
+                    return accept;
+                }
+                if (event.text == Key.F3 || (event.text == Key.Return && find-field.has-focus)) {
+                    if (event.modifiers.shift) { root.find-previous(); } else { root.find-next(); }
+                    return accept;
+                }
+                if (event.text == Key.Return && replace-field.has-focus) {
+                    // Ctrl+Alt+Enter, as in VS Code: Ctrl+Enter is too often an app's own shortcut.
+                    if (event.modifiers.control && event.modifiers.alt) { root.replace-all(); } else { root.replace-current(); }
+                    return accept;
+                }
+                reject
+            }
+            find-layout := VerticalLayout {
+                padding: 6px;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 4px;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 24px;
+                        border-width: 1px;
+                        border-color: root.find-error != "" ? Theme.color.danger : Theme.color.border;
+                        border-radius: 3px;
+                        background: Theme.color.surface;
+                        find-field := SearchInput {
+                            x: 6px;
+                            width: parent.width - 12px;
+                            height: parent.height;
+                            font-size: 12px;
+                            label: "Find";
+                            placeholder: "Find";
+                            text <=> root.find-query;
+                            edited => { root.find-go(root.selection-start, 1); }
+                        }
+                    }
+                    Label {
+                        min-width: 64px;
+                        text: root.find-status;
+                        font-size: 11px;
+                        color: root.find-error != "" ? Theme.color.danger : Theme.color.text-muted;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                        max-width: 150px;
+                        accessible-role: none;
+                    }
+                    FindButton {
+                        text: "Aa";
+                        label: "Match case";
+                        checkable: true;
+                        checked: root.find-match-case;
+                        clicked => {
+                            root.find-match-case = !root.find-match-case;
+                            root.find-go(root.selection-start, 1);
+                        }
+                    }
+                    FindButton {
+                        text: ".*";
+                        label: "Regular expression";
+                        checkable: true;
+                        checked: root.find-regex;
+                        clicked => {
+                            root.find-regex = !root.find-regex;
+                            root.find-go(root.selection-start, 1);
+                        }
+                    }
+                    FindButton { text: "↑"; label: "Previous match"; enabled: root.find-count > 0; clicked => { root.find-previous(); } }
+                    FindButton { text: "↓"; label: "Next match"; enabled: root.find-count > 0; clicked => { root.find-next(); } }
+                    FindButton { text: "×"; label: "Close find"; clicked => { root.close-find(); } }
+                }
+                HorizontalLayout {
+                    visible: root.find-replace-open;
+                    height: root.find-replace-open ? 24px : 0px;
+                    spacing: 4px;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 24px;
+                        border-width: 1px;
+                        border-color: Theme.color.border;
+                        border-radius: 3px;
+                        background: Theme.color.surface;
+                        replace-field := SearchInput {
+                            x: 6px;
+                            width: parent.width - 12px;
+                            height: parent.height;
+                            font-size: 12px;
+                            label: "Replace with";
+                            placeholder: "Replace with";
+                            text <=> root.find-replacement;
+                        }
+                    }
+                    FindButton { text: "Replace"; label: "Replace"; enabled: root.find-count > 0; clicked => { root.replace-current(); } }
+                    FindButton { text: "Replace all"; label: "Replace all"; enabled: root.find-count > 0; clicked => { root.replace-all(); } }
+                }
+            }
+        }
+    }
+    menu := ContextMenu {
+        label: "Editor menu";
+        dispatch: false;
+        items: ShellRuntime.concat-entries(root.context-items, root.standard-items);
+        invoked(action-id) => { root.run-context(action-id); }
     }
     if input.has-focus && root.enabled: Rectangle {
         // An inset focus line; a ring outside would be clipped by docked panels.

@@ -26,6 +26,10 @@ Write-Host "`n== Japanese IME, target editor"
 & (Join-Path $harness 'Test-Ime.ps1') -Exe $Exe -Arguments $arguments -EditName 'Target text' -ReportPath (Join-Path $OutDirectory 'ime-target.txt')
 $failed += $LASTEXITCODE
 
+Write-Host "`n== Find, replace and the context menu"
+& (Join-Path $PSScriptRoot 'spike-editor.ps1') -Exe $Exe -ReportPath (Join-Path $OutDirectory 'editor.txt')
+$failed += $LASTEXITCODE
+
 Write-Host "`n== NVDA"
 & (Join-Path $harness 'Test-Nvda.ps1') -Exe $Exe -Arguments $arguments -Steps (Join-Path $PSScriptRoot 'spike-nvda.psd1') -WorkDirectory $WorkDirectory -ReportPath (Join-Path $OutDirectory 'nvda.txt')
 $failed += $LASTEXITCODE

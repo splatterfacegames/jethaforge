@@ -4772,6 +4772,7 @@ dependencies = [
  "i-slint-backend-testing",
  "i-slint-core",
  "pollster",
+ "regex",
  "serde",
  "serde_json",
  "slint",

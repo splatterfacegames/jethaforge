@@ -382,15 +382,15 @@ Limits:
 - Grid navigation is the app's code, about 25 lines in `ui/app.slint`.
 - **No spell checking.** The webview gave both apps the browser's for free.
   Here it has to be an app feature that produces squiggle marks.
-- No right-click menu in `ProseEditor` yet. The cut, copy, paste, undo and
-  redo functions are there for the shell's `ContextMenu`.
+- `ProseEditor` has a context menu and find and replace (added after the
+  spike; see gap row 14).
 
 ### Accessibility on Windows
 
 `tools/ui-harness/Test-Nvda.ps1` runs the spike under NVDA 2026.3.1, presses
 real keys, and checks what NVDA says, read from NVDA's own log. The steps are
 `tools/ui-harness/checks/spike-nvda.psd1`; the full transcript is
-`docs/evidence/slint-text-tools/nvda-speech.txt`. 44 checks pass.
+`docs/evidence/slint-text-tools/nvda-speech.txt`. 54 checks pass.
 
 What NVDA says:
 - **Editors.** Focus: "Scene text, edit" and the line at the caret. Moving by
@@ -409,6 +409,10 @@ What NVDA says:
   "Search commands, button", the editors.
 - **Marks and toasts.** Jumping to a mark reads the marked text as selected.
   A toast is read when it appears.
+- **Find and the context menu.** "Find and replace, grouping", "Find, edit",
+  each typed character, and the match count as it changes ("1 of 7").
+  The context menu reads its first item when it opens and each item moved
+  to.
 
 The first run found four things, fixed on the branch with the harness:
 - **Nothing was said in the grid.** Focus sits on one element while the
@@ -473,7 +477,7 @@ revision. The other fork rows are not started.
 | 11 | Variable-height grid rows untested | Housecat | Fixed-height rows and an active-segment editor | Apps |
 | 12 | Tags are text, not atomic chips, inside an editor | Housecat | App key handling over tag marks | Apps |
 | 13 | No ellipsis on one-line marked text | Housecat | `overflow: elide` on `StyledText` | Fork |
-| 14 | No context menu, find and replace, or key sequences | Both | Build on the shell when an app asks | Shell, on request |
+| 14 | No context menu or find and replace in the editor | Both | Built into `ProseEditor`: Ctrl+F and Ctrl+H with match case and regular expressions, Replace all as one undo step; a context menu with the app's items above the standard ones. Checked with real keys and a real right click (`editor.txt`). Key sequences (Ctrl+K then Ctrl+S) are still not there | Done (shell) |
 | 15 | `ListView` scroll bar is not the shell's | Both | Cosmetic. Restyle or accept | Shell, later |
 | 16 | A highlight that moves without the focus (grid rows, palette, menus) was silent in NVDA | Both | `Announcement`; done for the palette and menus, apps do it for their lists | Done (shell), apps |
 | 17 | Tab into an editor selected all its text | Both | `ProseEditor` restores the caret | Done (shell) |
@@ -495,7 +499,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-harness/checks/run-
 | --- | --- | --- |
 | Japanese IME, scene editor | Real key presses into the Microsoft IME (layout 0411, hiragana mode) | 17 of 17 pass (`ime-scene.txt`) |
 | Japanese IME, target editor | The same | 11 of 11 pass (`ime-target.txt`) |
-| Screen reader | NVDA 2026.3.1 portable, speech read from its log | 44 of 44 pass (`nvda.txt`, `nvda-speech.txt`) |
+| Find, replace and the context menu | Real keys and a real right click on the scene editor | 26 of 26 pass (`editor.txt`) |
+| Screen reader | NVDA 2026.3.1 portable, speech read from its log | 54 of 54 pass (`nvda.txt`, `nvda-speech.txt`) |
 
 The machine needs the Japanese keyboard layout with the Microsoft IME (it was
 already installed here, so no administrator was needed) and an unlocked

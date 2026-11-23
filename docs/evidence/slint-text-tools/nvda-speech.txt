@@ -17,6 +17,30 @@
 [delete the typed character] press backspace
     blank
     T,  unselected
+[the find field is announced] press ctrl+home ctrl+f
+    Find and replace, grouping
+    Find, edit, blank
+[typing a query is echoed and the match count is read] type 'keeper'
+    k
+    1 of 14
+    e
+    1 of 9
+    e
+    1 of 7
+    p
+    e
+    r
+[stepping reads the new position] press enter
+    2 of 7
+[Esc returns to the text] press esc
+    Scene text, edit, selected keeper
+[the context menu reads its first item] press shift+f10
+    Undo
+    Editor menu, list
+[and the item moved to] press down
+    Redo
+[Esc closes the context menu] press esc
+    Scene text, edit, selected keeper
 [the grid is announced] press ctrl+g
     Segment grid, grouping, Arrow keys move between segments, Enter edits the target
 [the row arrived at is read] press down
@@ -54,7 +78,7 @@
     Application tools, grouping
     Search commands, button
 [Tab enters the editor without selecting its text] press tab
-    Scene text, edit, The harbour master ignored the weather glass. The tide repaired what 
+    Scene text, edit, already too late. The keeper wrote down three winters of logbooks. A 
 [Shift+Tab goes back] press shift+tab
     Application tools, grouping
     Search commands, button
@@ -67,8 +91,8 @@
     Focus the segment grid
 [Esc closes the menu] press esc
     Go, button
-[jumping to a mark reads the marked text] press ctrl+e f8
-    Scene text, edit, The harbour master ignored the weather glass. The tide repaired what 
+[jumping to a mark reads the marked text] press ctrl+e ctrl+home f8
+    Scene text, edit, already too late. The keeper wrote down three winters of logbooks. A 
     harbour master selected
 [a toast is read] press f12
     Dismiss

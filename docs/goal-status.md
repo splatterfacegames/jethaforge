@@ -187,6 +187,22 @@ Shell gaps reported by `byron` and `housecat` are implemented here as PRs.
 | `Label` has no wrap; subtle danger and warning tokens or a banner | byron | README note added; tokens or `Banner` not started. |
 | Deleting an inline tag as one unit | housecat | Noted; shell work in `ProseEditor`; not started, wanted before Housecat's editor slice. |
 
+## Shell gaps ordered by the coordinator (2026-11-23)
+
+In this order; each gets tests and real-input harness checks and merges on
+its gates.
+
+| # | Gap | State |
+| --- | --- | --- |
+| 1 | Editor context menu and find and replace (regex, match case, replace as one undo step) | Done. `ProseEditor` has both; `find.rs`. Gates: 190 crate tests, clippy clean, `spike-editor.ps1` 26 of 26 with real keys and a real right click, NVDA 54 of 54. The real-input run found two bugs the unit tests had not: a `StyledText` under the text swallowed the right click, and the match selected on Ctrl+F was dropped when the focus moved to the find field. Replace all is Ctrl+Alt+Enter because Ctrl+Enter is an app shortcut in the spike (and in Housecat). |
+| 2 | Mark styles: wavy underline, background highlight, hover and click on a mark, marks exposed to screen readers | In progress. Needs `TextInput` geometry queries in the fork (`position-for-byte-offset`, `bottom-for-byte-offset`, `byte-offset-at`): written, 51 text cases pass. |
+| 3 | Spell checking (ISpellChecker on Windows, Hunspell elsewhere), per language | Not started. |
+| 4 | Atomic inline tags in the editor | Not started. |
+| 5 | Harness: Chinese and Korean IMEs, emoji and combining sequences, the candidate window's position | Not started. |
+
+Also done on request: the Tauri host plugin's file locations are configurable
+(`init_with(HostOptions)`, PR #70, for Housecat's isolated runs).
+
 ## Fork work (`jethac/slint`), approved by the coordinator 2026-11-23
 
 Branch `text/undoable-insert-incremental-shaping`, PR

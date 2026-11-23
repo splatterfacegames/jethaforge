@@ -1,0 +1,28 @@
+﻿PASS  Ctrl+F puts the focus in the find field
+PASS  typing in the find field selects the first match in the text
+PASS  typing in the find field does not change the text
+PASS  the first match is the first occurrence
+PASS  Enter selects the next match
+PASS  Shift+Enter goes back to the previous match
+PASS  the find bar says which match of how many
+PASS  Esc closes the find bar and returns the focus to the text
+PASS  the scene has several matches to replace
+PASS  Enter in the replace field replaces the selected match only
+PASS  Ctrl+Alt+Enter replaces all the matches (7)
+PASS  one Ctrl+Z undoes Replace all
+PASS  a second Ctrl+Z undoes the single replacement
+PASS  Shift+F10 opens the editor's context menu
+PASS  the menu has Undo
+PASS  the menu has Cut
+PASS  the menu has Copy
+PASS  the menu has Paste
+PASS  the menu has Select all
+PASS  the menu has Find
+PASS  choosing Select all from the menu selects the whole text
+PASS  the menu closes after a choice
+PASS  a right click on the text opens the context menu
+PASS  Copy is enabled while text is selected
+PASS  Esc closes the menu
+PASS  the text is unchanged at the end
+
+26 passed, 0 failed

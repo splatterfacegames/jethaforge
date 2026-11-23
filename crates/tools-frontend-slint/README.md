@@ -359,6 +359,18 @@ the measurements, the limits and the fork changes still wanted.
   `composing` is true the composing text (`preedit-text`) is not in `text`
   yet, and the offsets are where it will be inserted. Tab moves the focus
   (it can't be typed) and coming back by Tab keeps the caret where it was.
+  **Find and replace** is built in: Ctrl+F opens a find bar over the text,
+  Ctrl+H adds the replace row, Enter and Shift+Enter (or F3 and Shift+F3)
+  step through the matches, Esc closes. "Aa" matches case and ".*" reads the
+  query as a regular expression, with `$1` groups in the replacement.
+  Replacing one match is one undo step and so is Replace all
+  (Ctrl+Alt+Enter in the replace field). The app can drive it too: `open-find(replace)`,
+  `find-query`, `find-next()`, `replace-all()`, `find-count`, `find-status`.
+  The search itself is `tools_frontend_slint::find`, usable on any text.
+  **The context menu** (right click, the Menu key, Shift+F10) has Undo, Redo,
+  Cut, Copy, Paste, Select all and Find. Put the app's own entries above
+  them with `context-items: [MenuEntry]`; choosing one calls
+  `context-action(action-id)`.
   To change the text from code, call `replace-selection(text)` or
   `replace-range(start, end, text)`: each is one undoable step that leaves
   the caret after the inserted text and calls `edited`. Assigning `text`

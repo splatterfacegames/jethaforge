@@ -64,7 +64,17 @@ try {
             Send-HarnessKeys $app @($step.Press) -Times $times
         }
         if ($step.Type) { Send-HarnessText $app $step.Type }
-        $speech = Get-HarnessSpeech $nvda
+        $speech = @()
+        $speech += Get-HarnessSpeech $nvda
+        # NVDA can take a moment to speak, more so on a busy machine: while something
+        # expected has not been said yet, keep listening for a few seconds.
+        $wanted = @($step.Expect | Where-Object { $_ })
+        $deadline = (Get-Date).AddSeconds(5)
+        while ($wanted.Count -and (Get-Date) -lt $deadline) {
+            $heard = $speech -join ' | '
+            if (-not @($wanted | Where-Object { $heard.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -lt 0 }).Count) { break }
+            $speech += Get-HarnessSpeech $nvda -SettleMs 400
+        }
         $action = @(
             if ($step.Focus) { "focus '$($step.Focus)'" }
             if ($step.Press) { "press $(@($step.Press) -join ' ')" + $(if ($step.Times) { " x$($step.Times)" }) }

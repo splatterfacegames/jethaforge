@@ -15,7 +15,9 @@ export component SearchInput inherits Rectangle {
     in property <length> font-size: 14px;
     in property <string> label;
     callback edited(text: string);
+    out property <bool> has-focus: input.has-focus;
     public function focus-input() { input.focus(); }
+    public function select-all() { input.select-all(); }
     min-height: self.font-size * Theme.line-height;
     accessible-role: text-input;
     accessible-label: self.label;
