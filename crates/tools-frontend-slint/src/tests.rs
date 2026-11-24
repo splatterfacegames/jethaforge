@@ -670,6 +670,48 @@ fn action_shortcuts_run_from_inside_the_editor_and_typing_is_left_alone() {
     assert_eq!(log.borrow().len(), 3);
 }
 
+#[test]
+fn action_shortcuts_run_from_a_whole_chord_whatever_the_window_activation() {
+    // A self-test that dispatches a chord in one call (Ctrl down, key, Ctrl up)
+    // while the window is inactive, or just after it came back, must still get
+    // the shortcut and not the bare key: Housecat's injected Ctrl+S / Ctrl+Enter.
+    let window = text_tools();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let record = |id: &'static str| {
+        let log = log.clone();
+        move || log.borrow_mut().push(id)
+    };
+    window.set_commands(Rc::new(Commands::new(
+        vec![
+            Action::new("file.save", "Save").shortcut("Ctrl S").on_invoke(record("save")),
+            Action::new("segment.confirm", "Confirm segment").shortcut("Ctrl Enter").on_invoke(record("confirm")),
+        ],
+        Vec::new(),
+    )));
+    window.invoke_focus_editor();
+    settle();
+    let activate = |active: bool| {
+        window.window().dispatch_event(WindowEvent::WindowActiveChanged(active));
+        settle();
+    };
+    activate(false);
+    ctrl(&window, "s");
+    chord(&window, &[Key::Control], Key::Return);
+    activate(true);
+    ctrl(&window, "s");
+    chord(&window, &[Key::Control], Key::Return);
+    // Ctrl held across a deactivation and back: the platform clears and then re-sends it.
+    window.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Control.into() });
+    activate(false);
+    activate(true);
+    window.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Control.into() });
+    press(&window, "s");
+    window.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Control.into() });
+    settle();
+    assert_eq!(*log.borrow(), ["save", "confirm", "save", "confirm", "save"]);
+    assert_eq!(window.get_prose(), "", "no chord reached the editor as text");
+}
+
 /// What the winit backend sends for `Ime::Preedit` and `Ime::Commit`.
 fn compose(window: &impl ComponentHandle, preedit: &str) {
     use i_slint_core::input::{InternalKeyEvent, KeyEventType};
@@ -1268,6 +1310,85 @@ fn enter_on_the_palettes_close_button_closes_without_running_a_command() {
     press(&window, Key::Return);
     assert!(log.borrow().is_empty(), "no command ran: {:?}", log.borrow());
     assert!(!window.global::<ShellCommands>().get_palette_open(), "Close closed the palette");
+}
+
+fn set_active(window: &impl ComponentHandle, active: bool) {
+    window.window().dispatch_event(WindowEvent::WindowActiveChanged(active));
+    settle();
+}
+
+fn click_on(window: &impl ComponentHandle, element: &ElementHandle) {
+    let (origin, size) = (element.absolute_position(), element.size());
+    let position = slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
+    window.window().dispatch_event(WindowEvent::PointerMoved { position });
+    window.window().dispatch_event(WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left });
+    window.window().dispatch_event(WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left });
+    settle();
+}
+
+#[test]
+fn enter_in_the_palette_works_while_the_window_is_inactive() {
+    // An inactive window still gets the keys a self-test dispatches, but no
+    // control in it has `has-focus` then (Housecat's self-test, 2026-11-25).
+    let window = shell();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    window.set_commands(commands(log.clone()));
+    ctrl(&window, "k");
+    set_active(&window, false);
+    type_text(&window, "vect");
+    press(&window, Key::Return);
+    assert_eq!(*log.borrow(), ["file.export"], "Enter ran the match");
+    assert!(!window.global::<ShellCommands>().get_palette_open());
+    // And on the Close button Enter still closes without running anything.
+    set_active(&window, true);
+    ctrl(&window, "k");
+    type_text(&window, "vect");
+    press(&window, Key::Tab);
+    set_active(&window, false);
+    press(&window, Key::Return);
+    assert_eq!(log.borrow().len(), 1, "no command ran: {:?}", log.borrow());
+    assert!(!window.global::<ShellCommands>().get_palette_open(), "Close closed the palette");
+}
+
+#[test]
+fn enter_in_the_find_and_replace_fields_works_while_the_window_is_inactive() {
+    let window = text_tools();
+    window.set_prose("a b a b a".into());
+    window.invoke_focus_editor();
+    window.invoke_select(0, 0);
+    settle();
+    ctrl(&window, "h");
+    type_text(&window, "a");
+    assert_eq!(window.get_find_status(), "1 of 3");
+    set_active(&window, false);
+    press(&window, Key::Return);
+    assert_eq!(window.get_find_status(), "2 of 3", "Enter in the find field steps on");
+    chord(&window, &[Key::Shift], Key::Return);
+    assert_eq!(window.get_find_status(), "1 of 3", "Shift+Enter steps back");
+    set_active(&window, true);
+    let replace = ElementHandle::find_by_accessible_label(&window, "Replace with")
+        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput))
+        .expect("the replace field's input");
+    click_on(&window, &replace);
+    type_text(&window, "c");
+    set_active(&window, false);
+    press(&window, Key::Return);
+    assert_eq!(window.get_prose(), "c b a b a", "Enter in the replace field replaces the current match");
+    // As winit sends it: with the text the key has without modifiers, which tells
+    // Ctrl+Alt from AltGr on Windows (a bare dispatched Ctrl+Alt+Enter reads as AltGr+Enter).
+    use i_slint_core::input::{InternalKeyEvent, KeyEventType};
+    for modifier in [Key::Control, Key::Alt] {
+        window.window().dispatch_event(WindowEvent::KeyPressed { text: modifier.into() });
+    }
+    let mut key_event = i_slint_core::input::KeyEvent::default();
+    key_event.text = Key::Return.into();
+    let enter = InternalKeyEvent { event_type: KeyEventType::KeyPressed, key_event, text_without_modifiers: Key::Return.into(), ..Default::default() };
+    window.window().dispatch_event(WindowEvent::internal(enter));
+    for modifier in [Key::Alt, Key::Control] {
+        window.window().dispatch_event(WindowEvent::KeyReleased { text: modifier.into() });
+    }
+    settle();
+    assert_eq!(window.get_prose(), "c b c b c", "Ctrl+Alt+Enter replaces all");
 }
 
 #[test]

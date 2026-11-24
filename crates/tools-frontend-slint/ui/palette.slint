@@ -15,6 +15,9 @@ export component SearchInput inherits Rectangle {
     in property <length> font-size: 14px;
     in property <string> label;
     callback edited(text: string);
+    /// Enter in the field. Raised whenever the field is the focus item, also in an
+    /// inactive window, where `has-focus` is false: act on this, not on `has-focus`.
+    callback accepted();
     out property <bool> has-focus: input.has-focus;
     public function focus-input() { input.focus(); }
     public function select-all() { input.select-all(); }
@@ -46,6 +49,7 @@ export component SearchInput inherits Rectangle {
         selection-background-color: Theme.color.accent-subtle;
         selection-foreground-color: Theme.color.text;
         edited => { root.edited(self.text); }
+        accepted => { root.accepted(); }
         accessible-role: none;
     }
 }
@@ -104,12 +108,9 @@ export component CommandPalette {
                         root.active-id = ShellRuntime.step-action(root.actions, root.query, root.active-id, event.text == Key.DownArrow ? 1 : -1);
                         return accept;
                     }
-                    // Only from the search field: on the Close button Enter closes.
-                    if (event.text == Key.Return && field.has-focus) {
-                        // With nothing highlighted yet, Enter runs the first match.
-                        root.invoke(ShellRuntime.find-action(root.actions, root.active-id != "" ? root.active-id : ShellRuntime.step-action(root.actions, root.query, "", 1)));
-                        return accept;
-                    }
+                    // Enter is left to the focused control: the search field runs a match
+                    // (`accepted`), the Close button closes. Not `field.has-focus` here: in an
+                    // inactive window it is false while the field still gets the keys.
                     reject
                 }
                 palette := Rectangle {
@@ -149,6 +150,8 @@ export component CommandPalette {
                                 placeholder: "Search commands…";
                                 init => { self.focus-input(); }
                                 edited => { root.active-id = ""; }
+                                // With nothing highlighted yet, Enter runs the first match.
+                                accepted => { root.invoke(ShellRuntime.find-action(root.actions, root.active-id != "" ? root.active-id : ShellRuntime.step-action(root.actions, root.query, "", 1))); }
                             }
                             IconButton {
                                 icon: Icons.close;

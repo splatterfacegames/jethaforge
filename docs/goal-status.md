@@ -245,6 +245,18 @@ one English paragraph, 5,000 chars   4.5 + 7.4      3.9 + 6.6
 one Japanese paragraph, 5,000 chars  9.4 + 13.6     9.9 + 13.8
 ```
 
+## Resumed 2026-11-25 (new jethaForge lane agent)
+
+The run resumed after the usage-limit pause; this agent took over from the saved state above.
+
+| Item | State | Evidence |
+| --- | --- | --- |
+| PR #80 `shell/thread-map` | Merged as `6ffe0ed` | The first CI run's Slint shell job failed on a `skia-bindings` binary download (curl error 6) with 222 crate tests passed; rerun green on all six checks. Byron lane told. |
+| ThreadMap follow-up (zoom, placing or dropping an idea, `ThreadGrid`) | PR #81 `shell/thread-map-more` | The previous agent's uncommitted work, reviewed and kept as `b7d90d6`. Rerun here: 231 crate tests, clippy clean, `map-keys.ps1` 36 of 36 (one earlier run stopped by the guard: another window over the click point). NVDA `map-nvda.psd1`: 19 of 19 from the previous agent on the same code; today's three reruns were stopped by the foreground guard while the desktop was in use (a terminal kept taking the foreground). |
+| Injected-Ctrl loss on foreground change (Housecat) | Settled: not lost by the shell; the real defect was Enter gated on `has-focus` | (1) Real-input check `checks/focus-modifiers.ps1`: Ctrl down by SendInput, a window of the harness's own takes the foreground, back, then A: Ctrl+A selects all, 10 of 10 at 300 ms away, 31 of 31 at 40 ms with no pause. Why: winit's Windows backend sends synthetic presses for held keys at `WM_SETFOCUS`. No fork change needed. (2) Window test: a whole chord dispatched in one call runs its shortcut while inactive, after reactivation, and with Ctrl cleared and re-sent. (3) Housecat's ctrl-loss log line showed control never unset, and found the real failure: plain Enter in the palette did nothing in an inactive window. Cause: the palette and the editor's find and replace fields ran Enter only `if field.has-focus`, and Slint sends the focus item `FocusOut(WindowActivation)` when the window deactivates, so `has-focus` is false while the field still gets the keys. Fixed: `SearchInput.accepted`, the fields act on Enter themselves, and the capture handler only records Shift or Ctrl+Alt. Two window tests reproduce it (both failed before the fix). |
+| Harness | `PSModulePath` note | Started from a shell with PowerShell 7's `PSModulePath`, Windows PowerShell 5.1 cannot autoload `Import-PowerShellDataFile`, so `Test-Nvda.ps1` fails at once. Run it with `env -u PSModulePath`. In the README. |
+| fmt | Not a gate yet | The Slint workspace is not rustfmt-clean on main (about 40 files) and CI does not run fmt for it. Planned as its own PR once the branches in flight have landed, adding `cargo fmt --check` to the Slint shell job. |
+
 ## Pull requests
 
 | PR | Branch | State |
