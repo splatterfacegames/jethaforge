@@ -13,7 +13,7 @@ include = ["build.rs", "src/**", "ui/**", "tests/**", "LICENSES/**", "README.md"
 # Kept apart from the repository's root workspace: the Slint, Skia and wgpu
 # dependency tree is large, and the other crates must not depend on it.
 [workspace]
-members = [".", "../../tests/parity/slint-render", "../../examples/slint-shell", "../../examples/slint-text-tools"]
+members = [".", "../../tests/parity/slint-render", "../../examples/slint-shell", "../../examples/slint-text-tools", "../../examples/slint-thread-map"]
 resolver = "3"
 
 [workspace.dependencies]

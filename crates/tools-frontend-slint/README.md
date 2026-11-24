@@ -465,6 +465,72 @@ Ctrl, Alt or Meta, and function keys, are dispatched, so typing is never
 taken; nothing is dispatched while a dialog or the palette is open. Don't
 bind Ctrl+Z, Y, X, C, V or A, which text editing needs.
 
+### Thread map
+
+`ThreadMap` draws threads as coloured lines running left to right across
+columns, with beats on them and shared scenes across them: the visual
+grammar of the Story Lines design. It has no vocabulary of its own. Every
+word a person reads or hears is a string the app gives it.
+
+The app fills:
+
+- `columns: [string]`: the label under each column (chapters).
+- `bands: [MapBand]`: runs of columns with a name over them (parts).
+- `threads: [MapThread]`: `id`, `label` (drawn at the thread's start),
+  `color`, and `summary`, which is what a screen reader says for the thread.
+  A thread's own lane is its index.
+- `spans: [MapSpan]`: stretches of a thread, `from` and `to` in columns
+  (floats, so a beat can sit inside a chapter), each with a `style`:
+  `written` (solid), `planned` (dashed, dimmed), `overdue` (faded),
+  `offstage` (a thin dashed line in a soft casing), `continues` (a faded stub
+  with an arrow, where the map is cut off).
+- `beats: [MapBeat]`: `id`, `thread`, `at`, `kind` (`beat` a dot, `raised`
+  and `paid` bars across the thread's ends, `dropped` a red bar set back
+  from the end), `planned`, and `label`, the words for the tooltip and the
+  screen reader.
+- `shared-scenes: [MapSharedScene]`: `id`, `at`, the `threads` it carries,
+  and `label`. Drawn as a pill across those threads.
+- `notes: [MapNote]`: words beside a thread or in a pill, in a `tone`.
+- `position` and `position-label`: the dashed line where the work has got
+  to; what is right of it is tinted. `kit-bound`: a line where the map stops.
+
+The map decides the lanes, so two apps drawing the same story get the same
+picture. Threads that share scenes in two or more consecutive columns are
+drawn together for that stretch: the later thread bends at 45 degrees
+towards the earlier one and back. A single shared scene leaves both threads
+where they are and the pill reaches across. A span with `fixed: true` goes
+on its `lane` regardless.
+
+Selection: `selected` is the id of the selected beat or shared scene,
+`selected-thread` the id of the selected thread. The thread follows the
+place; a thread can also be selected alone, since it may have nothing on it
+yet. Callbacks: `selected-changed(id)`, `thread-selected(id)`,
+`activated(id)` (Enter, Space or a double click, on a place or on a thread
+selected alone), `context-requested(id, x, y)` (the Menu key, Shift+F10 or a
+right click).
+
+Keys, with the focus on the map (one focus stop): Left and Right move along
+the selected thread, Home and End go to its ends, Up and Down change thread
+and land on the place nearest in column. Tab leaves the map. A click on a
+beat or a pill selects it; a click on a thread selects the nearest place on
+it; a click on a thread's name selects the thread.
+
+To a screen reader the map is a list named by `label`; each thread is a
+list named by its `summary`, with its beats and shared scenes as items in
+order. The place the selection moves to is announced, and when only the
+thread changes (Down on a shared scene) the thread is.
+
+Wiring: call `tools_frontend_slint::thread_map!(AppWindow);` once and
+`window.install_thread_map()` at start-up. The app's root `.slint` file has
+to export `MapRuntime`, `MapThread`, `MapSpan`, `MapBeat`, `MapSharedScene`,
+`MapStroke`, `MapPlace`, `MapLayout`, `MapMove`, `MapSpanStyle` and
+`MapBeatKind`. Apps that do not use the map need none of this.
+
+`examples/slint-thread-map` is the design's sample story;
+`tools/ui-harness/checks/map-keys.ps1` and `map-nvda.psd1` drive it with
+real keys, the mouse and NVDA. Not there yet: dropping an idea onto the map,
+and a grid view of the same data.
+
 ### Known differences from the React shell
 
 - The modal overlay has no 4px backdrop blur (Slint has no `backdrop-filter`).

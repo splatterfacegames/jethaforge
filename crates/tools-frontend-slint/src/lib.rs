@@ -30,6 +30,7 @@ pub mod runtime;
 pub mod settings;
 pub mod shortcuts;
 pub mod spell;
+pub mod threadmap;
 pub mod theme;
 pub mod toasts;
 pub mod tokens;

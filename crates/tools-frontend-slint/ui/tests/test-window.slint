@@ -1,7 +1,7 @@
 // Compiled by build.rs: validates the library and backs the crate's unit tests.
-import { Theme, Panel, Label, Button, Checkbox, Switch, TextField, Select, WorkspaceShell, Modal, ConfirmModal, ModalMessage, DialogButtonKind, DockWorkspace, DockSlot, ActionButton, MenuEntry, EditorMark, MarkStyle, ProseEditor, MarkedText, TagChip, StatusBadge, SegmentStatus } from "@jethaforge";
+import { ThreadMap, MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene, MapNote, MapBand, MapStroke, MapPlace, MapLayout, MapMove, MapSpanStyle, MapBeatKind, MapTone, Theme, Panel, Label, Button, Checkbox, Switch, TextField, Select, WorkspaceShell, Modal, ConfirmModal, ModalMessage, DialogButtonKind, DockWorkspace, DockSlot, ActionButton, MenuEntry, EditorMark, MarkStyle, ProseEditor, MarkedText, TagChip, StatusBadge, SegmentStatus } from "@jethaforge";
 // The globals and structs the Rust side drives (see README "Using the library").
-export { Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame, EditorMark, MarkStyle } from "@jethaforge";
+export { MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene, MapNote, MapBand, MapStroke, MapPlace, MapLayout, MapMove, MapSpanStyle, MapBeatKind, MapTone, Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame, EditorMark, MarkStyle } from "@jethaforge";
 
 export component TestWindow inherits Window {
     in-out property <bool> grid <=> grid-box.checked;
@@ -162,5 +162,63 @@ export component TextToolsTestWindow inherits WorkspaceShell {
             context-menu-opening(offset) => { root.menu-offset = offset; root.context-opening(offset); }
             mark-activated(target) => { root.activated-mark = target; }
         }
+    }
+}
+
+// A small map: four threads, one of them with nothing on it yet, and two shared scenes in
+// consecutive chapters so that two threads run together.
+export component MapTestWindow inherits Window {
+    width: 900px;
+    height: 600px;
+    in-out property <string> selected <=> map.selected;
+    in-out property <string> selected-thread <=> map.selected-thread;
+    in-out property <string> activated;
+    in-out property <string> context;
+    in-out property <string> changes;
+    out property <bool> map-focused: map.has-focus;
+    public function focus-map() { map.focus-map(); }
+    VerticalLayout {
+        Button { text: "Before"; }
+        map := ThreadMap {
+            label: "Story lines";
+            columns: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22"];
+            bands: [{ from: 0, to: 7, label: "Part I", shaded: true }, { from: 8, to: 21, label: "Part II" }];
+            position: 15;
+            position-label: "Writing ch 16";
+            threads: [
+                { id: "corran", label: "Who sank the Corran", color: #4c9aff, summary: "Who sank the Corran, open" },
+                { id: "mara", label: "Mara and Ilse", color: #ff8f73, summary: "Mara and Ilse, open" },
+                { id: "clock", label: "The tide clock", color: #f5cd47, summary: "The tide clock, overdue" },
+                { id: "idea", label: "The bell rings", color: #b08cff, summary: "The bell rings, nothing on it yet" },
+            ];
+            spans: [
+                { thread: 0, from: 0, to: 15, style: MapSpanStyle.written },
+                { thread: 0, from: 15, to: 21, style: MapSpanStyle.planned },
+                { thread: 1, from: 1, to: 15, style: MapSpanStyle.written },
+                { thread: 2, from: 2, to: 7, style: MapSpanStyle.written },
+                { thread: 2, from: 7, to: 15, style: MapSpanStyle.overdue },
+                { thread: 3, from: 5, to: 9, style: MapSpanStyle.offstage },
+            ];
+            beats: [
+                { id: "c-1", thread: 0, at: 0, kind: MapBeatKind.raised, label: "Chapter 1, the Corran is lost" },
+                { id: "c-4", thread: 0, at: 3, kind: MapBeatKind.beat, label: "Chapter 4, the salvage ledger" },
+                { id: "c-7", thread: 0, at: 6, kind: MapBeatKind.beat, label: "Chapter 7, the hull number" },
+                { id: "c-19", thread: 0, at: 18, kind: MapBeatKind.beat, planned: true, label: "Chapter 19, planned: the confession" },
+                { id: "m-2", thread: 1, at: 1, kind: MapBeatKind.raised, label: "Chapter 2, Mara meets Ilse" },
+                { id: "m-5", thread: 1, at: 4, kind: MapBeatKind.beat, label: "Chapter 5, the quarrel" },
+                { id: "k-3", thread: 2, at: 2, kind: MapBeatKind.raised, label: "Chapter 3, the tide clock stops" },
+                { id: "k-8", thread: 2, at: 7, kind: MapBeatKind.beat, label: "Chapter 8, the clock is wound" },
+            ];
+            shared-scenes: [
+                { id: "s-11", at: 10, threads: [0, 1], label: "Chapter 11, shared scene: the harbour office" },
+                { id: "s-12", at: 11, threads: [0, 1], label: "Chapter 12, shared scene: The Salt Office" },
+            ];
+            notes: [{ at: 8.5, lane: 1.6, text: "8 chapters, no beat", tone: MapTone.warning, pill: true }];
+            selected-changed(id) => { root.changes += "[" + id + "]"; }
+            thread-selected(id) => { root.changes += "<" + id + ">"; }
+            activated(id) => { root.activated = id; }
+            context-requested(id, x, y) => { root.context = id; }
+        }
+        Button { text: "After"; }
     }
 }

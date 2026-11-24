@@ -1,0 +1,14 @@
+﻿PASS  Tab into the map: its name, and the first place of the first thread: NVDA says 'Story lines'
+PASS  Tab into the map: its name, and the first place of the first thread: NVDA says 'Chapter 1. Who sank the Corran is raised'
+PASS  Right reads the next beat: NVDA says 'Chapter 4. Beat: the salvage crew will not talk'
+PASS  a shared scene is read with the threads it carries: NVDA says 'Shared scene: The Salt Office'
+PASS  Down on a shared scene says the thread it is now followed on: NVDA says 'Mara and Ilse. Open'
+PASS  Down on a shared scene says the thread it is now followed on: NVDA does not say 'station'
+PASS  Down on a shared scene says the thread it is now followed on: NVDA does not say 'interchange'
+PASS  Left reads the beat before on that thread: NVDA says 'Chapter 9. Beat: Ilse asks a favour'
+PASS  End reads the planned end of the thread: NVDA says 'Chapter 23. Planned: Mara and Ilse is paid off'
+PASS  Up twice comes round to the last thread: NVDA says 'Dropped after chapter 7'
+PASS  Tab leaves the map for the next control: NVDA says 'Clear selection'
+PASS  Tab leaves the map for the next control: NVDA says 'button'
+
+12 passed, 0 failed

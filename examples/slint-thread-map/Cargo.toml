@@ -1,0 +1,18 @@
+[package]
+name = "slint-thread-map"
+version = "0.1.0"
+description = "Example: the shell's ThreadMap drawing the Story Lines design's sample story"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+publish = false
+# Built in the Slint crate's workspace (see crates/tools-frontend-slint/Cargo.toml).
+workspace = "../../crates/tools-frontend-slint"
+
+[dependencies]
+tools-frontend-slint = { workspace = true }
+slint = { workspace = true }
+png = "0.18"
+
+[build-dependencies]
+slint-build = { workspace = true }

@@ -1,0 +1,21 @@
+﻿PASS  the map is there, by the name the app gave it
+PASS  nothing is selected at the start
+PASS  Tab into the map selects the first place of the first thread
+PASS  and that thread
+PASS  Right moves along the thread
+PASS  a shared scene is the next place on the thread
+PASS  Down from a shared scene keeps it and changes thread
+PASS  Left then follows the second thread
+PASS  Home goes to the thread's first place
+PASS  End goes to its last
+PASS  Down lands on the nearest place of the next thread
+PASS  Up from the first thread comes round to the last
+PASS  Enter activates what is selected
+PASS  Shift+F10 asks for the menu of what is selected
+PASS  a beat is exposed by the words the app gave it
+PASS  a click on a beat selects it
+PASS  and its thread
+PASS  the keyboard carries on from where the click was
+PASS  after Tab the arrow keys no longer move the selection: the map let the focus go
+
+19 passed, 0 failed
