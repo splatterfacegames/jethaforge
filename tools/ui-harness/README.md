@@ -10,7 +10,9 @@ specific to jethaForge or Slint, so an app points it at its own window.
   Japanese IME, run NVDA and read what it spoke.
 - `Test-Ime.ps1`: a ready-made Japanese IME check for one text field, including
   where the candidate list opens (Google Japanese Input only: Microsoft's IME
-  draws its list where it cannot be found).
+  draws its list where it cannot be found). `-JapaneseIme Microsoft` runs it
+  with Microsoft's IME, made the only Japanese input method while it runs and
+  the user's list put back and checked afterwards.
 - `Test-ImeKorean.ps1`: the same for the Microsoft Korean IME. It adds Korean
   to the user's input languages while it runs and takes it out again.
 - `Test-Clusters.ps1`: emoji and combining sequences in one text field.
@@ -172,7 +174,7 @@ exit (Complete-Harness -Path report.txt)
 | `Set-HarnessFocus`, `Get-HarnessFocused` | Keyboard focus through UI Automation. |
 | `Enable-HarnessJapaneseIme`, `Disable-HarnessJapaneseIme`, `Get-HarnessImeState`, `Test-HarnessJapaneseIme` | Layout 0411, IME open in hiragana mode, and back. |
 | `Enable-HarnessIme`, `Disable-HarnessIme` | The same for any keyboard layout and conversion mode. |
-| `Add-HarnessInputLanguage`, `Restore-HarnessInputLanguages` | Adds input languages to the user's list for the length of a check and puts the list back. |
+| `Save-HarnessInputLanguages`, `Add-HarnessInputLanguage`, `Set-HarnessInputMethod`, `Restore-HarnessInputLanguages` | Changes the user's input languages for the length of a check: save first (it takes the lock), change inside `try`, restore in `finally` before `Stop-HarnessApp`. |
 | `Get-HarnessCandidateWindow`, `Get-HarnessCandidateIme` | The IME's candidate list on screen, for IMEs that show it in a window of their own. |
 | `Get-HarnessLastCharacterRectangle` | Where the last character of a field's text is, which is where the caret is after Ctrl+End. |
 | `Set-HarnessValue` | Sets a field's whole text through UI Automation. For emoji, which cannot be typed as key input into a winit app. The harness never uses the clipboard. |

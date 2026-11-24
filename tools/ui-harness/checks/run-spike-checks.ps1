@@ -36,6 +36,14 @@ Write-Host "`n== Japanese IME, target editor"
 & (Join-Path $harness 'Test-Ime.ps1') -Exe $Exe -Arguments $arguments -EditName 'Target text' -ReportPath (Join-Path $OutDirectory 'ime-target.txt')
 $failed += $LASTEXITCODE
 
+Write-Host "`n== Microsoft Japanese IME, scene editor"
+& (Join-Path $harness 'Test-Ime.ps1') -Exe $Exe -Arguments $arguments -EditName 'Scene text' -ComposingLike 'IME composing*' -JapaneseIme Microsoft -ReportPath (Join-Path $OutDirectory 'ime-microsoft-scene.txt')
+$failed += $LASTEXITCODE
+
+Write-Host "`n== Microsoft Japanese IME, target editor"
+& (Join-Path $harness 'Test-Ime.ps1') -Exe $Exe -Arguments $arguments -EditName 'Target text' -JapaneseIme Microsoft -ReportPath (Join-Path $OutDirectory 'ime-microsoft-target.txt')
+$failed += $LASTEXITCODE
+
 Write-Host "`n== Find, replace and the context menu"
 & (Join-Path $PSScriptRoot 'spike-editor.ps1') -Exe $Exe -ReportPath (Join-Path $OutDirectory 'editor.txt')
 $failed += $LASTEXITCODE

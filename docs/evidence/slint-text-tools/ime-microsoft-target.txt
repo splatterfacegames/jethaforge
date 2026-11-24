@@ -1,0 +1,17 @@
+﻿NOTE  Microsoft's Japanese IME is the Japanese input method for this check; the user's own list is put back at the end
+PASS  the text field has the keyboard focus
+PASS  the window is on the Japanese layout
+PASS  the IME is open
+PASS  the IME is in hiragana mode
+PASS  while composing, the field shows its text with at most the hiragana composition added at the caret
+NOTE  while composing, UI Automation reports the field's text with the composition
+PASS  while converting, the field shows its text with at most the kanji candidate added at the caret
+PASS  Enter commits the converted text at the caret, once
+PASS  the caret is after the committed text
+PASS  Ctrl+Z removes the committed text
+PASS  Esc cancels a composition without inserting anything
+NOTE  the candidate list was not checked: this IME draws it where it cannot be found
+PASS  with the IME closed, the keys type Latin letters
+PASS  the user's input methods are back as they were
+
+12 passed, 0 failed

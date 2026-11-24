@@ -29,8 +29,17 @@ export component TestWindow inherits Window {
 }
 
 /// The shell with its dialogs, for the dialog and menu tests.
+// A modal's content that takes the focus itself. It has to be a component: code written
+// where a Modal is used cannot reach elements that end up inside the modal's popup.
+component RenameForm inherits VerticalLayout {
+    field := TextField { label: "New name"; }
+    init => { field.focus-input(); }
+}
+
 export component ShellTestWindow inherits WorkspaceShell {
     in-out property <bool> modal-open;
+    in-out property <bool> form-open;
+    in-out property <bool> scratch-shown: true;
     in-out property <bool> confirm-open;
     in-out property <int> confirms;
     in-out property <string> last-footer;
@@ -40,6 +49,7 @@ export component ShellTestWindow inherits WorkspaceShell {
     status: ["Ready", "3 objects"];
     VerticalLayout {
         Button { text: "Open modal"; clicked => { root.modal-open = true; } }
+        if root.scratch-shown: TextField { label: "Scratch"; }
         HorizontalLayout {
             ActionButton { action-id: "file.print"; }
             ActionButton { action-id: "view.grid"; }
@@ -58,6 +68,13 @@ export component ShellTestWindow inherits WorkspaceShell {
         footer-action(id) => { root.last-footer = id; }
         ModalMessage { text: "Export the selection as SVG."; }
         TextField { label: "File name"; }
+    }
+    Modal {
+        open: root.form-open;
+        title: "Rename";
+        content-takes-focus: true;
+        close-requested => { root.form-open = false; }
+        RenameForm { }
     }
     ConfirmModal {
         open: root.confirm-open;

@@ -29,10 +29,11 @@ $han = Text 0xD55C                 # g k s
 $ha = Text 0xD558                  # g k
 
 Reset-HarnessResults
-$languages = Add-HarnessInputLanguage 'ko'
-if ($languages.Changed) { Write-HarnessNote 'Korean was added to the input languages for this check and is taken out again at the end' }
+# Saved before anything is changed, under the harness lock: see Save-HarnessInputLanguages.
+$languages = Save-HarnessInputLanguages
 $app = $null
 try {
+    if (Add-HarnessInputLanguage 'ko') { Write-HarnessNote 'Korean was added to the input languages for this check and is taken out again at the end' }
     $app = Start-HarnessApp -Path $Exe -Arguments $Arguments
     Set-HarnessForeground $app
     $edit = Find-HarnessElement -App $app -Name $EditName -ControlType Edit -TimeoutMs 10000
@@ -79,10 +80,10 @@ try {
 } catch {
     Assert-Harness $false 'the scenario ran to the end' $_.Exception.Message | Out-Null
 } finally {
-    if ($app) {
-        try { Disable-HarnessIme $app } catch { }
-        Stop-HarnessApp $app
-    }
-    Restore-HarnessInputLanguages $languages
+    if ($app) { try { Disable-HarnessIme $app } catch { } }
+    # Before the lock is given up, so no other check sees the temporary list.
+    $back = Restore-HarnessInputLanguages $languages
+    Assert-Harness $back "the user's input languages are back as they were" "now: $((Get-HarnessInputMethods) -join '; ')" | Out-Null
+    if ($app) { Stop-HarnessApp $app } else { Exit-HarnessLock }
 }
 exit (Complete-Harness -Path $ReportPath)
