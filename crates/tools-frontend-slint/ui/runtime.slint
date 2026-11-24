@@ -36,6 +36,8 @@ export global ShellRuntime {
     pure callback atom-at(marks: [EditorMark], offset: int, edge: int) -> [int];
     /// `first`, a separator and `second` as one menu; no separator when either is empty.
     pure callback concat-entries(first: [MenuEntry], second: [MenuEntry]) -> [MenuEntry];
+    /// How many matches touch an atomic mark and are passed over by `find-step`.
+    pure callback find-skipped(text: string, query: string, match-case: bool, regex: bool, marks: [EditorMark]) -> int;
     /// The value of the enabled option `direction` (+1/-1) steps from `current`
     /// among those a Select shows (matching `query`, or the selected `value`),
     /// wrapping; with `current` empty, the first (or last) one.

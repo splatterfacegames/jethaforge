@@ -164,6 +164,12 @@ public static void Unicode(uint targetProcess, char ch, bool down) {
 
 $script:Results = New-Object System.Collections.ArrayList
 $script:KeyDelayMs = 40
+# A screen reader started by the harness is running: see Clear-HarnessModifiers.
+$script:ScreenReaderActive = $false
+$script:ModifierKeys = @(0x10, 0x11, 0x12, 0x5B)
+$script:HeldBefore = @()
+# After a chord with a modifier, how long the screen reader gets to pass the key on.
+$script:ScreenReaderChordMs = 200
 
 # --- results -----------------------------------------------------------------
 
@@ -403,18 +409,62 @@ function Assert-HarnessCanType {
 
 # Presses a chord such as 'ctrl+end', 'f8', 'shift+left' or 'enter', as real key presses.
 # Several chords can be given: Send-HarnessKeys $app 'ctrl+e', 'ctrl+end'.
+# Chords under a screen reader.
+#
+# NVDA does not let a key it has a command for (the arrows, Home, End, Backspace, with or
+# without Ctrl and Shift) through: it swallows the key and sends it on itself a moment
+# later. A chord sent in one instant, as the harness sends keys, races with that in two ways:
+#
+# - NVDA sends on only the key, trusting the modifiers it saw go down to be held still. If
+#   Ctrl has come up already, the app gets Home where Ctrl+Home was sent: the caret goes to
+#   the start of the line, not of the text.
+# - While NVDA sends, it ignores every injected key event, and the harness's keys are
+#   injected. If the Ctrl-up arrives in that moment NVDA never sees it and takes Ctrl to be
+#   held from then on: it hears the next q as Ctrl+Q and does not echo it, hears Shift+Left
+#   as Ctrl+Shift+Left and sends that on to the app, until the next real Ctrl press.
+#
+# A person holds a modifier for a tenth of a second or more, and their keys are not
+# injected, so neither happens to a person. With a screen reader running, Send-HarnessKeys
+# therefore holds the modifiers of a chord down after the key (ScreenReaderChordMs), and
+# this function lets go of them once more afterwards and before the next key. Releasing a
+# modifier that is not down does nothing in an app, and tells NVDA it is up.
+function Clear-HarnessModifiers {
+    param([Parameter(Mandatory)]$App)
+    if (-not $script:ScreenReaderActive -or -not $script:HeldBefore.Count) { return }
+    foreach ($vk in $script:HeldBefore) { [UiHarness.Native5]::Key($App.Process.Id, $vk, $false, ($script:Extended -contains $vk)) }
+    $script:HeldBefore = @()
+    Start-Sleep -Milliseconds 20
+}
+
 function Send-HarnessKeys {
     param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][string[]]$Chord, [int]$Times = 1)
     foreach ($one in $Chord) {
         $keys = @($one -split '\+' | ForEach-Object { Get-HarnessVirtualKey $_.Trim() })
+        $modifiers = @($keys | Where-Object { $script:ModifierKeys -contains $_ })
+        $holdModifiers = $script:ScreenReaderActive -and $modifiers.Count -and $modifiers.Count -lt $keys.Count
         for ($n = 0; $n -lt $Times; $n++) {
             Assert-HarnessCanType $App
+            Clear-HarnessModifiers $App
             $down = New-Object System.Collections.Stack
             try {
                 foreach ($vk in $keys) { [UiHarness.Native5]::Key($App.Process.Id, $vk, $true, ($script:Extended -contains $vk)); $down.Push($vk) }
+                if ($holdModifiers) {
+                    # The key comes up, the modifiers stay down while the screen reader passes
+                    # the chord on: see Clear-HarnessModifiers.
+                    while ($down.Count -and $script:ModifierKeys -notcontains $down.Peek()) { $vk = $down.Pop(); [UiHarness.Native5]::Key($App.Process.Id, $vk, $false, ($script:Extended -contains $vk)) }
+                    Start-Sleep -Milliseconds $script:ScreenReaderChordMs
+                }
             } finally {
                 # Whatever went down comes up again, also when the guard stopped the chord half way.
                 while ($down.Count) { $vk = $down.Pop(); [UiHarness.Native5]::Key($App.Process.Id, $vk, $false, ($script:Extended -contains $vk)) }
+            }
+            if ($holdModifiers) {
+                # And once more a moment later, and again before the next key, in case the
+                # screen reader missed the release.
+                Start-Sleep -Milliseconds 80
+                $script:HeldBefore = $modifiers
+                Clear-HarnessModifiers $App
+                $script:HeldBefore = $modifiers
             }
             Start-Sleep -Milliseconds $script:KeyDelayMs
         }
@@ -425,6 +475,7 @@ function Send-HarnessKeys {
 # an IME composes from. For other text use Send-HarnessText.
 function Send-HarnessRomaji {
     param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][string]$Text)
+    Clear-HarnessModifiers $App
     foreach ($ch in $Text.ToCharArray()) {
         Assert-HarnessCanType $App
         $vk = if ($ch -eq ' ') { 0x20 } else { Get-HarnessVirtualKey ([string]$ch) }
@@ -436,6 +487,7 @@ function Send-HarnessRomaji {
 # Types any text as Unicode characters, bypassing the keyboard layout and the IME.
 function Send-HarnessText {
     param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][string]$Text)
+    Clear-HarnessModifiers $App
     foreach ($ch in $Text.ToCharArray()) {
         Assert-HarnessCanType $App
         [UiHarness.Native5]::Unicode($App.Process.Id, $ch, $true); [UiHarness.Native5]::Unicode($App.Process.Id, $ch, $false)
@@ -881,11 +933,14 @@ function Start-HarnessNvda {
     # On a machine that is busy (builds running), a starved screen reader speaks seconds late
     # or drops a typed character's echo. Give it, and the app, priority over background work.
     Get-Process -Name nvda* -ErrorAction SilentlyContinue | ForEach-Object { try { $_.PriorityClass = 'High' } catch { } }
+    $script:ScreenReaderActive = $true
     [pscustomobject]@{ Process = $process; Exe = $exe; Log = $log; Offset = 0 }
 }
 
 function Stop-HarnessNvda {
     param([Parameter(Mandatory)]$Nvda)
+    $script:ScreenReaderActive = $false
+    $script:HeldBefore = @()
     Start-Process -FilePath $Nvda.Exe -ArgumentList '--quit' -Wait
     Wait-Harness -TimeoutMs 10000 -Until { -not (Get-Process -Name nvda -ErrorAction SilentlyContinue) } | Out-Null
     Get-Process -Name nvda -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue

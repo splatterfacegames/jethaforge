@@ -1301,10 +1301,17 @@ fn find_and_replace_leave_atomic_tags_alone() {
     window.invoke_find_next();
     settle();
     assert_eq!(window.get_find_count(), 2, "the two digits in the tag are not counted");
+    assert_eq!(window.get_find_status(), "1 of 2, 2 in tags", "and the status says how many were passed over");
     window.set_find_replacement("2".into());
     window.invoke_replace_all();
     settle();
     assert_eq!(window.get_prose(), "2 {11} a2b", "Replace all does not rewrite the tag");
+    assert_eq!(window.get_find_status(), "Replaced 2, 2 in tags left");
+    window.set_find_query("11".into());
+    settle();
+    window.invoke_find_next();
+    settle();
+    assert_eq!(window.get_find_status(), "No results outside tags, 1 in tags");
 }
 
 #[test]
@@ -1328,4 +1335,30 @@ fn shortcuts_still_work_after_the_focused_control_is_removed() {
     settle();
     ctrl(&window, "k");
     assert!(window.global::<ShellCommands>().get_palette_open(), "Ctrl+K still opens the palette");
+}
+
+#[test]
+fn text_that_arrives_inside_an_atomic_tag_is_moved_after_it() {
+    use crate::marks::{Mark, MarkKind};
+    let window = text_tools();
+    window.set_prose("ab{1}cd".into());
+    let marks = vec![Mark::new(2..5, MarkKind::Tag, "{1}").atomic()];
+    window.set_decorations(crate::editor_marks!(&marks));
+    window.invoke_focus_editor();
+    window.invoke_select(0, 0);
+    settle();
+    // Text arrives at a point inside the tag, as a middle-click paste or a drop there does
+    // (the caret cannot be put there, so the insertion is made directly).
+    window.invoke_replace_range(3, 3, "XY".into());
+    settle();
+    assert_eq!(window.get_prose(), "ab{1}XYcd", "the tag is whole and the text is after it");
+    // One step back takes the moved text out again... the insertion and its move are two steps.
+    window.invoke_undo();
+    window.invoke_undo();
+    assert_eq!(window.get_prose(), "ab{1}cd");
+    // Text typed beside a tag is left where it is.
+    window.invoke_select(5, 5);
+    settle();
+    type_text(&window, "Z");
+    assert_eq!(window.get_prose(), "ab{1}Zcd");
 }

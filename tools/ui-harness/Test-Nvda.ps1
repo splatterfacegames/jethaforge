@@ -11,6 +11,7 @@
 #
 #   Name     what the step checks (the line in the report)
 #   Focus    give the element with this accessible name the focus (UI Automation)
+#   ControlType  with Focus: the element's control type, such as 'Edit', when the name alone is not enough
 #   Press    chords to press, such as 'ctrl+e' or 'down' (a string or a list)
 #   Times    press them this many times (default 1)
 #   Type     text to type as Unicode characters
@@ -56,7 +57,8 @@ try {
         $index++
         $label = if ($step.Name) { $step.Name } else { "step $index" }
         if ($step.Focus) {
-            $element = Find-HarnessElement -App $app -Name $step.Focus -TimeoutMs 5000
+            # ControlType narrows it: a labelled field has a text element of the same name.
+            $element = if ($step.ControlType) { Find-HarnessElement -App $app -Name $step.Focus -ControlType $step.ControlType -TimeoutMs 5000 } else { Find-HarnessElement -App $app -Name $step.Focus -TimeoutMs 5000 }
             Set-HarnessFocus $app $element
         }
         if ($step.Press) {

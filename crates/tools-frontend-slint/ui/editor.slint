@@ -204,8 +204,11 @@ export component ProseEditor inherits Rectangle {
     out property <string> find-status: self.find-error != "" ? self.find-error
         : self.find-query == "" ? ""
         : self.find-note != "" ? self.find-note
-        : self.find-count == 0 ? "No results"
-        : (self.find-index + 1) + " of " + self.find-count;
+        : self.find-count == 0 ? (self.find-skipped > 0 ? "No results outside tags, " + self.find-skipped + " in tags" : "No results")
+        : (self.find-index + 1) + " of " + self.find-count + (self.find-skipped > 0 ? ", " + self.find-skipped + " in tags" : "");
+    /// How many matches touch an atomic mark (an inline tag). Find and Replace
+    /// pass over them, and `find-status` says how many.
+    out property <int> find-skipped: ShellRuntime.find-skipped(input.text, self.find-query, self.find-match-case, self.find-regex, root.decorations);
 
     callback edited(text: string);
     /// Keys the editor has not handled yet; return `accept` to take one.
@@ -305,7 +308,7 @@ export component ProseEditor inherits Rectangle {
         self.set-selection-offsets(self.caret-before-replace, self.caret-before-replace);
         self.find-count = 0;
         self.find-index = -1;
-        self.find-note = "Replaced " + self.replaced-count;
+        self.find-note = "Replaced " + self.replaced-count + (self.find-skipped > 0 ? ", " + self.find-skipped + " in tags left" : "");
     }
     function find-go(from: int, direction: int) {
         self.find-note = "";
@@ -387,6 +390,27 @@ export component ProseEditor inherits Rectangle {
     changed anchor-offset => { self.keep-out-of-atoms(); }
     // A new text or new marks (the next segment) can put a tag around where the caret is.
     changed decorations => { self.keep-out-of-atoms(); }
+    // Text that arrives inside an atomic mark is moved to just after it. The caret is kept
+    // out of atomic marks, so only an insertion at a point of the pointer's choosing can
+    // land there: a middle-click paste on Linux, a drop.
+    private property <int> length-before;
+    private property <int> length-now;
+    private property <int> inserted-at;
+    changed text => { self.length-before = ShellRuntime.byte-length(input.text); }
+    function rescue-insertion() {
+        self.length-now = ShellRuntime.byte-length(input.text);
+        self.inserted-at = input.cursor-position-byte-offset - (self.length-now - self.length-before);
+        // The marks are those of the text before the insertion: still right up to it.
+        self.atom = self.length-now > self.length-before && !input.has-selection
+            ? ShellRuntime.atom-at(root.decorations, self.inserted-at, 0) : [];
+        self.length-before = self.length-now;
+        if (self.atom.length == 2) {
+            // "{<inserted>1}" becomes "{1}<inserted>": the rest of the tag, then what came in.
+            input.replace-range(self.inserted-at, self.atom[1] + input.cursor-position-byte-offset - self.inserted-at,
+                ShellRuntime.byte-slice(input.text, input.cursor-position-byte-offset, self.atom[1] + input.cursor-position-byte-offset - self.inserted-at)
+                + ShellRuntime.byte-slice(input.text, self.inserted-at, input.cursor-position-byte-offset));
+        }
+    }
     // Backspace after an emoji made of several characters removes all of it.
     function delete-emoji() -> bool {
         if (input.has-selection || root.read-only) { return false; }
@@ -554,7 +578,10 @@ export component ProseEditor inherits Rectangle {
                 page-height: flick.height;
                 accessible-label: root.label;
                 accessible-placeholder-text: root.placeholder;
-                edited => { root.edited(self.text); }
+                edited => {
+                    root.rescue-insertion();
+                    root.edited(self.text);
+                }
                 key-pressed(event) => {
                     if (root.key-pressed(event) == EventResult.accept) { return accept; }
                     root.stepping = event.text == Key.RightArrow ? 1 : event.text == Key.LeftArrow ? -1 : 0;

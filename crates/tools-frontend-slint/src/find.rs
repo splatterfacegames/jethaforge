@@ -82,6 +82,15 @@ impl Query {
         matches
     }
 
+    /// How many matches touch a `protected` range and are therefore passed
+    /// over, so that an editor can say so ("2 in tags").
+    pub fn skipped(&self, text: &str, protected: &[Range<usize>]) -> usize {
+        if protected.is_empty() {
+            return 0;
+        }
+        self.matches(text).iter().filter(|found| protected.iter().any(|range| found.start < range.end && range.start < found.end)).count()
+    }
+
     /// What `template` becomes for the match at `range`. With a regular
     /// expression, `$1`, `${name}` and `$0` are the match's groups; with a
     /// literal query the template is taken as it is.
@@ -161,6 +170,8 @@ mod tests {
         let one = Query::new("1", FindOptions::default()).unwrap().unwrap();
         assert_eq!(one.matches(text).len(), 4);
         assert_eq!(one.matches_outside(text, &tags), [0..1, 8..9]);
+        assert_eq!(one.skipped(text, &tags), 2);
+        assert_eq!(one.skipped(text, &[]), 0);
         assert_eq!(one.replace_all_outside(text, "2", &tags), ("2 {11} a2b <b>b</b>".to_owned(), 2));
         // A match that only reaches into a tag is out too.
         let reaching = Query::new("b <", FindOptions::default()).unwrap().unwrap();
