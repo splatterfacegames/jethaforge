@@ -1,7 +1,7 @@
 // Compiled by build.rs: validates the library and backs the crate's unit tests.
-import { ThreadMap, MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene, MapNote, MapBand, MapStroke, MapPlace, MapLayout, MapMove, MapSpanStyle, MapBeatKind, MapTone, Theme, Panel, Label, Button, Checkbox, Switch, TextField, Select, WorkspaceShell, Modal, ConfirmModal, ModalMessage, DialogButtonKind, DockWorkspace, DockSlot, ActionButton, MenuEntry, EditorMark, MarkStyle, ProseEditor, MarkedText, TagChip, StatusBadge, SegmentStatus } from "@jethaforge";
+import { ThreadMap, ThreadGrid, MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene, MapNote, MapBand, MapStroke, MapPlace, MapLayout, MapMove, MapGridCell, MapSpanStyle, MapBeatKind, MapTone, Theme, Panel, Label, Button, Checkbox, Switch, TextField, Select, WorkspaceShell, Modal, ConfirmModal, ModalMessage, DialogButtonKind, DockWorkspace, DockSlot, ActionButton, MenuEntry, EditorMark, MarkStyle, ProseEditor, MarkedText, TagChip, StatusBadge, SegmentStatus } from "@jethaforge";
 // The globals and structs the Rust side drives (see README "Using the library").
-export { MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene, MapNote, MapBand, MapStroke, MapPlace, MapLayout, MapMove, MapSpanStyle, MapBeatKind, MapTone, Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame, EditorMark, MarkStyle } from "@jethaforge";
+export { MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene, MapNote, MapBand, MapStroke, MapPlace, MapLayout, MapMove, MapGridCell, MapSpanStyle, MapBeatKind, MapTone, Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame, EditorMark, MarkStyle } from "@jethaforge";
 
 export component TestWindow inherits Window {
     in-out property <bool> grid <=> grid-box.checked;
@@ -176,11 +176,30 @@ export component MapTestWindow inherits Window {
     in-out property <string> context;
     in-out property <string> changes;
     out property <bool> map-focused: map.has-focus;
+    out property <float> zoom: map.zoom;
+    in-out property <string> placed;
+    in-out property <bool> placing <=> map.placing;
+    out property <bool> dragging: drag.dragging;
     public function focus-map() { map.focus-map(); }
+    public function start-placing() { map.start-placing(); }
+    public function zoom-in() { map.zoom-in(); }
     VerticalLayout {
-        Button { text: "Before"; }
+        idea := Rectangle {
+            height: 30px;
+            drag := DragArea {
+                allow-move: true;
+                data: MapRuntime.transfer("idea-7");
+                Text { text: "The bell rings on its own"; }
+            }
+        }
         map := ThreadMap {
             label: "Story lines";
+            placing-label: "The bell rings on its own";
+            new-thread-label: "a thread of its own";
+            accept-drops: true;
+            placed(column, thread) => { root.placed = "placed " + column + " " + thread; }
+            placing-cancelled => { root.placed = "cancelled"; }
+            dropped(data, column, thread) => { root.placed = "dropped " + MapRuntime.transfer-text(data) + " " + column + " " + thread; }
             columns: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22"];
             bands: [{ from: 0, to: 7, label: "Part I", shaded: true }, { from: 8, to: 21, label: "Part II" }];
             position: 15;
@@ -216,6 +235,50 @@ export component MapTestWindow inherits Window {
             notes: [{ at: 8.5, lane: 1.6, text: "8 chapters, no beat", tone: MapTone.warning, pill: true }];
             selected-changed(id) => { root.changes += "[" + id + "]"; }
             thread-selected(id) => { root.changes += "<" + id + ">"; }
+            activated(id) => { root.activated = id; }
+            context-requested(id, x, y) => { root.context = id; }
+        }
+        Button { text: "After"; }
+    }
+}
+
+// The same story as a grid, beside a map bound to the same selection.
+export component GridTestWindow inherits Window {
+    width: 900px;
+    height: 600px;
+    in-out property <string> selected;
+    in-out property <string> selected-thread;
+    in-out property <string> activated;
+    in-out property <string> context;
+    out property <int> grid-row: grid.selected-row;
+    out property <bool> grid-focused: grid.has-focus;
+    public function focus-grid() { grid.focus-grid(); }
+    property <[MapThread]> threads: [
+        { id: "corran", label: "Who sank the Corran", color: #4c9aff, summary: "Who sank the Corran, open" },
+        { id: "mara", label: "Mara and Ilse", color: #ff8f73, summary: "Mara and Ilse, open" },
+        { id: "clock", label: "The tide clock", color: #f5cd47, summary: "The tide clock, overdue" },
+    ];
+    property <[MapBeat]> beats: [
+        { id: "c-1", thread: 0, at: 0, kind: MapBeatKind.raised, label: "Chapter 1, the Corran is lost", text: "The Corran is lost" },
+        { id: "c-4", thread: 0, at: 3, kind: MapBeatKind.beat, label: "Chapter 4, the salvage ledger", text: "The salvage ledger" },
+        { id: "c-4b", thread: 0, at: 3.3, kind: MapBeatKind.beat, label: "Chapter 4, a second ledger" },
+        { id: "m-2", thread: 1, at: 1, kind: MapBeatKind.raised, label: "Chapter 2, Mara meets Ilse", text: "Mara meets Ilse" },
+        { id: "k-6", thread: 2, at: 5, kind: MapBeatKind.beat, planned: true, label: "Chapter 6, planned: the clock is wound", text: "The clock is wound" },
+    ];
+    property <[MapSharedScene]> shared: [
+        { id: "s-3", at: 2, threads: [0, 1], label: "Chapter 3, shared scene: the harbour office", text: "The harbour office" },
+    ];
+    VerticalLayout {
+        Button { text: "Before"; }
+        grid := ThreadGrid {
+            label: "Story lines as a grid";
+            columns: ["1", "2", "3", "4", "5", "6"];
+            position: 3;
+            threads: root.threads;
+            beats: root.beats;
+            shared-scenes: root.shared;
+            selected <=> root.selected;
+            selected-thread <=> root.selected-thread;
             activated(id) => { root.activated = id; }
             context-requested(id, x, y) => { root.context = id; }
         }

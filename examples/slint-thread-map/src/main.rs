@@ -4,6 +4,7 @@
 //! Options:
 //! - `--light`: the light theme (the design is dark, so dark is the default).
 //! - `--zoom <factor>`: scale the map.
+//! - `--grid`: start in the grid view.
 //! - `--select <id>`: start with a beat or shared scene selected.
 //! - `--screenshot <file.png>`: write a picture of the window and quit.
 //! - `--hold <seconds>`: quit after that long.
@@ -17,10 +18,11 @@ tools_frontend_slint::thread_map!(AppWindow);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
-    let (mut light, mut zoom, mut select, mut screenshot, mut hold) = (false, 1.0f32, None, None, None);
+    let (mut light, mut grid, mut zoom, mut select, mut screenshot, mut hold) = (false, false, 1.0f32, None, None, None);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--light" => light = true,
+            "--grid" => grid = true,
             "--zoom" => zoom = args.next().and_then(|value| value.parse().ok()).unwrap_or(zoom),
             "--select" => select = args.next(),
             "--screenshot" => screenshot = args.next(),
@@ -33,6 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     window.install_thread_map();
     window.global::<Theme>().set_dark(!light);
     window.set_zoom(zoom);
+    window.set_grid_view(grid);
     if let Some(id) = select {
         window.set_selected(id.into());
     }

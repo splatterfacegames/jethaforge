@@ -150,6 +150,28 @@ public static void MoveTo(uint targetProcess, int x, int y) {
     SendInput(2, inputs, Marshal.SizeOf(typeof(INPUT)));
 }
 
+// Presses the left button at one screen point, moves to another in steps and lets go: a
+// drag. Both points have to be on the app under test, and the button always comes up
+// again, also when the guard stops the drag half way.
+public static void Drag(uint targetProcess, int x1, int y1, int x2, int y2) {
+    MoveTo(targetProcess, x1, y1);
+    System.Threading.Thread.Sleep(80);
+    INPUT[] button = new INPUT[1];
+    button[0].type = 0; button[0].u.mi.dwFlags = 0x0002u;
+    SendInput(1, button, Marshal.SizeOf(typeof(INPUT)));
+    try {
+        const int steps = 24;
+        for (int step = 1; step <= steps; step++) {
+            System.Threading.Thread.Sleep(20);
+            MoveTo(targetProcess, x1 + (x2 - x1) * step / steps, y1 + (y2 - y1) * step / steps);
+        }
+        System.Threading.Thread.Sleep(150);
+    } finally {
+        button[0].u.mi.dwFlags = 0x0004u;
+        SendInput(1, button, Marshal.SizeOf(typeof(INPUT)));
+    }
+}
+
 public static void Unicode(uint targetProcess, char ch, bool down) {
     Guard(targetProcess, down);
     INPUT[] inputs = new INPUT[1];
@@ -382,7 +404,7 @@ $script:KeyNames = @{
     'delete' = 0x2E; 'insert' = 0x2D; 'home' = 0x24; 'end' = 0x23; 'pageup' = 0x21; 'pagedown' = 0x22
     'left' = 0x25; 'up' = 0x26; 'right' = 0x27; 'down' = 0x28
     'convert' = 0x1C; 'nonconvert' = 0x1D; 'kanji' = 0x19; 'capslock' = 0x14
-    'ctrl' = 0x11; 'control' = 0x11; 'alt' = 0x12; 'shift' = 0x10; 'win' = 0x5B; 'period' = 0xBE; 'comma' = 0xBC; 'imeon' = 0x16; 'imeoff' = 0x1A
+    'ctrl' = 0x11; 'control' = 0x11; 'alt' = 0x12; 'shift' = 0x10; 'win' = 0x5B; 'period' = 0xBE; 'comma' = 0xBC; 'plus' = 0xBB; 'equals' = 0xBB; 'minus' = 0xBD; 'imeon' = 0x16; 'imeoff' = 0x1A
     ',' = 0xBC; '.' = 0xBE; '-' = 0xBD; '/' = 0xBF; ';' = 0xBA
 }
 $script:Extended = @(0x2E, 0x2D, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x5B)
@@ -543,6 +565,15 @@ function Get-HarnessTextRectangle {
     if (-not $boxes -or $boxes.Count -eq 0) { return $null }
     $box = $boxes[0]
     [pscustomobject]@{ X = [int]$box.X; Y = [int]$box.Y; Width = [int]$box.Width; Height = [int]$box.Height; CenterX = [int]($box.X + $box.Width / 2); CenterY = [int]($box.Y + $box.Height / 2) }
+}
+
+# Drags with the real mouse from one screen point to another (left button down, the pointer
+# moved across in steps, button up). Refused unless both points are on the app under test.
+function Send-HarnessDrag {
+    param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][int]$FromX, [Parameter(Mandatory)][int]$FromY, [Parameter(Mandatory)][int]$ToX, [Parameter(Mandatory)][int]$ToY)
+    Assert-HarnessCanType $App
+    [UiHarness.Native5]::Drag($App.Process.Id, $FromX, $FromY, $ToX, $ToY)
+    Start-Sleep -Milliseconds 250
 }
 
 # Moves the real mouse pointer to a screen point (for hover), or clicks there with -Click.
