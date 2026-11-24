@@ -1222,3 +1222,37 @@ fn a_text_field_names_the_input_that_takes_the_focus() {
         named.iter().map(|element| element.accessible_role()).collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn escape_closes_a_modal_whose_field_has_the_focus() {
+    let window = shell();
+    window.set_modal_open(true);
+    settle();
+    // Click into the field: an app cannot reach into the modal's popup to focus it.
+    let field = ElementHandle::find_by_accessible_label(&window, "File name")
+        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput))
+        .expect("the field's input");
+    let (origin, size) = (field.absolute_position(), field.size());
+    let position = slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
+    window.window().dispatch_event(WindowEvent::PointerMoved { position });
+    window.window().dispatch_event(WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left });
+    window.window().dispatch_event(WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left });
+    settle();
+    type_text(&window, "plan");
+    assert_eq!(field.accessible_value().as_deref(), Some("plan"), "the field has the focus and takes the typing");
+    assert!(window.get_modal_open(), "typing in the field leaves the modal open");
+    press(&window, Key::Escape);
+    assert!(!window.get_modal_open(), "Escape reaches the modal from inside a field");
+}
+
+#[test]
+fn enter_in_the_palette_runs_the_first_match_when_none_is_highlighted() {
+    let window = shell();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    window.set_commands(commands(log.clone()));
+    ctrl(&window, "k");
+    type_text(&window, "vect");
+    press(&window, Key::Return);
+    assert_eq!(*log.borrow(), ["file.export"]);
+    assert!(!window.global::<ShellCommands>().get_palette_open());
+}

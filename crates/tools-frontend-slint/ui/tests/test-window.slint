@@ -57,6 +57,7 @@ export component ShellTestWindow inherits WorkspaceShell {
         close-requested => { root.modal-open = false; }
         footer-action(id) => { root.last-footer = id; }
         ModalMessage { text: "Export the selection as SVG."; }
+        TextField { label: "File name"; }
     }
     ConfirmModal {
         open: root.confirm-open;

@@ -207,7 +207,8 @@ export component Modal {
                     }
                     reject
                 }
-            }
+                // The dialog is inside the scope, so Escape is seen whichever control in it
+                // has the focus.
             dialog := Rectangle {
                 private property <length> natural-height: body.preferred-height;
                 width: min(root.dialog-max-width, overlay.width - 32px);
@@ -282,6 +283,7 @@ export component Modal {
                         }
                     }
                 }
+            }
             }
         }
     }
