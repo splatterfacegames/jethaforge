@@ -1256,3 +1256,16 @@ fn enter_in_the_palette_runs_the_first_match_when_none_is_highlighted() {
     assert_eq!(*log.borrow(), ["file.export"]);
     assert!(!window.global::<ShellCommands>().get_palette_open());
 }
+
+#[test]
+fn enter_on_the_palettes_close_button_closes_without_running_a_command() {
+    let window = shell();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    window.set_commands(commands(log.clone()));
+    ctrl(&window, "k");
+    type_text(&window, "vect");
+    press(&window, Key::Tab);
+    press(&window, Key::Return);
+    assert!(log.borrow().is_empty(), "no command ran: {:?}", log.borrow());
+    assert!(!window.global::<ShellCommands>().get_palette_open(), "Close closed the palette");
+}
