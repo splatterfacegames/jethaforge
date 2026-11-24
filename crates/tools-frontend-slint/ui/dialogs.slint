@@ -150,6 +150,10 @@ export component Modal {
     in property <bool> close-on-overlay-click: true;
     in property <bool> close-on-escape: true;
     in property <bool> show-close-button: true;
+    /// The content puts the focus somewhere itself when the modal opens (a
+    /// field's `init => { self.focus-input(); }`). Otherwise the modal takes
+    /// the focus, and Tab goes to its first control.
+    in property <bool> content-takes-focus: false;
     in property <[DialogAction]> footer-actions;
     /// The content padding (16px 24px); a right drawer has none.
     in property <length> content-padding-x: self.placement == ModalPlacement.right ? 0px : 24px;
@@ -198,7 +202,7 @@ export component Modal {
                 clicked => { if (root.close-on-overlay-click) { root.close-requested(); } }
             }
             keys := FocusScope {
-                init => { self.focus(); }
+                init => { if (!root.content-takes-focus) { self.focus(); } }
                 accessible-role: none;
                 capture-key-pressed(event) => {
                     if (event.text == Key.Escape) {

@@ -285,7 +285,7 @@ export component ProseEditor inherits Rectangle {
     /// selected it only goes to the next one.
     public function replace-current() {
         if (self.read-only || self.find-query == "") { return; }
-        self.found = ShellRuntime.find-step(input.text, self.find-query, self.find-match-case, self.find-regex, self.selection-start, 1);
+        self.found = ShellRuntime.find-step(input.text, self.find-query, self.find-match-case, self.find-regex, self.selection-start, 1, root.decorations);
         if (self.found.length == 4 && self.found[0] == self.selection-start && self.found[1] == self.selection-end && self.found[0] >= 0) {
             input.replace-range(self.found[0], self.found[1],
                 ShellRuntime.find-replacement(input.text, self.find-query, self.find-match-case, self.find-regex, self.found[0], self.found[1], self.find-replacement));
@@ -295,12 +295,12 @@ export component ProseEditor inherits Rectangle {
     /// Replaces every match. It is one step of the undo history.
     public function replace-all() {
         if (self.read-only || self.find-query == "") { return; }
-        self.found = ShellRuntime.find-step(input.text, self.find-query, self.find-match-case, self.find-regex, 0, 1);
+        self.found = ShellRuntime.find-step(input.text, self.find-query, self.find-match-case, self.find-regex, 0, 1, root.decorations);
         if (self.found.length != 4 || self.found[3] == 0) { return; }
         self.replaced-count = self.found[3];
         self.caret-before-replace = self.selection-start;
         input.replace-range(0, ShellRuntime.byte-length(input.text),
-            ShellRuntime.find-replace-all(input.text, self.find-query, self.find-match-case, self.find-regex, self.find-replacement));
+            ShellRuntime.find-replace-all(input.text, self.find-query, self.find-match-case, self.find-regex, self.find-replacement, root.decorations));
         // The caret would be left at the end of the text: put it back near where it was.
         self.set-selection-offsets(self.caret-before-replace, self.caret-before-replace);
         self.find-count = 0;
@@ -309,7 +309,7 @@ export component ProseEditor inherits Rectangle {
     }
     function find-go(from: int, direction: int) {
         self.find-note = "";
-        self.found = ShellRuntime.find-step(input.text, self.find-query, self.find-match-case, self.find-regex, from, direction);
+        self.found = ShellRuntime.find-step(input.text, self.find-query, self.find-match-case, self.find-regex, from, direction, root.decorations);
         if (self.found.length == 4) {
             self.find-count = self.found[3];
             self.find-index = self.found[2];

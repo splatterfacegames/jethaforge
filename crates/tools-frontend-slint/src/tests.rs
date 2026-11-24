@@ -1269,3 +1269,63 @@ fn enter_on_the_palettes_close_button_closes_without_running_a_command() {
     assert!(log.borrow().is_empty(), "no command ran: {:?}", log.borrow());
     assert!(!window.global::<ShellCommands>().get_palette_open(), "Close closed the palette");
 }
+
+#[test]
+fn a_modals_content_can_take_the_focus_when_it_opens() {
+    let window = shell();
+    window.set_form_open(true);
+    settle();
+    type_text(&window, "draft");
+    let field = ElementHandle::find_by_accessible_label(&window, "New name")
+        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput))
+        .expect("the field's input");
+    assert_eq!(field.accessible_value().as_deref(), Some("draft"), "the field had the focus as the modal opened");
+    press(&window, Key::Escape);
+    assert!(!window.get_form_open(), "and Escape still closes the modal");
+}
+
+#[test]
+fn find_and_replace_leave_atomic_tags_alone() {
+    use crate::marks::{Mark, MarkKind};
+    let window = text_tools();
+    let text = "1 {11} a1b";
+    window.set_prose(text.into());
+    let marks = vec![Mark::new(2..6, MarkKind::Tag, "{11}").atomic()];
+    window.set_decorations(crate::editor_marks!(&marks));
+    window.invoke_focus_editor();
+    window.invoke_select(0, 0);
+    settle();
+    window.invoke_open_find(true);
+    window.set_find_query("1".into());
+    settle();
+    window.invoke_find_next();
+    settle();
+    assert_eq!(window.get_find_count(), 2, "the two digits in the tag are not counted");
+    window.set_find_replacement("2".into());
+    window.invoke_replace_all();
+    settle();
+    assert_eq!(window.get_prose(), "2 {11} a2b", "Replace all does not rewrite the tag");
+}
+
+#[test]
+fn shortcuts_still_work_after_the_focused_control_is_removed() {
+    let window = shell();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    window.set_commands(commands(log.clone()));
+    let field = ElementHandle::find_by_accessible_label(&window, "Scratch")
+        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput))
+        .expect("the field's input");
+    let (origin, size) = (field.absolute_position(), field.size());
+    let position = slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
+    window.window().dispatch_event(WindowEvent::PointerMoved { position });
+    window.window().dispatch_event(WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left });
+    window.window().dispatch_event(WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left });
+    settle();
+    type_text(&window, "x");
+    assert_eq!(field.accessible_value().as_deref(), Some("x"), "the field has the focus");
+    // The view with the focused field goes away: nothing has the focus now.
+    window.set_scratch_shown(false);
+    settle();
+    ctrl(&window, "k");
+    assert!(window.global::<ShellCommands>().get_palette_open(), "Ctrl+K still opens the palette");
+}

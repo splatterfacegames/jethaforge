@@ -231,8 +231,12 @@ macro_rules! shell_window {
                 fn find_options(match_case: bool, regex: bool) -> $crate::find::FindOptions {
                     $crate::find::FindOptions { match_case, regex }
                 }
-                runtime.on_find_step(|text, query, match_case, regex, from, direction| {
-                    let found = $crate::find::step_for_slint(&text, &query, find_options(match_case, regex), from, direction);
+                // Matches that touch an atomic mark (an inline tag) are not matches.
+                fn protected(marks: &$crate::slint::ModelRc<EditorMark>) -> Vec<std::ops::Range<usize>> {
+                    marks.iter().filter(|mark| mark.atomic).map(|mark| mark.start.max(0) as usize..mark.end.max(0) as usize).collect()
+                }
+                runtime.on_find_step(|text, query, match_case, regex, from, direction, marks| {
+                    let found = $crate::find::step_outside_for_slint(&text, &query, find_options(match_case, regex), from, direction, &protected(&marks));
                     $crate::slint::ModelRc::new($crate::slint::VecModel::from(found.to_vec()))
                 });
                 runtime.on_find_error(|query, match_case, regex| $crate::find::Query::new(&query, find_options(match_case, regex)).err().unwrap_or_default().into());
@@ -243,8 +247,8 @@ macro_rules! shell_window {
                         _ => template,
                     }
                 });
-                runtime.on_find_replace_all(|text, query, match_case, regex, template| match $crate::find::Query::new(&query, find_options(match_case, regex)) {
-                    Ok(Some(query)) => query.replace_all(&text, &template).0.into(),
+                runtime.on_find_replace_all(|text, query, match_case, regex, template, marks| match $crate::find::Query::new(&query, find_options(match_case, regex)) {
+                    Ok(Some(query)) => query.replace_all_outside(&text, &template, &protected(&marks)).0.into(),
                     _ => text,
                 });
                 runtime.on_emoji_start(|text, offset| $crate::marks::emoji_start(&text, offset.max(0) as usize).map_or(-1, |start| start as i32));

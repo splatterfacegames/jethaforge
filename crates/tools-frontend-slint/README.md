@@ -150,6 +150,13 @@ from inside another stacks above it. `ShellRuntime.modal-depth` counts open
 modal layers: the Ctrl+K shortcut and toasts with actions wait while it is
 above zero.
 
+A `Modal` closes on Escape whichever control inside it has the focus. To
+open one with the focus already in a field, set `content-takes-focus: true`
+and make the content a component of its own that focuses the field in its
+`init` (`init => { field.focus-input(); }`). It has to be a component:
+code written where the `Modal` is used cannot reach elements that end up
+inside the modal's popup, and Slint refuses to compile it.
+
 ### Docking
 
 `DockWorkspace` is the React `DockWorkspace`: the layout bar (saved layouts,
@@ -401,10 +408,9 @@ the measurements, the limits and the fork changes still wanted.
   and Ctrl+Delete stop at it. The tag stays plain text in `text`, so saving,
   find and the IME see what they always did. To hide decorations set
   `show-decorations: false` and leave the list alone, or the tags lose their
-  protection. Limits: Find shows a match inside a tag by selecting the tag
-  and cannot replace it alone, while Replace all can rewrite it; a
-  middle-click paste on Linux can land inside a tag; and the marks must be
-  current, so update `decorations` in `edited` as for any decoration.
+  protection. Find and Replace, Replace all included, pass over any match
+  that touches a tag. Limits: a middle-click paste on Linux can land inside
+  a tag; and the marks must be current, so update `decorations` in `edited` as for any decoration.
   Backspace also removes an emoji made of several characters (a flag, a
   family, a skin tone) whole. Every app's root `.slint` file must now export `EditorMark`
   and `MarkStyle`, used or not, because `ShellRuntime` names them.

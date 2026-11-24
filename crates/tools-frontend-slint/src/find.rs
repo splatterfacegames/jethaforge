@@ -54,6 +54,13 @@ impl Query {
         self.pattern.find_iter(text).map(|found| found.range()).filter(|range| !range.is_empty()).collect()
     }
 
+    /// The matches that touch none of the `protected` ranges (atomic marks:
+    /// inline tags). A match that reaches into a tag could not be selected or
+    /// replaced without breaking the tag, so it is not a match.
+    pub fn matches_outside(&self, text: &str, protected: &[Range<usize>]) -> Vec<Range<usize>> {
+        self.matches(text).into_iter().filter(|found| !protected.iter().any(|range| found.start < range.end && range.start < found.end)).collect()
+    }
+
     /// What `template` becomes for the match at `range`. With a regular
     /// expression, `$1`, `${name}` and `$0` are the match's groups; with a
     /// literal query the template is taken as it is.
@@ -73,7 +80,12 @@ impl Query {
 
     /// `text` with every match replaced, and how many there were.
     pub fn replace_all(&self, text: &str, template: &str) -> (String, usize) {
-        let matches = self.matches(text);
+        self.replace_all_outside(text, template, &[])
+    }
+
+    /// The same, leaving alone every match that touches a `protected` range.
+    pub fn replace_all_outside(&self, text: &str, template: &str, protected: &[Range<usize>]) -> (String, usize) {
+        let matches = self.matches_outside(text, protected);
         let mut out = String::with_capacity(text.len());
         let mut cursor = 0;
         for range in &matches {
@@ -104,8 +116,13 @@ pub fn step(matches: &[Range<usize>], from: usize, forward: bool) -> Option<usiz
 /// or `[-1, -1, -1, count]` when there is none (`count` is 0 for an empty or
 /// invalid query).
 pub fn step_for_slint(text: &str, query: &str, options: FindOptions, from: i32, direction: i32) -> [i32; 4] {
+    step_outside_for_slint(text, query, options, from, direction, &[])
+}
+
+/// The same, among the matches that touch no `protected` range.
+pub fn step_outside_for_slint(text: &str, query: &str, options: FindOptions, from: i32, direction: i32, protected: &[Range<usize>]) -> [i32; 4] {
     let Ok(Some(query)) = Query::new(query, options) else { return [-1, -1, -1, 0] };
-    let matches = query.matches(text);
+    let matches = query.matches_outside(text, protected);
     match step(&matches, from.max(0) as usize, direction >= 0) {
         Some(index) => [matches[index].start as i32, matches[index].end as i32, index as i32, matches.len() as i32],
         None => [-1, -1, -1, 0],
@@ -115,6 +132,21 @@ pub fn step_for_slint(text: &str, query: &str, options: FindOptions, from: i32, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn matches_that_touch_a_protected_range_are_not_matches() {
+        let text = "1 {11} a1b <b>b</b>";
+        let tags = [2..6, 11..14, 15..19];
+        let one = Query::new("1", FindOptions::default()).unwrap().unwrap();
+        assert_eq!(one.matches(text).len(), 4);
+        assert_eq!(one.matches_outside(text, &tags), [0..1, 8..9]);
+        assert_eq!(one.replace_all_outside(text, "2", &tags), ("2 {11} a2b <b>b</b>".to_owned(), 2));
+        // A match that only reaches into a tag is out too.
+        let reaching = Query::new("b <", FindOptions::default()).unwrap().unwrap();
+        assert!(reaching.matches_outside(text, &tags).is_empty());
+        assert_eq!(step_outside_for_slint(text, "b", FindOptions::default(), 0, 1, &tags), [9, 10, 0, 2]);
+        assert_eq!(step_outside_for_slint(text, "11", FindOptions::default(), 0, 1, &tags), [-1, -1, -1, 0]);
+    }
 
     fn literal(query: &str, match_case: bool) -> Query {
         Query::new(query, FindOptions { match_case, regex: false }).unwrap().unwrap()
