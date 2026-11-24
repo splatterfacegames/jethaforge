@@ -174,7 +174,7 @@ exit (Complete-Harness -Path report.txt)
 | `Set-HarnessFocus`, `Get-HarnessFocused` | Keyboard focus through UI Automation. |
 | `Enable-HarnessJapaneseIme`, `Disable-HarnessJapaneseIme`, `Get-HarnessImeState`, `Test-HarnessJapaneseIme` | Layout 0411, IME open in hiragana mode, and back. |
 | `Enable-HarnessIme`, `Disable-HarnessIme` | The same for any keyboard layout and conversion mode. |
-| `Add-HarnessInputLanguage`, `Restore-HarnessInputLanguages` | Adds input languages to the user's list for the length of a check and puts the list back. |
+| `Save-HarnessInputLanguages`, `Add-HarnessInputLanguage`, `Set-HarnessInputMethod`, `Restore-HarnessInputLanguages` | Changes the user's input languages for the length of a check: save first (it takes the lock), change inside `try`, restore in `finally` before `Stop-HarnessApp`. |
 | `Get-HarnessCandidateWindow`, `Get-HarnessCandidateIme` | The IME's candidate list on screen, for IMEs that show it in a window of their own. |
 | `Get-HarnessLastCharacterRectangle` | Where the last character of a field's text is, which is where the caret is after Ctrl+End. |
 | `Set-HarnessValue` | Sets a field's whole text through UI Automation. For emoji, which cannot be typed as key input into a winit app. The harness never uses the clipboard. |

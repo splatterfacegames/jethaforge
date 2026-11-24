@@ -676,15 +676,40 @@ function Enable-HarnessJapaneseIme {
     Enable-HarnessIme $App '00000411' 0x19
 }
 
-# Adds input languages (BCP 47 tags such as 'ko') to the user's language list for the
-# length of a check, when they are not there. It needs no administrator, but it is the
-# user's own setting: the list shows in the language switcher while the check runs.
-# Returns what Restore-HarnessInputLanguages needs to put the list back; call that in a
-# finally block. Only the languages Windows ships an IME for work this way (Korean does;
-# Chinese Pinyin needs its language feature installed first, which this does not do).
+# Changing the user's input languages for a check, safely:
+#
+#   $saved = Save-HarnessInputLanguages          # before the try: takes the harness lock
+#   try { Add-HarnessInputLanguage 'ko'; ... }
+#   finally { Restore-HarnessInputLanguages $saved; Stop-HarnessApp $app }
+#
+# The list is saved before anything is changed, so a check that is interrupted in the
+# middle of a change still puts it back. All of it happens under the harness lock (a
+# second check waiting its turn must not save the first one's temporary list as "the
+# user's own"), so restore before Stop-HarnessApp, which gives the lock up. None of it
+# needs an administrator, but it is the user's own setting: while the check runs, the
+# language switcher shows the change.
+function Save-HarnessInputLanguages {
+    Enter-HarnessLock
+    [pscustomobject]@{ Original = Get-WinUserLanguageList; Snapshot = ((Get-HarnessInputMethods) -join '; ') }
+}
+
+# Puts the saved list back if it is not what is there now. Returns whether it is back.
+function Restore-HarnessInputLanguages {
+    param([Parameter(Mandatory)]$Saved)
+    if (((Get-HarnessInputMethods) -join '; ') -ne $Saved.Snapshot) {
+        Set-WinUserLanguageList $Saved.Original -Force -WarningAction SilentlyContinue
+        Start-Sleep -Seconds 1
+    }
+    ((Get-HarnessInputMethods) -join '; ') -eq $Saved.Snapshot
+}
+
+# Adds input languages (BCP 47 tags such as 'ko') to the user's list when they are not
+# there. Returns whether it changed anything. Only the languages Windows ships an IME for
+# work this way (Korean does; Chinese Pinyin needs its language feature installed first,
+# which this does not do). Call Save-HarnessInputLanguages first.
 function Add-HarnessInputLanguage {
     param([Parameter(Mandatory)][string[]]$Tag)
-    $original = Get-WinUserLanguageList
+    Enter-HarnessLock
     $list = Get-WinUserLanguageList
     $added = $false
     foreach ($one in $Tag) {
@@ -694,42 +719,34 @@ function Add-HarnessInputLanguage {
         Set-WinUserLanguageList $list -Force -WarningAction SilentlyContinue
         Start-Sleep -Seconds 2
     }
-    [pscustomobject]@{ Original = $original; Changed = $added }
+    $added
 }
 
 # Microsoft's Japanese IME, as an input method "tip" of the language list.
 $script:MicrosoftJapaneseIme = '0411:{03B5835F-F03C-411B-9CE2-AA23E1171E36}{A76C93D9-5523-4E90-AAFA-4DB112F9AC76}'
 
-# Makes one input method the only one of a language in the user's list for the length of a
-# check: with -Language ja -Tip Microsoft, Japanese is typed with Microsoft's IME whatever
-# the user normally has (Google Japanese Input, say). It needs no administrator, and it is
-# the user's own setting: while the check runs, their Japanese input everywhere is this
-# one. Returns what Restore-HarnessInputLanguages needs; call that in a finally block.
+# Makes one input method the only one of a language in the user's list: with
+# -Language ja -Tip Microsoft, Japanese is typed with Microsoft's IME whatever the user
+# normally has (Google Japanese Input, say), everywhere, until the list is restored.
+# Returns whether it changed anything. Call Save-HarnessInputLanguages first.
 function Set-HarnessInputMethod {
     param([Parameter(Mandatory)][string]$Language, [Parameter(Mandatory)][string]$Tip)
+    Enter-HarnessLock
     if ($Tip -eq 'Microsoft' -and $Language -eq 'ja') { $Tip = $script:MicrosoftJapaneseIme }
-    $original = Get-WinUserLanguageList
     $list = Get-WinUserLanguageList
     $entry = $list | Where-Object { $_.LanguageTag -eq $Language -or $_.LanguageTag.StartsWith("$Language-") } | Select-Object -First 1
     if (-not $entry) { throw "$Language is not one of this user's languages" }
-    $already = $entry.InputMethodTips.Count -eq 1 -and $entry.InputMethodTips[0] -eq $Tip
-    if (-not $already) {
-        $entry.InputMethodTips.Clear()
-        $entry.InputMethodTips.Add($Tip)
-        Set-WinUserLanguageList $list -Force -WarningAction SilentlyContinue
-        Start-Sleep -Seconds 2
-    }
-    [pscustomobject]@{ Original = $original; Changed = (-not $already) }
+    if ($entry.InputMethodTips.Count -eq 1 -and $entry.InputMethodTips[0] -eq $Tip) { return $false }
+    $entry.InputMethodTips.Clear()
+    $entry.InputMethodTips.Add($Tip)
+    Set-WinUserLanguageList $list -Force -WarningAction SilentlyContinue
+    Start-Sleep -Seconds 2
+    $true
 }
 
 # The user's languages and their input methods, one per line, to show a list is back as it was.
 function Get-HarnessInputMethods {
     , @(Get-WinUserLanguageList | ForEach-Object { $_.LanguageTag + ' ' + (($_.InputMethodTips | Sort-Object) -join ',') })
-}
-
-function Restore-HarnessInputLanguages {
-    param([Parameter(Mandatory)]$Saved)
-    if ($Saved.Changed) { Set-WinUserLanguageList $Saved.Original -Force -WarningAction SilentlyContinue }
 }
 
 function Disable-HarnessJapaneseIme {

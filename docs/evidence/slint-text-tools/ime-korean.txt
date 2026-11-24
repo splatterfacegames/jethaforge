@@ -5,5 +5,6 @@ PASS  six jamo make two syllables, the second still composing
 PASS  Backspace removes one jamo, and moving on commits the syllable
 PASS  Space commits the syllable and types a space
 PASS  with the IME closed, the keys type Latin letters
+PASS  the user's input languages are back as they were
 
-6 passed, 0 failed
+7 passed, 0 failed

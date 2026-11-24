@@ -38,14 +38,14 @@ $kanjiNihongo = Text 0x65E5, 0x672C, 0x8A9E             # the usual first conver
 $hiraganaKa = Text 0x304B
 
 Reset-HarnessResults
-$inputBefore = Get-HarnessInputMethods
-$languages = $null
-if ($JapaneseIme -eq 'Microsoft') {
-    $languages = Set-HarnessInputMethod -Language 'ja' -Tip 'Microsoft'
-    Write-HarnessNote "Microsoft's Japanese IME is the Japanese input method for this check; the user's own list is put back at the end"
-}
+# Saved before anything is changed, under the harness lock: see Save-HarnessInputLanguages.
+$languages = if ($JapaneseIme -eq 'Microsoft') { Save-HarnessInputLanguages } else { $null }
 $app = $null
 try {
+    if ($languages) {
+        Set-HarnessInputMethod -Language 'ja' -Tip 'Microsoft' | Out-Null
+        Write-HarnessNote "Microsoft's Japanese IME is the Japanese input method for this check; the user's own list is put back at the end"
+    }
     $app = Start-HarnessApp -Path $Exe -Arguments $Arguments
     Set-HarnessForeground $app
     $edit = Find-HarnessElement -App $app -Name $EditName -ControlType Edit -TimeoutMs 10000
@@ -195,15 +195,12 @@ try {
 } catch {
     Assert-Harness $false 'the scenario ran to the end' $_.Exception.Message | Out-Null
 } finally {
-    if ($app) {
-        try { Disable-HarnessJapaneseIme $app } catch { }
-        Stop-HarnessApp $app
-    }
+    if ($app) { try { Disable-HarnessJapaneseIme $app } catch { } }
+    # Before the lock is given up, so no other check sees the temporary list.
     if ($languages) {
-        Restore-HarnessInputLanguages $languages
-        Start-Sleep -Seconds 1
-        $inputAfter = Get-HarnessInputMethods
-        Assert-HarnessEqual ($inputAfter -join '; ') ($inputBefore -join '; ') "the user's input methods are back as they were"
+        $back = Restore-HarnessInputLanguages $languages
+        Assert-Harness $back "the user's input methods are back as they were" "now: $((Get-HarnessInputMethods) -join '; ')" | Out-Null
     }
+    if ($app) { Stop-HarnessApp $app } else { Exit-HarnessLock }
 }
 exit (Complete-Harness -Path $ReportPath)

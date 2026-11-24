@@ -58,7 +58,28 @@ impl Query {
     /// inline tags). A match that reaches into a tag could not be selected or
     /// replaced without breaking the tag, so it is not a match.
     pub fn matches_outside(&self, text: &str, protected: &[Range<usize>]) -> Vec<Range<usize>> {
-        self.matches(text).into_iter().filter(|found| !protected.iter().any(|range| found.start < range.end && range.start < found.end)).collect()
+        if protected.is_empty() {
+            return self.matches(text);
+        }
+        let touches = |found: &Range<usize>| protected.iter().any(|range| found.start < range.end && range.start < found.end);
+        let mut matches = Vec::new();
+        let mut from = 0;
+        while from <= text.len() {
+            // `find_at` keeps the whole text as context, for anchors and word boundaries.
+            let Some(found) = self.pattern.find_at(text, from).map(|found| found.range()) else { break };
+            let next_character = |at: usize| text[at..].chars().next().map_or(text.len() + 1, |ch| at + ch.len_utf8());
+            if found.is_empty() {
+                from = next_character(found.start);
+            } else if touches(&found) {
+                // Not from the candidate's end: a shorter match may start further on, clear
+                // of the tag (`\d.*` in "{1} 23" is "1} 23", and "23" is still there to find).
+                from = next_character(found.start);
+            } else {
+                from = found.end;
+                matches.push(found);
+            }
+        }
+        matches
     }
 
     /// What `template` becomes for the match at `range`. With a regular
@@ -146,6 +167,13 @@ mod tests {
         assert!(reaching.matches_outside(text, &tags).is_empty());
         assert_eq!(step_outside_for_slint(text, "b", FindOptions::default(), 0, 1, &tags), [9, 10, 0, 2]);
         assert_eq!(step_outside_for_slint(text, "11", FindOptions::default(), 0, 1, &tags), [-1, -1, -1, 0]);
+        // A candidate that starts in a tag and runs on does not hide what follows the tag.
+        let digits = Query::new(r"\d.*", FindOptions { match_case: false, regex: true }).unwrap().unwrap();
+        assert_eq!(digits.matches_outside("{1} 23", &ranges(&[(0, 3)])), ranges(&[(4, 6)]));
+        assert_eq!(digits.replace_all_outside("{1} 23", "n", &ranges(&[(0, 3)])), ("{1} n".to_owned(), 1));
+        // Anchors still see the whole text.
+        let word = Query::new(r"\bb\b", FindOptions { match_case: false, regex: true }).unwrap().unwrap();
+        assert_eq!(word.matches_outside("ab b <b>", &ranges(&[(5, 8)])), ranges(&[(3, 4)]));
     }
 
     fn literal(query: &str, match_case: bool) -> Query {
