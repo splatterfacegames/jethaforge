@@ -1352,8 +1352,11 @@ fn text_that_arrives_inside_an_atomic_tag_is_moved_after_it() {
     window.invoke_replace_range(3, 3, "XY".into());
     settle();
     assert_eq!(window.get_prose(), "ab{1}XYcd", "the tag is whole and the text is after it");
-    // One step back takes the moved text out again... the insertion and its move are two steps.
+    // It is one step of the history, and the tag is never seen broken on the way.
     window.invoke_undo();
+    assert_eq!(window.get_prose(), "ab{1}cd");
+    chord(&window, &[Key::Control], "y");
+    assert_eq!(window.get_prose(), "ab{1}XYcd", "redo brings it back after the tag");
     window.invoke_undo();
     assert_eq!(window.get_prose(), "ab{1}cd");
     // Text typed beside a tag is left where it is.

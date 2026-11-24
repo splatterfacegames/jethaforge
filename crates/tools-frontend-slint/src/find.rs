@@ -58,11 +58,24 @@ impl Query {
     /// inline tags). A match that reaches into a tag could not be selected or
     /// replaced without breaking the tag, so it is not a match.
     pub fn matches_outside(&self, text: &str, protected: &[Range<usize>]) -> Vec<Range<usize>> {
+        self.scan(text, protected).0
+    }
+
+    /// How many candidates were passed over because they touch a `protected`
+    /// range, so that an editor can say so ("2 in tags").
+    pub fn skipped(&self, text: &str, protected: &[Range<usize>]) -> usize {
+        self.scan(text, protected).1
+    }
+
+    /// One pass over `text`: the matches clear of every `protected` range, and
+    /// how many candidates were rejected for touching one.
+    fn scan(&self, text: &str, protected: &[Range<usize>]) -> (Vec<Range<usize>>, usize) {
         if protected.is_empty() {
-            return self.matches(text);
+            return (self.matches(text), 0);
         }
         let touches = |found: &Range<usize>| protected.iter().any(|range| found.start < range.end && range.start < found.end);
         let mut matches = Vec::new();
+        let mut skipped = 0;
         let mut from = 0;
         while from <= text.len() {
             // `find_at` keeps the whole text as context, for anchors and word boundaries.
@@ -73,22 +86,14 @@ impl Query {
             } else if touches(&found) {
                 // Not from the candidate's end: a shorter match may start further on, clear
                 // of the tag (`\d.*` in "{1} 23" is "1} 23", and "23" is still there to find).
+                skipped += 1;
                 from = next_character(found.start);
             } else {
                 from = found.end;
                 matches.push(found);
             }
         }
-        matches
-    }
-
-    /// How many matches touch a `protected` range and are therefore passed
-    /// over, so that an editor can say so ("2 in tags").
-    pub fn skipped(&self, text: &str, protected: &[Range<usize>]) -> usize {
-        if protected.is_empty() {
-            return 0;
-        }
-        self.matches(text).iter().filter(|found| protected.iter().any(|range| found.start < range.end && range.start < found.end)).count()
+        (matches, skipped)
     }
 
     /// What `template` becomes for the match at `range`. With a regular
@@ -182,6 +187,9 @@ mod tests {
         let digits = Query::new(r"\d.*", FindOptions { match_case: false, regex: true }).unwrap().unwrap();
         assert_eq!(digits.matches_outside("{1} 23", &ranges(&[(0, 3)])), ranges(&[(4, 6)]));
         assert_eq!(digits.replace_all_outside("{1} 23", "n", &ranges(&[(0, 3)])), ("{1} n".to_owned(), 1));
+        // Every candidate that was rejected is counted, also behind a greedy one.
+        assert_eq!(digits.skipped("{1} {2} 23", &ranges(&[(0, 3), (4, 7)])), 2);
+        assert_eq!(digits.matches_outside("{1} {2} 23", &ranges(&[(0, 3), (4, 7)])), ranges(&[(8, 10)]));
         // Anchors still see the whole text.
         let word = Query::new(r"\bb\b", FindOptions { match_case: false, regex: true }).unwrap().unwrap();
         assert_eq!(word.matches_outside("ab b <b>", &ranges(&[(5, 8)])), ranges(&[(3, 4)]));

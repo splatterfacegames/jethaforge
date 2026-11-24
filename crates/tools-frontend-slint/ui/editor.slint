@@ -396,6 +396,8 @@ export component ProseEditor inherits Rectangle {
     private property <int> length-before;
     private property <int> length-now;
     private property <int> inserted-at;
+    private property <string> rescued;
+    private property <int> rescue-to;
     changed text => { self.length-before = ShellRuntime.byte-length(input.text); }
     function rescue-insertion() {
         self.length-now = ShellRuntime.byte-length(input.text);
@@ -405,10 +407,13 @@ export component ProseEditor inherits Rectangle {
             ? ShellRuntime.atom-at(root.decorations, self.inserted-at, 0) : [];
         self.length-before = self.length-now;
         if (self.atom.length == 2) {
-            // "{<inserted>1}" becomes "{1}<inserted>": the rest of the tag, then what came in.
-            input.replace-range(self.inserted-at, self.atom[1] + input.cursor-position-byte-offset - self.inserted-at,
-                ShellRuntime.byte-slice(input.text, input.cursor-position-byte-offset, self.atom[1] + input.cursor-position-byte-offset - self.inserted-at)
-                + ShellRuntime.byte-slice(input.text, self.inserted-at, input.cursor-position-byte-offset));
+            // Taken back and made again after the tag, so that the history holds one step and
+            // an undo never shows the tag broken.
+            self.rescued = ShellRuntime.byte-slice(input.text, self.inserted-at, input.cursor-position-byte-offset);
+            self.rescue-to = self.atom[1];
+            input.undo();
+            self.length-before = ShellRuntime.byte-length(input.text);
+            input.replace-range(self.rescue-to, self.rescue-to, self.rescued);
         }
     }
     // Backspace after an emoji made of several characters removes all of it.
