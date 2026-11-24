@@ -4277,6 +4277,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "slint-thread-map"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "slint",
+ "slint-build",
+ "tools-frontend-slint",
+]
+
+[[package]]
 name = "slotmap"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

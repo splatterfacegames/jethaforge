@@ -1365,3 +1365,134 @@ fn text_that_arrives_inside_an_atomic_tag_is_moved_after_it() {
     type_text(&window, "Z");
     assert_eq!(window.get_prose(), "ab{1}Zcd");
 }
+
+// --- ThreadMap ---------------------------------------------------------------------------
+
+crate::thread_map!(MapTestWindow);
+
+fn thread_map() -> MapTestWindow {
+    i_slint_backend_testing::init_no_event_loop();
+    let window = MapTestWindow::new().unwrap();
+    window.install_thread_map();
+    window.show().unwrap();
+    settle();
+    window
+}
+
+#[test]
+fn the_map_is_walked_with_the_arrow_keys() {
+    let window = thread_map();
+    window.invoke_focus_map();
+    settle();
+    // Coming in with nothing selected starts on the first thread's first place.
+    assert_eq!((window.get_selected_thread().as_str(), window.get_selected().as_str()), ("corran", "c-1"));
+    assert_eq!(window.get_changes(), "<corran>[c-1]");
+    let sel = |window: &MapTestWindow| (window.get_selected_thread().to_string(), window.get_selected().to_string());
+    let at = |thread: &str, id: &str| (thread.to_owned(), id.to_owned());
+    // Along the thread.
+    press(&window, Key::RightArrow);
+    press(&window, Key::RightArrow);
+    assert_eq!(sel(&window), at("corran", "c-7"));
+    press(&window, Key::LeftArrow);
+    assert_eq!(sel(&window), at("corran", "c-4"));
+    press(&window, Key::End);
+    assert_eq!(sel(&window), at("corran", "c-19"), "the planned beat is the thread's last place");
+    press(&window, Key::RightArrow);
+    assert_eq!(sel(&window), at("corran", "c-19"), "the end of the thread");
+    press(&window, Key::LeftArrow);
+    assert_eq!(sel(&window), at("corran", "s-12"), "a shared scene is a place on the thread");
+    // A shared scene is on both threads: Down keeps it and changes thread.
+    press(&window, Key::DownArrow);
+    assert_eq!(sel(&window), at("mara", "s-12"));
+    press(&window, Key::LeftArrow);
+    assert_eq!(sel(&window), at("mara", "s-11"));
+    press(&window, Key::LeftArrow);
+    assert_eq!(sel(&window), at("mara", "m-5"));
+    // Down again: the nearest place on the next thread.
+    press(&window, Key::DownArrow);
+    assert_eq!(sel(&window), at("clock", "k-3"));
+    // A thread with nothing on it is selected by itself, and Left and Right stay on it.
+    press(&window, Key::DownArrow);
+    assert_eq!(sel(&window), at("idea", ""));
+    press(&window, Key::RightArrow);
+    assert_eq!(sel(&window), at("idea", ""));
+    press(&window, Key::Return);
+    assert_eq!(window.get_activated(), "idea", "Enter on a thread alone activates the thread");
+    // Up comes back near the column it left.
+    press(&window, Key::UpArrow);
+    assert_eq!(sel(&window), at("clock", "k-3"));
+    press(&window, Key::End);
+    press(&window, Key::Return);
+    assert_eq!(window.get_activated(), "k-8");
+    press(&window, Key::Menu);
+    assert_eq!(window.get_context(), "k-8");
+    // Tab leaves the map.
+    assert!(window.get_map_focused());
+    press(&window, Key::Tab);
+    assert!(!window.get_map_focused(), "Tab is not kept by the map");
+}
+
+#[test]
+fn the_map_tells_a_screen_reader_its_threads_and_what_is_selected() {
+    use i_slint_backend_testing::AccessibleRole;
+    let window = thread_map();
+    // A list for each thread, named by the app's summary.
+    for summary in ["Who sank the Corran, open", "Mara and Ilse, open", "The tide clock, overdue", "The bell rings, nothing on it yet"] {
+        assert!(ElementHandle::find_by_accessible_label(&window, summary).any(|element| element.accessible_role() == Some(AccessibleRole::List)), "{summary}");
+    }
+    // The places of a thread are its items, and a shared scene is an item of each thread it is on.
+    let items = |label: &str| ElementHandle::find_by_accessible_label(&window, label).filter(|element| element.accessible_role() == Some(AccessibleRole::ListItem)).count();
+    assert_eq!(items("Chapter 4, the salvage ledger"), 1);
+    assert_eq!(items("Chapter 12, shared scene: The Salt Office"), 2);
+    // The map itself is one focus stop with the app's name for it.
+    assert!(ElementHandle::find_by_accessible_label(&window, "Story lines").next().is_some());
+    window.invoke_focus_map();
+    settle();
+    press(&window, Key::RightArrow);
+    // What is selected is marked and announced.
+    let selected = ElementHandle::find_by_accessible_label(&window, "Chapter 4, the salvage ledger").filter(|element| element.accessible_item_selected() == Some(true)).count();
+    assert_eq!(selected, 1);
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Chapter 4, the salvage ledger").any(|element| element.accessible_live_region() == Some(i_slint_backend_testing::AccessibleLiveness::Polite)),
+        "the selection is announced"
+    );
+    // A thread selected alone is announced by its summary.
+    press(&window, Key::DownArrow);
+    press(&window, Key::DownArrow);
+    press(&window, Key::DownArrow);
+    assert_eq!(window.get_selected_thread(), "idea");
+    assert!(ElementHandle::find_by_accessible_label(&window, "The bell rings, nothing on it yet").any(|element| element.accessible_live_region().is_some()));
+}
+
+#[test]
+fn a_click_on_the_map_selects_what_is_there() {
+    use slint::platform::PointerEventButton;
+    let window = thread_map();
+    let click = |x: f32, y: f32| {
+        let position = slint::LogicalPosition::new(x, y);
+        window.window().dispatch_event(WindowEvent::PointerMoved { position });
+        window.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
+        window.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+        settle();
+    };
+    let centre = |label: &str| {
+        let item = ElementHandle::find_by_accessible_label(&window, label).find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::ListItem)).expect(label);
+        let (origin, size) = (item.absolute_position(), item.size());
+        (origin.x + size.width / 2.0, origin.y + size.height / 2.0)
+    };
+    // On a beat.
+    let (x, y) = centre("Chapter 5, the quarrel");
+    click(x, y);
+    assert_eq!((window.get_selected_thread().as_str(), window.get_selected().as_str()), ("mara", "m-5"));
+    assert!(window.get_map_focused(), "and the map has the focus");
+    // On the thread, away from any beat: the nearest place on it.
+    let (near_x, _) = centre("Chapter 8, the clock is wound");
+    let (_, clock_y) = centre("Chapter 3, the tide clock stops");
+    click(near_x + 60.0, clock_y);
+    assert_eq!((window.get_selected_thread().as_str(), window.get_selected().as_str()), ("clock", "k-8"));
+    // The two threads that share chapters 11 and 12 run together there; before that the
+    // second is on its own lane, one lane below the first.
+    let (_, mara_y) = centre("Chapter 5, the quarrel");
+    let (_, corran_y) = centre("Chapter 4, the salvage ledger");
+    assert!((mara_y - corran_y - 70.0).abs() < 1.0, "a lane apart: {corran_y} and {mara_y}");
+}

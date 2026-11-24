@@ -1,0 +1,654 @@
+// A map of threads: coloured lines running left to right across columns, with
+// beats on them and shared scenes across them. Only the drawing, the pointer
+// and the keyboard are here. What a thread or a beat is, and every word a
+// person reads or hears, comes from the app.
+//
+// The app gives positions in columns; `MapRuntime` (implemented in Rust by
+// `thread_map!`) decides lanes and turns them into pixels.
+import { Theme } from "theme/theme.slint";
+import { Label } from "text.slint";
+import { Announcement } from "primitives.slint";
+
+/// How a stretch of a thread is drawn.
+export enum MapSpanStyle {
+    /// A solid line.
+    written,
+    /// A dashed, dimmed line: meant, not there yet.
+    planned,
+    /// A faded solid line: nothing has happened on the thread for too long.
+    overdue,
+    /// A thin dashed line in a soft casing: still running, out of sight.
+    offstage,
+    /// A short faded stub: the thread goes on past where the map stops.
+    continues,
+}
+
+/// What a beat looks like.
+export enum MapBeatKind {
+    /// A dot on the thread.
+    beat,
+    /// A bar across the thread where it starts.
+    raised,
+    /// A bar across the thread where it ends, kept.
+    paid,
+    /// A bar set back from the thread's end, in the danger colour.
+    dropped,
+}
+
+export enum MapTone { neutral, warning, danger, success, accent }
+
+/// One thread. `id` is the app's own; `label` is drawn at the thread's start;
+/// `summary` is what a screen reader says for the thread.
+export struct MapThread {
+    id: string,
+    label: string,
+    color: color,
+    summary: string,
+}
+
+/// A stretch of one thread (its index in `threads`), from one column to
+/// another. The map chooses the lane: the thread's own, or beside the threads
+/// it shares several scenes in a row with. Set `fixed` to put the stretch on
+/// `lane` regardless.
+export struct MapSpan {
+    thread: int,
+    from: float,
+    to: float,
+    style: MapSpanStyle,
+    fixed: bool,
+    lane: float,
+}
+
+/// A mark on one thread. `label` is what a screen reader says and the tooltip shows.
+export struct MapBeat {
+    id: string,
+    thread: int,
+    at: float,
+    kind: MapBeatKind,
+    planned: bool,
+    label: string,
+}
+
+/// One scene that several threads pass through: drawn as a pill across them.
+export struct MapSharedScene {
+    id: string,
+    at: float,
+    threads: [int],
+    label: string,
+}
+
+/// Words on the map: beside a thread ("Paid · ch 15") or as a pill.
+export struct MapNote {
+    at: float,
+    lane: float,
+    text: string,
+    tone: MapTone,
+    pill: bool,
+}
+
+/// A run of columns with a name over it (a part of the book).
+export struct MapBand {
+    from: float,
+    to: float,
+    label: string,
+    shaded: bool,
+}
+
+// What `MapRuntime` works out. Apps do not fill these.
+export struct MapStroke {
+    thread: int,
+    commands: string,
+    style: MapSpanStyle,
+    first: bool,
+    end-x: length,
+    end-y: length,
+}
+
+export struct MapPlace {
+    id: string,
+    threads: [int],
+    at: float,
+    shared: bool,
+    kind: MapBeatKind,
+    planned: bool,
+    x: length,
+    y: length,
+    bottom: length,
+    label: string,
+}
+
+export struct MapLayout {
+    strokes: [MapStroke],
+    places: [MapPlace],
+}
+
+export struct MapMove {
+    id: string,
+    thread: int,
+}
+
+/// Implemented in Rust by `tools_frontend_slint::thread_map!`. An app that
+/// uses `ThreadMap` exports this global and the Map structs from its root file.
+export global MapRuntime {
+    pure callback layout(spans: [MapSpan], beats: [MapBeat], shared: [MapSharedScene], column: length, lane: length, left: length, top: length) -> MapLayout;
+    /// `direction`: 0 back, 1 forward, 2 first, 3 last, 4 the thread before, 5 the thread after.
+    pure callback step(places: [MapPlace], thread-count: int, selected: string, thread: int, at: float, direction: int) -> MapMove;
+    /// The place of a thread nearest a column ("" for none).
+    pure callback nearest(places: [MapPlace], thread: int, at: float) -> string;
+    /// A thread's places in order, for the list a screen reader walks.
+    pure callback thread-places(places: [MapPlace], thread: int) -> [MapPlace];
+    /// The place with this id; one with an empty id when there is none.
+    pure callback place(places: [MapPlace], id: string) -> MapPlace;
+    pure callback first-place(places: [MapPlace]) -> MapPlace;
+    /// Whether a place is on a thread.
+    pure callback place-on(place: MapPlace, thread: int) -> bool;
+    /// The index of the thread with this id, or -1.
+    pure callback thread-index(threads: [MapThread], id: string) -> int;
+}
+
+// One stretch of a thread. The dash pattern of a Path has to be written out, so each
+// style that has one is its own Path.
+component MapLine inherits Rectangle {
+    in property <string> commands;
+    in property <MapSpanStyle> style;
+    in property <bool> first;
+    in property <color> ink;
+    in property <float> zoom;
+    if root.style == MapSpanStyle.planned: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: root.commands;
+        stroke: root.ink.with-alpha(0.6);
+        stroke-width: 6px * root.zoom;
+        stroke-line-join: LineJoin.round;
+        stroke-dash-array: [10px, 8px];
+        fill: transparent;
+    }
+    if root.style == MapSpanStyle.offstage: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: root.commands;
+        stroke: root.ink.with-alpha(0.8);
+        stroke-width: 2px * root.zoom;
+        stroke-dash-array: [4px, 5px];
+        fill: transparent;
+    }
+    if root.style != MapSpanStyle.planned && root.style != MapSpanStyle.offstage: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: root.commands;
+        stroke: root.ink.with-alpha(root.style == MapSpanStyle.overdue ? 0.28 : root.style == MapSpanStyle.continues ? 0.35 : 1);
+        stroke-width: 6px * root.zoom;
+        stroke-line-cap: root.style == MapSpanStyle.written || (root.style == MapSpanStyle.overdue && root.first) ? LineCap.round : LineCap.butt;
+        stroke-line-join: LineJoin.round;
+        fill: transparent;
+    }
+}
+
+component MapPill inherits Rectangle {
+    in property <string> text;
+    in property <MapTone> tone;
+    in property <bool> filled;
+    private property <color> ink: self.tone == MapTone.warning ? Theme.color.warning
+        : self.tone == MapTone.danger ? Theme.color.danger
+        : self.tone == MapTone.success ? Theme.color.success
+        : self.tone == MapTone.accent ? Theme.color.accent
+        : Theme.color.text-muted;
+    width: self.filled ? words.preferred-width + 24px : words.preferred-width;
+    height: self.filled ? 22px : words.preferred-height;
+    border-radius: self.height / 2;
+    background: !self.filled ? transparent : self.tone == MapTone.accent ? Theme.color.accent : self.ink.with-alpha(0.14);
+    border-width: self.filled && self.tone != MapTone.accent ? 1px : 0px;
+    border-color: self.ink;
+    words := Label {
+        x: root.filled ? 12px : 0px;
+        text: root.text;
+        font-size: 12px;
+        font-weight: root.filled ? 500 : 400;
+        color: root.filled && root.tone == MapTone.accent ? Theme.color.on-accent : root.ink;
+        accessible-role: none;
+    }
+}
+
+/// The map. Give it `threads`, `spans`, `beats` and `shared-scenes`; it draws
+/// them, lets the pointer and the keyboard select a beat or a shared scene,
+/// and tells a screen reader what is selected.
+///
+/// Keys, with the focus on the map: Left and Right move along the selected
+/// thread, Home and End go to its ends, Up and Down change thread, Enter
+/// activates what is selected. Tab leaves the map.
+export component ThreadMap inherits Rectangle {
+    /// The accessible name of the map as a whole.
+    in property <string> label;
+    in property <[string]> columns;
+    in property <[MapBand]> bands;
+    in property <[MapThread]> threads;
+    in property <[MapSpan]> spans;
+    in property <[MapBeat]> beats;
+    in property <[MapSharedScene]> shared-scenes;
+    in property <[MapNote]> notes;
+    /// The column of the position line (where the work has got to); what is
+    /// right of it is tinted. Below zero for none.
+    in property <float> position: -1;
+    /// A pill at the foot of the position line ("Writing ch 16").
+    in property <string> position-label;
+    /// The column where the map is cut off (a kit's bound). Below zero for none.
+    in property <float> kit-bound: -1;
+    /// The id of the selected beat or shared scene ("" for none).
+    in-out property <string> selected;
+    /// The id of the selected thread. It follows the selected place, and can be
+    /// selected alone: a thread may have nothing on it yet.
+    in-out property <string> selected-thread;
+    in property <float> zoom: 1;
+    in property <length> column-width: 34px * self.zoom;
+    in property <length> lane-height: 70px * self.zoom;
+    out property <bool> has-focus: keys.has-focus;
+    out property <length> content-width: self.map-left + max(1, self.columns.length) * self.column-width + 14px;
+    out property <length> content-height: self.map-top + max(1, self.threads.length) * self.lane-height + 28px;
+
+    /// The selection moved to this beat or shared scene ("" when only a thread is selected).
+    callback selected-changed(id: string);
+    callback thread-selected(id: string);
+    /// Enter, or a double click: on a beat or shared scene, or on a thread selected alone.
+    callback activated(id: string);
+    /// The Menu key or a right click on what is selected, at a point of the window.
+    callback context-requested(id: string, x: length, y: length);
+    public function focus-map() { keys.focus(); }
+
+    // Where column 0 and lane 0 are: the design's 48 and 110 at its 34 by 70 grid.
+    private property <length> map-left: 14px + self.column-width;
+    private property <length> map-top: 76px + self.lane-height * 34 / 70;
+    private property <MapLayout> layout: MapRuntime.layout(self.spans, self.beats, self.shared-scenes, self.column-width, self.lane-height, self.map-left, self.map-top);
+    private property <int> thread-index: MapRuntime.thread-index(self.threads, self.selected-thread);
+    private property <MapPlace> chosen: MapRuntime.place(self.layout.places, self.selected);
+    private property <MapMove> move;
+    // The column to stay near when changing thread with nothing selected.
+    private property <float> near: 0;
+    private property <string> hover-label;
+    private property <length> hover-x;
+    private property <length> hover-y;
+    private property <length> axis-y: self.map-top + (max(1, self.threads.length) - 1) * self.lane-height + 40px;
+
+    // What a screen reader is told: the place the selection moved to; or, when only the
+    // thread changed (Down on a shared scene, or a thread with nothing on it), the thread.
+    private property <string> spoken;
+    function choose(id: string, thread: int) {
+        if (id != self.selected && id != "") {
+            self.spoken = MapRuntime.place(self.layout.places, id).label;
+        } else if (thread >= 0 && thread < self.threads.length && self.threads[thread].id != self.selected-thread) {
+            self.spoken = (self.threads[thread].summary != "" ? self.threads[thread].summary : self.threads[thread].label)
+                + (id != "" ? ". " + MapRuntime.place(self.layout.places, id).label : "");
+        }
+        if (thread >= 0 && thread < self.threads.length && self.threads[thread].id != self.selected-thread) {
+            self.selected-thread = self.threads[thread].id;
+            self.thread-selected(self.selected-thread);
+        }
+        if (id != self.selected) {
+            self.selected = id;
+            self.selected-changed(id);
+        }
+        if (id != "") { self.near = MapRuntime.place(self.layout.places, id).at; }
+    }
+    function go(direction: int) {
+        self.move = MapRuntime.step(self.layout.places, self.threads.length, self.selected, max(0, self.thread-index), self.near, direction);
+        self.choose(self.move.id, self.move.thread);
+    }
+    function activate() {
+        if (self.selected != "") { self.activated(self.selected); } else if (self.selected-thread != "") { self.activated(self.selected-thread); }
+    }
+    function ink(place: MapPlace) -> color {
+        place.threads.length > 0 && place.threads[0] < self.threads.length ? self.threads[place.threads[0]].color : Theme.color.text
+    }
+
+    background: Theme.color.canvas;
+    clip: true;
+    accessible-role: none;
+
+    // One focus stop for the whole map. It is under the map, so that a click on a beat
+    // reaches the beat; a click on nothing lands here and gives the map the focus.
+    keys := FocusScope {
+        accessible-role: list;
+        accessible-label: root.label;
+        accessible-description: root.selected != "" ? root.chosen.label
+            : root.thread-index >= 0 ? (root.threads[root.thread-index].summary != "" ? root.threads[root.thread-index].summary : root.threads[root.thread-index].label)
+            : "";
+        focus-changed-event => {
+            // Coming in by keyboard with nothing selected: start on the first thread.
+            if (self.has-focus && root.selected == "" && root.selected-thread == "" && root.threads.length > 0) { root.go(2); }
+        }
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) { return reject; }
+            if (event.text == Key.RightArrow) { root.go(1); return accept; }
+            if (event.text == Key.LeftArrow) { root.go(0); return accept; }
+            if (event.text == Key.Home) { root.go(2); return accept; }
+            if (event.text == Key.End) { root.go(3); return accept; }
+            if (event.text == Key.UpArrow) { root.go(4); return accept; }
+            if (event.text == Key.DownArrow) { root.go(5); return accept; }
+            if (event.text == Key.Return || event.text == " ") { root.activate(); return accept; }
+            if (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) {
+                root.context-requested(root.selected != "" ? root.selected : root.selected-thread,
+                    root.absolute-position.x + (root.selected != "" ? root.chosen.x + flick.content-x : 24px),
+                    root.absolute-position.y + (root.selected != "" ? root.chosen.bottom + flick.content-y + 16px : 24px));
+                return accept;
+            }
+            reject
+        }
+    }
+    flick := Flickable {
+        content-width: max(root.content-width, self.width);
+        content-height: max(root.content-height, self.height);
+
+        // Bands: the parts of the book, every other one shaded, each with its name.
+        for band in root.bands: Rectangle {
+            x: root.map-left + (band.from - 0.5) * root.column-width;
+            y: 36px;
+            width: (band.to - band.from + 1) * root.column-width;
+            height: root.axis-y - 8px - self.y;
+            background: band.shaded ? Theme.color.surface.with-alpha(0.55) : transparent;
+            Label {
+                x: 9px;
+                y: -26px;
+                text: band.label;
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.color.text-muted;
+                accessible-role: none;
+            }
+        }
+        // Right of the position line is what is still meant, not there yet.
+        if root.position >= 0: Rectangle {
+            x: root.map-left + root.position * root.column-width;
+            y: 36px;
+            width: max(0px, root.map-left + (root.columns.length - 0.5) * root.column-width - self.x);
+            height: root.axis-y - 8px - self.y;
+            background: Theme.color.accent.with-alpha(0.05);
+        }
+        if root.position >= 0: Path {
+            private property <float> at: (root.map-left + root.position * root.column-width) / 1px;
+            x: 0;
+            y: 0;
+            width: flick.content-width;
+            height: flick.content-height;
+            viewbox-width: self.width / 1px;
+            viewbox-height: self.height / 1px;
+            commands: "M " + self.at + " 36 L " + self.at + " " + ((root.axis-y - 8px) / 1px);
+            stroke: Theme.color.accent;
+            stroke-width: 1.5px;
+            stroke-dash-array: [4px, 4px];
+            fill: transparent;
+        }
+        if root.kit-bound >= 0: Rectangle {
+            x: root.map-left + root.kit-bound * root.column-width - 1px;
+            y: 36px;
+            width: 2px;
+            height: root.axis-y - 8px - self.y;
+            background: Theme.color.text;
+        }
+
+        // The threads. A thread out of sight gets its soft casing first.
+        for stroke in root.layout.strokes: Path {
+            x: 0;
+            y: 0;
+            width: flick.content-width;
+            height: flick.content-height;
+            viewbox-width: self.width / 1px;
+            viewbox-height: self.height / 1px;
+            visible: stroke.style == MapSpanStyle.offstage;
+            commands: stroke.commands;
+            stroke: root.threads[stroke.thread].color.with-alpha(0.16);
+            stroke-width: 14px * root.zoom;
+            fill: transparent;
+        }
+        for stroke in root.layout.strokes: MapLine {
+            width: flick.content-width;
+            height: flick.content-height;
+            commands: stroke.commands;
+            style: stroke.style;
+            first: stroke.first;
+            ink: root.threads[stroke.thread].color;
+            zoom: root.zoom;
+        }
+        // A thread that goes on past the map shows only that it does.
+        for stroke in root.layout.strokes: Path {
+            visible: stroke.style == MapSpanStyle.continues;
+            x: stroke.end-x;
+            y: stroke.end-y - 7px;
+            width: 14px;
+            height: 14px;
+            viewbox-width: 14;
+            viewbox-height: 14;
+            commands: "M 0 7 L 12 7 M 6 1 L 12 7 L 6 13";
+            stroke: Theme.color.text-muted;
+            stroke-width: 2px;
+            stroke-line-cap: LineCap.round;
+            stroke-line-join: LineJoin.round;
+            fill: transparent;
+        }
+        // A click on a thread selects the nearest place on it.
+        for stroke in root.layout.strokes: TouchArea {
+            x: 0;
+            y: stroke.end-y - 9px;
+            width: flick.content-width;
+            height: 18px;
+            clicked => {
+                root.choose(MapRuntime.nearest(root.layout.places, stroke.thread, (self.mouse-x - root.map-left) / root.column-width), stroke.thread);
+                keys.focus();
+            }
+        }
+
+        // The selection ring, under the marks.
+        if root.selected != "" && root.chosen.id != "": Rectangle {
+            x: root.chosen.x - 14px;
+            y: root.chosen.y - (root.chosen.shared ? 16px : 14px);
+            width: 28px;
+            height: root.chosen.bottom - root.chosen.y + (root.chosen.shared ? 32px : 28px);
+            border-radius: 14px;
+            border-width: 2px;
+            border-color: keys.has-focus ? Theme.color.accent : Theme.color.border-strong;
+        }
+
+        // Beats and shared scenes.
+        for place in root.layout.places: Rectangle {
+            private property <color> ink: root.ink(place);
+            private property <float> dim: place.planned ? 0.6 : 1;
+            x: place.x - 12px;
+            y: place.y - 14px;
+            width: 24px;
+            height: place.bottom - place.y + 28px;
+            accessible-role: none;
+            if !place.shared && place.kind == MapBeatKind.beat: Rectangle {
+                x: 12px - 5.5px - 1.5px;
+                y: 14px - 5.5px - 1.5px;
+                width: 14px;
+                height: 14px;
+                border-radius: 7px;
+                background: Theme.color.canvas;
+                border-width: 3px;
+                border-color: parent.ink.with-alpha(parent.dim);
+            }
+            if !place.shared && (place.kind == MapBeatKind.raised || place.kind == MapBeatKind.paid): Rectangle {
+                x: 12px - 3px;
+                y: 2px;
+                width: 6px;
+                height: 24px;
+                border-radius: 3px;
+                background: parent.ink.with-alpha(parent.dim);
+            }
+            if !place.shared && place.kind == MapBeatKind.dropped: Rectangle {
+                x: 12px + 3px;
+                y: 0px;
+                width: 6px;
+                height: 28px;
+                background: Theme.color.danger;
+            }
+            if place.shared: Rectangle {
+                x: 12px - 8px;
+                y: 4px;
+                width: 16px;
+                height: parent.height - 8px;
+                border-radius: 8px;
+                background: Theme.color.canvas;
+                border-width: 3px;
+                border-color: Theme.color.text;
+            }
+            touch := TouchArea {
+                clicked => {
+                    root.choose(place.id, place.threads.length > 0 ? place.threads[0] : -1);
+                    keys.focus();
+                }
+                double-clicked => { root.activated(place.id); }
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                        root.choose(place.id, place.threads.length > 0 ? place.threads[0] : -1);
+                        keys.focus();
+                        root.context-requested(place.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                    }
+                }
+                changed has-hover => {
+                    if (self.has-hover) {
+                        root.hover-label = place.label;
+                        root.hover-x = place.x;
+                        root.hover-y = place.bottom;
+                    } else if (root.hover-label == place.label) {
+                        root.hover-label = "";
+                    }
+                }
+            }
+        }
+
+        // The names of the threads, at their starts.
+        for thread[index] in root.threads: Rectangle {
+            private property <MapPlace> first: MapRuntime.first-place(MapRuntime.thread-places(root.layout.places, index));
+            private property <bool> current: thread.id == root.selected-thread;
+            x: (self.first.id != "" ? self.first.x : root.map-left) - 8px;
+            y: root.map-top + index * root.lane-height - 34px;
+            width: name.preferred-width + 12px;
+            height: 20px;
+            border-radius: 4px;
+            border-width: self.current && root.selected == "" ? 2px : 0px;
+            border-color: keys.has-focus ? Theme.color.accent : Theme.color.border-strong;
+            accessible-role: none;
+            name := Label {
+                x: 6px;
+                text: thread.label;
+                font-size: 12px;
+                font-weight: parent.current ? 700 : 600;
+                color: thread.color;
+                accessible-role: none;
+            }
+            TouchArea {
+                clicked => {
+                    root.choose("", index);
+                    keys.focus();
+                }
+                double-clicked => { root.activated(thread.id); }
+            }
+        }
+
+        for note in root.notes: MapPill {
+            x: root.map-left + note.at * root.column-width;
+            y: root.map-top + note.lane * root.lane-height - self.height / 2;
+            text: note.text;
+            tone: note.tone;
+            filled: note.pill;
+        }
+
+        // The columns along the foot.
+        Rectangle {
+            x: root.map-left - root.column-width / 2;
+            y: root.axis-y;
+            width: root.columns.length * root.column-width;
+            height: 1px;
+            background: Theme.color.border;
+        }
+        for column[index] in root.columns: Label {
+            private property <bool> here: root.selected != "" && root.chosen.id != "" && abs(root.chosen.at - index) < 0.5;
+            private property <bool> now: root.position >= 0 && abs(root.position - index) < 0.5;
+            x: root.map-left + index * root.column-width - self.width / 2;
+            y: root.axis-y + 10px;
+            width: root.column-width;
+            horizontal-alignment: TextHorizontalAlignment.center;
+            text: column;
+            font-size: 11px;
+            font-weight: self.here || self.now ? 700 : 400;
+            color: self.here ? Theme.color.accent : self.now ? Theme.color.text : Theme.color.text-muted;
+            accessible-role: none;
+        }
+        if root.position >= 0 && root.position-label != "": MapPill {
+            x: root.map-left + root.position * root.column-width - self.width / 2;
+            y: root.axis-y - 34px;
+            text: root.position-label;
+            tone: MapTone.accent;
+            filled: true;
+        }
+
+        // What a screen reader walks: a list for each thread, its places in order.
+        for thread[index] in root.threads: Rectangle {
+            x: 0;
+            y: root.map-top + (index - 0.5) * root.lane-height;
+            width: flick.content-width;
+            height: root.lane-height;
+            accessible-role: list;
+            accessible-label: thread.summary != "" ? thread.summary : thread.label;
+            for place in MapRuntime.thread-places(root.layout.places, index): Rectangle {
+                x: place.x - 12px;
+                y: place.y - 14px - parent.y;
+                width: 24px;
+                height: 28px;
+                accessible-role: list-item;
+                accessible-label: place.label;
+                accessible-item-selectable: true;
+                accessible-item-selected: place.id == root.selected;
+                accessible-action-default => {
+                    root.choose(place.id, index);
+                    root.activated(place.id);
+                }
+            }
+        }
+    }
+
+    // The selected place is kept in view.
+    changed selected => {
+        // Selected from outside: the thread follows, unless the place is on the one selected already.
+        if (self.selected != "" && self.chosen.id != "" && self.chosen.threads.length > 0 && !MapRuntime.place-on(self.chosen, self.thread-index)) {
+            self.choose(self.selected, self.chosen.threads[0]);
+        }
+        if (self.selected != "" && self.chosen.id != "") {
+            if (self.chosen.x + flick.content-x < 40px) { flick.content-x = min(0px, 40px - self.chosen.x); }
+            if (self.chosen.x + flick.content-x > self.width - 40px) { flick.content-x = max(self.width - flick.content-width, self.width - 40px - self.chosen.x); }
+            if (self.chosen.y + flick.content-y < 40px) { flick.content-y = min(0px, 40px - self.chosen.y); }
+            if (self.chosen.bottom + flick.content-y > self.height - 60px) { flick.content-y = max(self.height - flick.content-height, self.height - 60px - self.chosen.bottom); }
+        }
+    }
+
+    if root.hover-label != "": Rectangle {
+        x: clamp(root.hover-x + flick.content-x + 12px, 4px, max(4px, root.width - self.width - 4px));
+        y: clamp(root.hover-y + flick.content-y + 20px, 4px, max(4px, root.height - self.height - 4px));
+        width: tip.preferred-width + 16px;
+        height: tip.preferred-height + 8px;
+        background: Theme.color.surface-raised;
+        border-width: 1px;
+        border-color: Theme.color.border-strong;
+        border-radius: Theme.radius;
+        drop-shadow-offset-y: 2px;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: Theme.color.shadow;
+        accessible-role: none;
+        tip := Label { x: 8px; text: root.hover-label; font-size: 11px; accessible-role: none; }
+    }
+    // A focus line, as on the editor: a ring outside would be clipped by docked panels.
+    if keys.has-focus: Rectangle {
+        width: 2px;
+        height: root.height;
+        x: 0;
+        background: Theme.color.accent;
+    }
+    // A screen reader hears what the selection moved to.
+    Announcement { text: root.spoken; }
+}

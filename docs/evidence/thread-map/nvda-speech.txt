@@ -1,0 +1,19 @@
+﻿[Tab into the map: its name, and the first place of the first thread] press tab
+    Story lines, list, Chapter 1. Who sank the Corran is raised: the wreck is found
+    Chapter 1. Who sank the Corran is raised: the wreck is found
+[Right reads the next beat] press right
+    Chapter 4. Beat: the salvage crew will not talk
+[a shared scene is read with the threads it carries] press right x2
+    Chapter 7. Beat: a second set of soundings
+    Chapter 12. Shared scene: The Salt Office. Who sank the Corran, Mara and Ilse
+[Down on a shared scene says the thread it is now followed on] press down
+    Mara and Ilse. Open, pays off in chapter 23. Chapter 12. Shared scene: The Salt Office. Who sank the Corran, Mara and Ilse
+[Left reads the beat before on that thread] press left
+    Chapter 9. Beat: Ilse asks a favour
+[End reads the planned end of the thread] press end
+    Chapter 23. Planned: Mara and Ilse is paid off
+[Up twice comes round to the last thread] press up x2
+    Chapter 22. Planned: who sank the Corran is paid off
+    Dropped after chapter 7
+[Tab leaves the map for the next control] press tab
+    Clear selection, button
