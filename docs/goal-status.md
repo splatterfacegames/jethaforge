@@ -255,3 +255,24 @@ one Japanese paragraph, 5,000 chars  9.4 + 13.6     9.9 + 13.8
 
 Apps pin the shell by git revision: main
 `57d2af0da8e7bddb3dd378222490a74568a6ad81` or later.
+
+## NVDA failures: a tally
+
+The NVDA steps on the spike fail now and then with no change to the code. A
+single failure is treated as a rerun, not a regression, until the cause is
+found. Every failing run is recorded here, by step and key, so a pattern can
+show. Add a row for each new one. Counts before 2026-11-24 are from the
+session's notes and are not exact per run.
+
+| When | Step (line of `spike-nvda.psd1`) | Keys sent | What NVDA said | CPU load |
+| --- | --- | --- | --- | --- |
+| 2026-11-23, 2 runs | "jumping to a mark reads the marked text", then "a toast is read" | Ctrl+E, Ctrl+Home, F8; then F12 | The focus arrived in the editor at the old caret; F8 then selected "keeper", the next mark from there. The Ctrl+Home had no effect | 100% |
+| 2026-11-23 to 24, 3 runs | "moving by word reads the word arrived at" | Ctrl+Right | "master" once (two words on), "The " twice (no move read) | 100%, 100%, 62% |
+| 2026-11-23 to 24, 3 runs | "a typed character is echoed", then "a selection is read" | Ctrl+Home, type q; then Shift+Left | The first line of the scene, or nothing: the q was not typed or not echoed, so nothing was selected | 100%, 100%, 37% |
+| 2026-11-24, 1 run (same run as the 37% row) | "jumping to a mark reads the marked text" | Ctrl+E, Ctrl+Home, F8 | "Scene text, edit" and the first line, no selection: the F8 had no effect | 37% |
+
+What the rows have in common so far: the lost key is always the last of
+several sent close together, or the first after a key that moved the focus or
+the caret (Ctrl+Home, Ctrl+E). A 300 ms pause between chords was tried once
+and did not help. Passing runs for comparison: about half of all runs, at
+loads from 30% to 100%.
