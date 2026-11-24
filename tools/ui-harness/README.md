@@ -10,7 +10,9 @@ specific to jethaForge or Slint, so an app points it at its own window.
   Japanese IME, run NVDA and read what it spoke.
 - `Test-Ime.ps1`: a ready-made Japanese IME check for one text field, including
   where the candidate list opens (Google Japanese Input only: Microsoft's IME
-  draws its list where it cannot be found).
+  draws its list where it cannot be found). `-JapaneseIme Microsoft` runs it
+  with Microsoft's IME, made the only Japanese input method while it runs and
+  the user's list put back and checked afterwards.
 - `Test-ImeKorean.ps1`: the same for the Microsoft Korean IME. It adds Korean
   to the user's input languages while it runs and takes it out again.
 - `Test-Clusters.ps1`: emoji and combining sequences in one text field.

@@ -376,7 +376,7 @@ $script:KeyNames = @{
     'delete' = 0x2E; 'insert' = 0x2D; 'home' = 0x24; 'end' = 0x23; 'pageup' = 0x21; 'pagedown' = 0x22
     'left' = 0x25; 'up' = 0x26; 'right' = 0x27; 'down' = 0x28
     'convert' = 0x1C; 'nonconvert' = 0x1D; 'kanji' = 0x19; 'capslock' = 0x14
-    'ctrl' = 0x11; 'control' = 0x11; 'alt' = 0x12; 'shift' = 0x10; 'win' = 0x5B; 'period' = 0xBE; 'comma' = 0xBC
+    'ctrl' = 0x11; 'control' = 0x11; 'alt' = 0x12; 'shift' = 0x10; 'win' = 0x5B; 'period' = 0xBE; 'comma' = 0xBC; 'imeon' = 0x16; 'imeoff' = 0x1A
     ',' = 0xBC; '.' = 0xBE; '-' = 0xBD; '/' = 0xBF; ';' = 0xBA
 }
 $script:Extended = @(0x2E, 0x2D, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x5B)
@@ -655,6 +655,14 @@ function Enable-HarnessIme {
     [UiHarness.Native5]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]6, [IntPtr]1) | Out-Null
     [UiHarness.Native5]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]2, [IntPtr]$ConversionMode) | Out-Null
     Start-Sleep -Milliseconds 300
+    # Microsoft's current Japanese IME does not open for that message; it does for the
+    # "IME on" key (VK_IME_ON), which other IMEs ignore.
+    if (-not (Get-HarnessImeState $App).Open) {
+        Send-HarnessKeys $App 'imeon'
+        Start-Sleep -Milliseconds 300
+        [UiHarness.Native5]::SendMessage($ime, $script:WM_IME_CONTROL, [IntPtr]2, [IntPtr]$ConversionMode) | Out-Null
+        Start-Sleep -Milliseconds 200
+    }
     Get-HarnessImeState $App
 }
 

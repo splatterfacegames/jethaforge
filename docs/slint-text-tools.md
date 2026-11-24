@@ -505,6 +505,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-harness/checks/run-
 | Decorations | The real mouse and keys: hover, click, the mark under the caret | 12 of 12 pass (`marks.txt`) |
 | Atomic tags | Real keys and the real mouse on the target editor: arrows, Shift+arrows, Backspace, Delete, Ctrl+Z, a click in a tag | 14 of 14 pass (`tags.txt`) |
 | Candidate list | Google Japanese Input: a second Space opens the list at the caret, also straight after switching input language | part of the two IME checks. It found that the list did not open after a switch of input language until the caret moved; fixed in the fork (PR #82) |
+| Microsoft Japanese IME | The same steps with Microsoft's IME made the Japanese input method for the run, then the user's list restored and checked | 18 of 18 and 12 of 12 pass (`ime-microsoft-scene.txt`, `ime-microsoft-target.txt`) |
 | Korean IME | Real key presses into the Microsoft Korean IME, added to the input languages for the length of the check | 6 of 6 pass (`ime-korean.txt`) |
 | Emoji and combining sequences | Set through UI Automation and typed: arrive whole, arrows and Shift+arrows step over them, Backspace | 26 of 26 pass with 4 known gaps noted (`clusters.txt`) |
 | Spell checking | The real mouse against the Windows spell checker: the squiggle, a correction chosen from the context menu, Ctrl+Z, Ignore, typed Japanese left alone | 23 of 23 pass (`spell.txt`) |
@@ -516,9 +517,10 @@ desktop, because real key presses go to the foreground window. NVDA is
 downloaded as a portable copy on first use, after its signature is checked.
 
 What is still not covered, and why:
-- The Microsoft Japanese IME. This machine's Japanese IME is Google Japanese
-  Input; Microsoft's is not enabled for the user, and its candidate list is
-  drawn where a test cannot find it.
+- Where the Microsoft Japanese IME's candidate list opens: it is drawn where
+  a test cannot find it. (The IME itself is checked: it is made the Japanese
+  input method for the length of the run, since this machine's own is Google
+  Japanese Input.)
 - Chinese input. Microsoft Pinyin's files are on the machine but its language
   feature is not installed, so the keys type Latin letters; installing it is
   a Windows feature install.
