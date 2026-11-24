@@ -409,8 +409,9 @@ the measurements, the limits and the fork changes still wanted.
   find and the IME see what they always did. To hide decorations set
   `show-decorations: false` and leave the list alone, or the tags lose their
   protection. Find and Replace, Replace all included, pass over any match
-  that touches a tag. Limits: a middle-click paste on Linux can land inside
-  a tag; and the marks must be current, so update `decorations` in `edited` as for any decoration.
+  that touches a tag, and `find-status` says how many ("1 of 2, 2 in tags").
+  Text that arrives inside a tag (a middle-click paste on Linux, a drop) is
+  moved to just after it. Limit: the marks must be current, so update `decorations` in `edited` as for any decoration.
   Backspace also removes an emoji made of several characters (a flag, a
   family, a skin tone) whole. Every app's root `.slint` file must now export `EditorMark`
   and `MarkStyle`, used or not, because `ShellRuntime` names them.

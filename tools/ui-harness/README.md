@@ -13,6 +13,12 @@ specific to jethaForge or Slint, so an app points it at its own window.
   draws its list where it cannot be found). `-JapaneseIme Microsoft` runs it
   with Microsoft's IME, made the only Japanese input method while it runs and
   the user's list put back and checked afterwards.
+- Under a screen reader the harness sends chords the way a hand does: the
+  modifiers stay down 200 ms after the key. NVDA swallows keys it has commands
+  for and sends them on itself; a chord sent in one instant reached the app
+  without its modifier, or left NVDA believing Ctrl was held. See
+  `Clear-HarnessModifiers` in the module and "NVDA failures" in
+  `docs/goal-status.md`.
 - `Test-ImeKorean.ps1`: the same for the Microsoft Korean IME. It adds Korean
   to the user's input languages while it runs and takes it out again.
 - `Test-Clusters.ps1`: emoji and combining sequences in one text field.

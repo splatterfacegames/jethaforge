@@ -29,6 +29,7 @@
     Glossary: harbour master
     a
 [the find field is announced] press ctrl+home ctrl+f
+    The harbour master ignored the weather glass. The tide repaired what 
     Find and replace, grouping
     Find, edit, blank
 [typing a query is echoed and the match count is read] type 'keeper'
@@ -104,8 +105,9 @@
 [Esc closes the menu] press esc
     Go, button
 [jumping to a mark reads the marked text] press ctrl+e ctrl+home f8
-    Scene text, edit, The harbour master ignored the weather glass. The tide repaired what 
+    Scene text, edit, already too late. The keeper wrote down three winters of logbooks. A 
     Glossary: keeper
+    The harbour master ignored the weather glass. The tide repaired what 
     harbour master selected
 [a toast is read] press f12
     Glossary under the caret: harbour master

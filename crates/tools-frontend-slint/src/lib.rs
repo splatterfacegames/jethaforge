@@ -239,6 +239,10 @@ macro_rules! shell_window {
                     let found = $crate::find::step_outside_for_slint(&text, &query, find_options(match_case, regex), from, direction, &protected(&marks));
                     $crate::slint::ModelRc::new($crate::slint::VecModel::from(found.to_vec()))
                 });
+                runtime.on_find_skipped(|text, query, match_case, regex, marks| match $crate::find::Query::new(&query, find_options(match_case, regex)) {
+                    Ok(Some(query)) => query.skipped(&text, &protected(&marks)) as i32,
+                    _ => 0,
+                });
                 runtime.on_find_error(|query, match_case, regex| $crate::find::Query::new(&query, find_options(match_case, regex)).err().unwrap_or_default().into());
                 runtime.on_find_replacement(|text, query, match_case, regex, start, end, template| {
                     let (start, end) = (start.max(0) as usize, end.max(0) as usize);
