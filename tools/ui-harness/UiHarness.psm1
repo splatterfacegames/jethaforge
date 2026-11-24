@@ -689,6 +689,36 @@ function Add-HarnessInputLanguage {
     [pscustomobject]@{ Original = $original; Changed = $added }
 }
 
+# Microsoft's Japanese IME, as an input method "tip" of the language list.
+$script:MicrosoftJapaneseIme = '0411:{03B5835F-F03C-411B-9CE2-AA23E1171E36}{A76C93D9-5523-4E90-AAFA-4DB112F9AC76}'
+
+# Makes one input method the only one of a language in the user's list for the length of a
+# check: with -Language ja -Tip Microsoft, Japanese is typed with Microsoft's IME whatever
+# the user normally has (Google Japanese Input, say). It needs no administrator, and it is
+# the user's own setting: while the check runs, their Japanese input everywhere is this
+# one. Returns what Restore-HarnessInputLanguages needs; call that in a finally block.
+function Set-HarnessInputMethod {
+    param([Parameter(Mandatory)][string]$Language, [Parameter(Mandatory)][string]$Tip)
+    if ($Tip -eq 'Microsoft' -and $Language -eq 'ja') { $Tip = $script:MicrosoftJapaneseIme }
+    $original = Get-WinUserLanguageList
+    $list = Get-WinUserLanguageList
+    $entry = $list | Where-Object { $_.LanguageTag -eq $Language -or $_.LanguageTag.StartsWith("$Language-") } | Select-Object -First 1
+    if (-not $entry) { throw "$Language is not one of this user's languages" }
+    $already = $entry.InputMethodTips.Count -eq 1 -and $entry.InputMethodTips[0] -eq $Tip
+    if (-not $already) {
+        $entry.InputMethodTips.Clear()
+        $entry.InputMethodTips.Add($Tip)
+        Set-WinUserLanguageList $list -Force -WarningAction SilentlyContinue
+        Start-Sleep -Seconds 2
+    }
+    [pscustomobject]@{ Original = $original; Changed = (-not $already) }
+}
+
+# The user's languages and their input methods, one per line, to show a list is back as it was.
+function Get-HarnessInputMethods {
+    , @(Get-WinUserLanguageList | ForEach-Object { $_.LanguageTag + ' ' + (($_.InputMethodTips | Sort-Object) -join ',') })
+}
+
 function Restore-HarnessInputLanguages {
     param([Parameter(Mandatory)]$Saved)
     if ($Saved.Changed) { Set-WinUserLanguageList $Saved.Original -Force -WarningAction SilentlyContinue }

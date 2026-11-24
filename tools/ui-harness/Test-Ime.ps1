@@ -20,6 +20,10 @@ param(
     [Parameter(Mandatory)][string]$EditName,
     [string]$ComposingLike,
     [string]$ReportPath,
+    # 'User': whatever IME the user has for Japanese. 'Microsoft': Microsoft's Japanese IME,
+    # made the only Japanese input method for the length of the check and then taken out
+    # again (no administrator; the user's Japanese input everywhere is Microsoft's meanwhile).
+    [ValidateSet('User', 'Microsoft')][string]$JapaneseIme = 'User',
     # The app is known not to show the candidate list straight after a switch of input
     # language: note it instead of failing.
     [switch]$CandidateListKnownMissing
@@ -34,8 +38,15 @@ $kanjiNihongo = Text 0x65E5, 0x672C, 0x8A9E             # the usual first conver
 $hiraganaKa = Text 0x304B
 
 Reset-HarnessResults
-$app = Start-HarnessApp -Path $Exe -Arguments $Arguments
+$inputBefore = Get-HarnessInputMethods
+$languages = $null
+if ($JapaneseIme -eq 'Microsoft') {
+    $languages = Set-HarnessInputMethod -Language 'ja' -Tip 'Microsoft'
+    Write-HarnessNote "Microsoft's Japanese IME is the Japanese input method for this check; the user's own list is put back at the end"
+}
+$app = $null
 try {
+    $app = Start-HarnessApp -Path $Exe -Arguments $Arguments
     Set-HarnessForeground $app
     $edit = Find-HarnessElement -App $app -Name $EditName -ControlType Edit -TimeoutMs 10000
     Set-HarnessFocus $app $edit
@@ -136,7 +147,7 @@ try {
     # (the caret has moved since the IME came on), and once straight after switching to
     # the Japanese layout with the caret where it was, which is what a person does who
     # clicks, switches input language and types.
-    $candidateIme = Get-HarnessCandidateIme
+    $candidateIme = if ($JapaneseIme -eq 'Microsoft') { $null } else { Get-HarnessCandidateIme }
     if (-not $candidateIme) {
         Write-HarnessNote 'the candidate list was not checked: this IME draws it where it cannot be found'
     } else {
@@ -184,7 +195,15 @@ try {
 } catch {
     Assert-Harness $false 'the scenario ran to the end' $_.Exception.Message | Out-Null
 } finally {
-    try { Disable-HarnessJapaneseIme $app } catch { }
-    Stop-HarnessApp $app
+    if ($app) {
+        try { Disable-HarnessJapaneseIme $app } catch { }
+        Stop-HarnessApp $app
+    }
+    if ($languages) {
+        Restore-HarnessInputLanguages $languages
+        Start-Sleep -Seconds 1
+        $inputAfter = Get-HarnessInputMethods
+        Assert-HarnessEqual ($inputAfter -join '; ') ($inputBefore -join '; ') "the user's input methods are back as they were"
+    }
 }
 exit (Complete-Harness -Path $ReportPath)
