@@ -104,8 +104,10 @@ export component CommandPalette {
                         root.active-id = ShellRuntime.step-action(root.actions, root.query, root.active-id, event.text == Key.DownArrow ? 1 : -1);
                         return accept;
                     }
-                    if (event.text == Key.Return && root.active-id != "") {
-                        root.invoke(ShellRuntime.find-action(root.actions, root.active-id));
+                    // Only from the search field: on the Close button Enter closes.
+                    if (event.text == Key.Return && field.has-focus) {
+                        // With nothing highlighted yet, Enter runs the first match.
+                        root.invoke(ShellRuntime.find-action(root.actions, root.active-id != "" ? root.active-id : ShellRuntime.step-action(root.actions, root.query, "", 1)));
                         return accept;
                     }
                     reject
