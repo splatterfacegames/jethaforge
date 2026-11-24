@@ -59,7 +59,9 @@ export struct MapSpan {
     lane: float,
 }
 
-/// A mark on one thread. `label` is what a screen reader says and the tooltip shows.
+/// A mark on one thread. `label` is what a screen reader says and the tooltip
+/// shows. `text` is the short form for a cell of `ThreadGrid`, where the
+/// column and the thread are already said; without it the label is shown.
 export struct MapBeat {
     id: string,
     thread: int,
@@ -67,6 +69,7 @@ export struct MapBeat {
     kind: MapBeatKind,
     planned: bool,
     label: string,
+    text: string,
 }
 
 /// One scene that several threads pass through: drawn as a pill across them.
@@ -75,6 +78,7 @@ export struct MapSharedScene {
     at: float,
     threads: [int],
     label: string,
+    text: string,
 }
 
 /// Words on the map: beside a thread ("Paid · ch 15") or as a pill.
@@ -127,6 +131,15 @@ export struct MapMove {
     thread: int,
 }
 
+/// One cell of `ThreadGrid`: what one thread has in one column.
+export struct MapGridCell {
+    ids: [string],
+    text: string,
+    label: string,
+    shared: bool,
+    planned: bool,
+}
+
 /// Implemented in Rust by `tools_frontend_slint::thread_map!`. An app that
 /// uses `ThreadMap` exports this global and the Map structs from its root file.
 export global MapRuntime {
@@ -142,8 +155,19 @@ export global MapRuntime {
     pure callback first-place(places: [MapPlace]) -> MapPlace;
     /// Whether a place is on a thread.
     pure callback place-on(place: MapPlace, thread: int) -> bool;
+    /// The thread drawn within `tolerance` of a point of the map, or -1.
+    pure callback thread-at(strokes: [MapStroke], x: length, y: length, tolerance: length) -> int;
     /// The index of the thread with this id, or -1.
     pure callback thread-index(threads: [MapThread], id: string) -> int;
+    /// The cells of the grid, column by column and thread by thread within a column.
+    pure callback grid(beats: [MapBeat], shared: [MapSharedScene], columns: int, threads: int) -> [MapGridCell];
+    /// The cell a beat or shared scene is in (column * threads + thread), or -1.
+    pure callback cell-of(beats: [MapBeat], shared: [MapSharedScene], columns: int, threads: int, id: string) -> int;
+    /// A drag payload carrying a text (an idea's id), for a `DragArea` in the app:
+    /// `DragArea { data: MapRuntime.transfer(idea.id); allow-move: true; }`.
+    pure callback transfer(text: string) -> data-transfer;
+    /// The text of a payload dropped on the map ("" when it has none).
+    pure callback transfer-text(data: data-transfer) -> string;
 }
 
 // One stretch of a thread. The dash pattern of a Path has to be written out, so each
@@ -245,9 +269,25 @@ export component ThreadMap inherits Rectangle {
     /// The id of the selected thread. It follows the selected place, and can be
     /// selected alone: a thread may have nothing on it yet.
     in-out property <string> selected-thread;
-    in property <float> zoom: 1;
-    in property <length> column-width: 34px * self.zoom;
-    in property <length> lane-height: 70px * self.zoom;
+    /// How large the map is drawn: 1 is the design's size. Ctrl with plus, minus and
+    /// 0, and Ctrl with the wheel, change it; so do `zoom-in()`, `zoom-out()`
+    /// and `zoom-reset()`.
+    in-out property <float> zoom: 1;
+    /// Something is being placed on the map: an idea the person picked up from
+    /// a list with the keyboard. The map shows where it would go and moves that
+    /// with the arrow keys or the pointer; Enter or a click calls `placed`,
+    /// Escape gives up. `placing-label` is what is shown and said for the thing.
+    in-out property <bool> placing;
+    in property <string> placing-label;
+    /// What a screen reader is told for the row under the last thread, where
+    /// something placed becomes a thread of its own.
+    in property <string> new-thread-label;
+    /// Accept things dragged onto the map from a `DragArea` in the app.
+    in property <bool> accept-drops: false;
+    // Half size is as small as it goes: below that the marks, which keep their size, collide.
+    private property <float> scale: clamp(self.zoom, 0.5, 2.5);
+    in property <length> column-width: 34px * self.scale;
+    in property <length> lane-height: 70px * self.scale;
     out property <bool> has-focus: keys.has-focus;
     out property <length> content-width: self.map-left + max(1, self.columns.length) * self.column-width + 14px;
     out property <length> content-height: self.map-top + max(1, self.threads.length) * self.lane-height + 28px;
@@ -259,7 +299,25 @@ export component ThreadMap inherits Rectangle {
     callback activated(id: string);
     /// The Menu key or a right click on what is selected, at a point of the window.
     callback context-requested(id: string, x: length, y: length);
+    /// What was being placed goes at this column, on this thread (its index;
+    /// the number of threads for the row under the last one).
+    callback placed(column: int, thread: int);
+    callback placing-cancelled();
+    /// Something was dropped on the map from a `DragArea`. Read it with
+    /// `MapRuntime.transfer-text(data)`.
+    callback dropped(data: data-transfer, column: int, thread: int);
     public function focus-map() { keys.focus(); }
+    public function zoom-in() { self.zoom = min(2.5, self.zoom * 1.25); }
+    public function zoom-out() { self.zoom = max(0.5, self.zoom / 1.25); }
+    public function zoom-reset() { self.zoom = 1; }
+    /// Starts placing at the column and thread of what is selected.
+    public function start-placing() {
+        self.place-column = clamp(round(self.near), 0, max(0, self.columns.length - 1));
+        self.place-thread = max(0, self.thread-index);
+        self.placing = true;
+        self.say-place();
+        keys.focus();
+    }
 
     // Where column 0 and lane 0 are: the design's 48 and 110 at its 34 by 70 grid.
     private property <length> map-left: 14px + self.column-width;
@@ -273,8 +331,30 @@ export component ThreadMap inherits Rectangle {
     private property <string> hover-label;
     private property <length> hover-x;
     private property <length> hover-y;
+    private property <int> hit;
     private property <length> axis-y: self.map-top + (max(1, self.threads.length) - 1) * self.lane-height + 40px;
 
+    // Where the thing being placed, or dragged over the map, would go.
+    private property <int> place-column;
+    private property <int> place-thread;
+    private property <bool> targeting: self.placing || drop.has-drag;
+    function aim(x: length, y: length) {
+        self.place-column = clamp(round((x - self.map-left) / self.column-width), 0, max(0, self.columns.length - 1));
+        self.place-thread = clamp(round((y - self.map-top) / self.lane-height), 0, self.threads.length);
+    }
+    function say-place() {
+        self.spoken = self.placing-label + ", " + (self.place-column < self.columns.length ? self.columns[self.place-column] : "") + ", "
+            + (self.place-thread < self.threads.length ? (self.threads[self.place-thread].summary != "" ? self.threads[self.place-thread].summary : self.threads[self.place-thread].label) : self.new-thread-label);
+    }
+    function move-place(columns: int, threads: int) {
+        self.place-column = clamp(self.place-column + columns, 0, max(0, self.columns.length - 1));
+        self.place-thread = clamp(self.place-thread + threads, 0, self.threads.length);
+        self.say-place();
+    }
+    function finish-placing(place: bool) {
+        self.placing = false;
+        if (place) { self.placed(self.place-column, self.place-thread); } else { self.placing-cancelled(); }
+    }
     // What a screen reader is told: the place the selection moved to; or, when only the
     // thread changed (Down on a shared scene, or a thread with nothing on it), the thread.
     private property <string> spoken;
@@ -323,7 +403,21 @@ export component ThreadMap inherits Rectangle {
             if (self.has-focus && root.selected == "" && root.selected-thread == "" && root.threads.length > 0) { root.go(2); }
         }
         key-pressed(event) => {
+            if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta) {
+                if (event.text == "+" || event.text == "=") { root.zoom-in(); return accept; }
+                if (event.text == "-") { root.zoom-out(); return accept; }
+                if (event.text == "0") { root.zoom-reset(); return accept; }
+            }
             if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) { return reject; }
+            if (root.placing) {
+                if (event.text == Key.RightArrow) { root.move-place(1, 0); return accept; }
+                if (event.text == Key.LeftArrow) { root.move-place(-1, 0); return accept; }
+                if (event.text == Key.UpArrow) { root.move-place(0, -1); return accept; }
+                if (event.text == Key.DownArrow) { root.move-place(0, 1); return accept; }
+                if (event.text == Key.Return || event.text == " ") { root.finish-placing(true); return accept; }
+                if (event.text == Key.Escape) { root.finish-placing(false); return accept; }
+                return reject;
+            }
             if (event.text == Key.RightArrow) { root.go(1); return accept; }
             if (event.text == Key.LeftArrow) { root.go(0); return accept; }
             if (event.text == Key.Home) { root.go(2); return accept; }
@@ -344,6 +438,30 @@ export component ThreadMap inherits Rectangle {
         content-width: max(root.content-width, self.width);
         content-height: max(root.content-height, self.height);
 
+        // Under everything: Ctrl with the wheel zooms, and things dragged from the app land here.
+        TouchArea {
+            width: flick.content-width;
+            height: flick.content-height;
+            scroll-event(event) => {
+                if (!event.modifiers.control) { return reject; }
+                if (event.delta-y > 0) { root.zoom-in(); } else if (event.delta-y < 0) { root.zoom-out(); }
+                accept
+            }
+            // A click on a line selects the nearest place on that thread; beside it, nothing.
+            clicked => {
+                root.hit = MapRuntime.thread-at(root.layout.strokes, self.mouse-x, self.mouse-y, 9px);
+                if (root.hit >= 0) { root.choose(MapRuntime.nearest(root.layout.places, root.hit, (self.mouse-x - root.map-left) / root.column-width), root.hit); }
+                keys.focus();
+            }
+        }
+        // Where what is being placed or dragged would go: its column, and a mark on the thread.
+        if root.targeting: Rectangle {
+            x: root.map-left + (root.place-column - 0.5) * root.column-width;
+            y: 36px;
+            width: root.column-width;
+            height: root.axis-y - 8px - self.y;
+            background: Theme.color.accent.with-alpha(0.14);
+        }
         // Bands: the parts of the book, every other one shaded, each with its name.
         for band in root.bands: Rectangle {
             x: root.map-left + (band.from - 0.5) * root.column-width;
@@ -402,7 +520,7 @@ export component ThreadMap inherits Rectangle {
             visible: stroke.style == MapSpanStyle.offstage;
             commands: stroke.commands;
             stroke: root.threads[stroke.thread].color.with-alpha(0.16);
-            stroke-width: 14px * root.zoom;
+            stroke-width: 14px * root.scale;
             fill: transparent;
         }
         for stroke in root.layout.strokes: MapLine {
@@ -412,7 +530,7 @@ export component ThreadMap inherits Rectangle {
             style: stroke.style;
             first: stroke.first;
             ink: root.threads[stroke.thread].color;
-            zoom: root.zoom;
+            zoom: root.scale;
         }
         // A thread that goes on past the map shows only that it does.
         for stroke in root.layout.strokes: Path {
@@ -430,15 +548,40 @@ export component ThreadMap inherits Rectangle {
             stroke-line-join: LineJoin.round;
             fill: transparent;
         }
-        // A click on a thread selects the nearest place on it.
-        for stroke in root.layout.strokes: TouchArea {
-            x: 0;
-            y: stroke.end-y - 9px;
-            width: flick.content-width;
-            height: 18px;
-            clicked => {
-                root.choose(MapRuntime.nearest(root.layout.places, stroke.thread, (self.mouse-x - root.map-left) / root.column-width), stroke.thread);
-                keys.focus();
+        // The names of the threads, at their starts. Under the marks, so that where the lanes
+        // are close a beat is still what a click on it gets.
+        for thread[index] in root.threads: Rectangle {
+            private property <MapPlace> first: MapRuntime.first-place(MapRuntime.thread-places(root.layout.places, index));
+            private property <bool> current: thread.id == root.selected-thread;
+            x: (self.first.id != "" ? self.first.x : root.map-left) - 8px;
+            y: root.map-top + index * root.lane-height - min(34px, 14px + root.lane-height * 0.29);
+            width: name.preferred-width + 12px;
+            height: 20px;
+            border-radius: 4px;
+            border-width: self.current && root.selected == "" ? 2px : 0px;
+            border-color: keys.has-focus ? Theme.color.accent : Theme.color.border-strong;
+            accessible-role: none;
+            name := Label {
+                x: 6px;
+                text: thread.label;
+                font-size: 12px;
+                font-weight: parent.current ? 700 : 600;
+                color: thread.color;
+                accessible-role: none;
+            }
+            TouchArea {
+                clicked => {
+                    root.choose("", index);
+                    keys.focus();
+                }
+                double-clicked => { root.activated(thread.id); }
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                        root.choose("", index);
+                        keys.focus();
+                        root.context-requested(thread.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                    }
+                }
             }
         }
 
@@ -522,35 +665,37 @@ export component ThreadMap inherits Rectangle {
             }
         }
 
-        // The names of the threads, at their starts.
-        for thread[index] in root.threads: Rectangle {
-            private property <MapPlace> first: MapRuntime.first-place(MapRuntime.thread-places(root.layout.places, index));
-            private property <bool> current: thread.id == root.selected-thread;
-            x: (self.first.id != "" ? self.first.x : root.map-left) - 8px;
-            y: root.map-top + index * root.lane-height - 34px;
-            width: name.preferred-width + 12px;
-            height: 20px;
-            border-radius: 4px;
-            border-width: self.current && root.selected == "" ? 2px : 0px;
-            border-color: keys.has-focus ? Theme.color.accent : Theme.color.border-strong;
+        if root.targeting: Rectangle {
+            x: root.map-left + root.place-column * root.column-width - 9px;
+            y: root.map-top + root.place-thread * root.lane-height - 9px;
+            width: 18px;
+            height: 18px;
+            border-radius: 9px;
+            background: Theme.color.canvas;
+            border-width: 3px;
+            border-color: Theme.color.accent;
             accessible-role: none;
-            name := Label {
-                x: 6px;
-                text: thread.label;
-                font-size: 12px;
-                font-weight: parent.current ? 700 : 600;
-                color: thread.color;
-                accessible-role: none;
-            }
-            TouchArea {
-                clicked => {
-                    root.choose("", index);
-                    keys.focus();
-                }
-                double-clicked => { root.activated(thread.id); }
+            if root.placing && root.placing-label != "": MapPill {
+                x: 26px;
+                y: (parent.height - self.height) / 2;
+                text: root.placing-label;
+                tone: MapTone.accent;
+                filled: true;
             }
         }
-
+        // While something is being placed the pointer aims it, and a click puts it down.
+        if root.placing: TouchArea {
+            width: flick.content-width;
+            height: flick.content-height;
+            moved => { root.aim(self.mouse-x, self.mouse-y); }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.move) { root.aim(self.mouse-x, self.mouse-y); }
+            }
+            clicked => {
+                root.aim(self.mouse-x, self.mouse-y);
+                root.finish-placing(true);
+            }
+        }
         for note in root.notes: MapPill {
             x: root.map-left + note.at * root.column-width;
             y: root.map-top + note.lane * root.lane-height - self.height / 2;
@@ -613,6 +758,19 @@ export component ThreadMap inherits Rectangle {
         }
     }
 
+    // Over the map, so that a drag sees it wherever it is; it takes nothing but drags.
+    drop := DropArea {
+        enabled: root.accept-drops;
+        can-drop(event) => {
+            root.aim(event.position.x - flick.content-x, event.position.y - flick.content-y);
+            event.proposed-action
+        }
+        dropped(event) => {
+            root.aim(event.position.x - flick.content-x, event.position.y - flick.content-y);
+            root.dropped(event.data, root.place-column, root.place-thread);
+            event.proposed-action
+        }
+    }
     // The selected place is kept in view.
     changed selected => {
         // Selected from outside: the thread follows, unless the place is on the one selected already.
@@ -650,5 +808,293 @@ export component ThreadMap inherits Rectangle {
         background: Theme.color.accent;
     }
     // A screen reader hears what the selection moved to.
+    Announcement { text: root.spoken; }
+}
+
+/// The same records as a table: a row for each column of the map (a chapter),
+/// a column for each thread, and in each cell what that thread has there. It
+/// takes the same `columns`, `threads`, `beats` and `shared-scenes` as
+/// `ThreadMap` and the same `selected` and `selected-thread`, so an app can
+/// switch between the two and keep its place.
+///
+/// Keys, with the focus on the grid: the arrow keys move from cell to cell,
+/// Home and End go to the first and last row, Enter activates what is in the
+/// cell. Tab leaves the grid.
+export component ThreadGrid inherits Rectangle {
+    /// The accessible name of the grid as a whole.
+    in property <string> label;
+    in property <[string]> columns;
+    in property <[MapThread]> threads;
+    in property <[MapBeat]> beats;
+    in property <[MapSharedScene]> shared-scenes;
+    /// The row of the position line (where the work has got to). Below zero for none.
+    in property <float> position: -1;
+    in-out property <string> selected;
+    in-out property <string> selected-thread;
+    /// The row the selection is on; kept when an empty cell is selected.
+    in-out property <int> selected-row: 0;
+    in property <length> row-height: 44px;
+    in property <length> thread-width: max(150px, (self.width - self.row-header) / max(1, self.threads.length));
+    out property <bool> has-focus: keys.has-focus;
+
+    callback selected-changed(id: string);
+    callback thread-selected(id: string);
+    callback activated(id: string);
+    callback context-requested(id: string, x: length, y: length);
+    public function focus-grid() { keys.focus(); }
+
+    private property <length> row-header: 56px;
+    private property <length> header-height: 34px;
+    private property <[MapGridCell]> cells: MapRuntime.grid(self.beats, self.shared-scenes, self.columns.length, self.threads.length);
+    private property <int> thread-index: max(0, MapRuntime.thread-index(self.threads, self.selected-thread));
+    private property <MapGridCell> cell: self.cells[self.selected-row * self.threads.length + self.thread-index];
+    private property <string> spoken;
+    private property <int> found;
+    private property <string> hover-label;
+    private property <length> hover-x;
+    private property <length> hover-y;
+
+    function choose(row: int, thread: int) {
+        self.selected-row = clamp(row, 0, max(0, self.columns.length - 1));
+        if (thread >= 0 && thread < self.threads.length && self.threads[thread].id != self.selected-thread) {
+            self.selected-thread = self.threads[thread].id;
+            self.thread-selected(self.selected-thread);
+        }
+        // The cell: its first mark is what is selected; an empty cell selects nothing.
+        if (self.cell.ids.length > 0 ? self.cell.ids[0] != self.selected : self.selected != "") {
+            self.selected = self.cell.ids.length > 0 ? self.cell.ids[0] : "";
+            self.selected-changed(self.selected);
+        }
+        // Said: the row, the thread, and what is there. Every word of it is the app's.
+        self.spoken = (self.selected-row < self.columns.length ? self.columns[self.selected-row] : "") + ", "
+            + (self.thread-index < self.threads.length ? self.threads[self.thread-index].label : "")
+            + (self.cell.label != "" ? ". " + self.cell.label : "");
+        // Keep the cell in view.
+        if (self.selected-row * self.row-height + flick.content-y < 0px) { flick.content-y = -self.selected-row * self.row-height; }
+        if ((self.selected-row + 1) * self.row-height + flick.content-y > flick.height) { flick.content-y = flick.height - (self.selected-row + 1) * self.row-height; }
+        if (self.thread-index * self.thread-width + flick.content-x < 0px) { flick.content-x = -self.thread-index * self.thread-width; }
+        if ((self.thread-index + 1) * self.thread-width + flick.content-x > flick.width) { flick.content-x = flick.width - (self.thread-index + 1) * self.thread-width; }
+    }
+    // Selected from outside (the map, a list): go to the cell it is in.
+    changed selected => {
+        if (self.selected != "" && (self.cell.ids.length == 0 || self.cell.ids[0] != self.selected)) {
+            self.found = MapRuntime.cell-of(self.beats, self.shared-scenes, self.columns.length, self.threads.length, self.selected);
+            if (self.found >= 0 && self.threads.length > 0) {
+                self.selected-row = floor(self.found / self.threads.length);
+                if (self.threads[mod(self.found, self.threads.length)].id != self.selected-thread && !(self.cell.ids.length > 0 && self.cell.ids[0] == self.selected)) {
+                    self.selected-thread = self.threads[mod(self.found, self.threads.length)].id;
+                    self.thread-selected(self.selected-thread);
+                }
+            }
+        }
+    }
+
+    background: Theme.color.canvas;
+    clip: true;
+    accessible-role: none;
+
+    keys := FocusScope {
+        accessible-role: table;
+        accessible-label: root.label;
+        accessible-description: root.spoken;
+        focus-changed-event => {
+            if (self.has-focus && root.spoken == "" && root.threads.length > 0 && root.columns.length > 0) { root.choose(root.selected-row, root.thread-index); }
+        }
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) { return reject; }
+            if (event.text == Key.DownArrow) { root.choose(root.selected-row + 1, root.thread-index); return accept; }
+            if (event.text == Key.UpArrow) { root.choose(root.selected-row - 1, root.thread-index); return accept; }
+            if (event.text == Key.RightArrow) { root.choose(root.selected-row, min(root.threads.length - 1, root.thread-index + 1)); return accept; }
+            if (event.text == Key.LeftArrow) { root.choose(root.selected-row, max(0, root.thread-index - 1)); return accept; }
+            if (event.text == Key.Home) { root.choose(0, root.thread-index); return accept; }
+            if (event.text == Key.End) { root.choose(root.columns.length - 1, root.thread-index); return accept; }
+            if (event.text == Key.Return || event.text == " ") {
+                if (root.selected != "") { root.activated(root.selected); } else if (root.selected-thread != "") { root.activated(root.selected-thread); }
+                return accept;
+            }
+            if (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) {
+                root.context-requested(root.selected != "" ? root.selected : root.selected-thread,
+                    root.absolute-position.x + root.row-header + root.thread-index * root.thread-width + flick.content-x + 12px,
+                    root.absolute-position.y + root.header-height + (root.selected-row + 1) * root.row-height + flick.content-y);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    flick := Flickable {
+        x: root.row-header;
+        y: root.header-height;
+        width: root.width - root.row-header;
+        height: root.height - root.header-height;
+        content-width: max(self.width, root.threads.length * root.thread-width);
+        content-height: max(self.height, root.columns.length * root.row-height);
+
+        for column[row] in root.columns: Rectangle {
+            x: 0;
+            y: row * root.row-height;
+            width: flick.content-width;
+            height: root.row-height;
+            // What is past the position line is meant, not there yet.
+            background: root.position >= 0 && row > root.position ? Theme.color.accent.with-alpha(0.05) : transparent;
+            Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.color.border; }
+            for thread[index] in root.threads: holder := Rectangle {
+                private property <MapGridCell> cell: root.cells[row * root.threads.length + index];
+                private property <bool> current: row == root.selected-row && index == root.thread-index;
+                x: index * root.thread-width;
+                y: 0;
+                width: root.thread-width;
+                height: root.row-height - 1px;
+                border-width: self.current ? 2px : 0px;
+                border-color: keys.has-focus ? Theme.color.accent : Theme.color.border-strong;
+                border-radius: 4px;
+                accessible-role: list-item;
+                accessible-label: column + ", " + thread.label + (self.cell.label != "" ? ". " + self.cell.label : "");
+                accessible-item-selectable: true;
+                accessible-item-selected: self.current;
+                accessible-action-default => {
+                    root.choose(row, index);
+                    if (root.selected != "") { root.activated(root.selected); }
+                }
+                // A shared scene has the pill's outline; a thread's own beat its colour at the side.
+                if self.cell.text != "": Rectangle {
+                    x: 6px;
+                    y: 5px;
+                    width: parent.width - 12px;
+                    height: parent.height - 11px;
+                    border-radius: 4px;
+                    background: thread.color.with-alpha(holder.cell.planned ? 0.07 : 0.14);
+                    border-width: holder.cell.shared ? 2px : 0px;
+                    border-color: Theme.color.text;
+                    clip: true;
+                    Rectangle {
+                        x: 0;
+                        y: 0;
+                        width: 4px;
+                        height: parent.height;
+                        border-radius: 2px;
+                        background: thread.color.with-alpha(holder.cell.planned ? 0.6 : 1);
+                    }
+                    Text {
+                        x: 10px;
+                        y: 0;
+                        width: parent.width - 16px;
+                        height: parent.height;
+                        text: holder.cell.text;
+                        font-size: 12px;
+                        color: holder.cell.planned ? Theme.color.text-muted : Theme.color.text;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                }
+                touch := TouchArea {
+                    clicked => {
+                        root.choose(row, index);
+                        keys.focus();
+                    }
+                    double-clicked => {
+                        if (root.selected != "") { root.activated(root.selected); }
+                    }
+                    pointer-event(event) => {
+                        if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                            root.choose(row, index);
+                            keys.focus();
+                            root.context-requested(root.selected != "" ? root.selected : root.selected-thread, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        }
+                    }
+                    changed has-hover => {
+                        if (self.has-hover && parent.cell.label != "") {
+                            root.hover-label = parent.cell.label;
+                            root.hover-x = parent.x + flick.content-x + root.row-header;
+                            root.hover-y = (row + 1) * root.row-height + flick.content-y + root.header-height;
+                        } else if (root.hover-label == parent.cell.label) {
+                            root.hover-label = "";
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // The row headers: the columns of the map, down the side.
+    Rectangle {
+        x: 0;
+        y: root.header-height;
+        width: root.row-header;
+        height: root.height - root.header-height;
+        background: Theme.color.canvas;
+        clip: true;
+        for column[row] in root.columns: Label {
+            private property <bool> now: root.position >= 0 && abs(root.position - row) < 0.5;
+            x: 0;
+            y: row * root.row-height + flick.content-y;
+            width: root.row-header - 8px;
+            height: root.row-height;
+            horizontal-alignment: TextHorizontalAlignment.right;
+            text: column;
+            font-size: 12px;
+            font-weight: row == root.selected-row || self.now ? 700 : 400;
+            color: row == root.selected-row ? Theme.color.accent : self.now ? Theme.color.text : Theme.color.text-muted;
+            accessible-role: none;
+        }
+        Rectangle { x: parent.width - 1px; y: 0; width: 1px; height: parent.height; background: Theme.color.border; }
+    }
+    // The thread names across the top.
+    Rectangle {
+        x: root.row-header;
+        y: 0;
+        width: root.width - root.row-header;
+        height: root.header-height;
+        background: Theme.color.surface;
+        clip: true;
+        for thread[index] in root.threads: Rectangle {
+            x: index * root.thread-width + flick.content-x;
+            y: 0;
+            width: root.thread-width;
+            height: parent.height;
+            Rectangle {
+                x: 8px;
+                y: (parent.height - 6px) / 2;
+                width: 18px;
+                height: 6px;
+                border-radius: 3px;
+                background: thread.color;
+            }
+            Label {
+                x: 34px;
+                y: 0;
+                width: parent.width - 40px;
+                height: parent.height;
+                text: thread.label;
+                font-size: 12px;
+                font-weight: thread.id == root.selected-thread ? 700 : 600;
+                overflow: TextOverflow.elide;
+                accessible-role: none;
+            }
+        }
+        Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.color.border; }
+    }
+    Rectangle { x: 0; y: 0; width: root.row-header; height: root.header-height; background: Theme.color.surface; }
+
+    if root.hover-label != "": Rectangle {
+        x: clamp(root.hover-x + 12px, 4px, max(4px, root.width - self.width - 4px));
+        y: clamp(root.hover-y + 4px, 4px, max(4px, root.height - self.height - 4px));
+        width: min(root.width - 8px, tip.preferred-width + 16px);
+        height: tip.preferred-height + 8px;
+        background: Theme.color.surface-raised;
+        border-width: 1px;
+        border-color: Theme.color.border-strong;
+        border-radius: Theme.radius;
+        accessible-role: none;
+        tip := Label { x: 8px; text: root.hover-label; font-size: 11px; accessible-role: none; }
+    }
+    if keys.has-focus: Rectangle {
+        width: 2px;
+        height: root.height;
+        x: 0;
+        background: Theme.color.accent;
+    }
     Announcement { text: root.spoken; }
 }
