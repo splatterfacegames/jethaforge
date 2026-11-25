@@ -23,6 +23,15 @@ use std::rc::{Rc, Weak};
 use crate::commands::Action;
 use crate::docking::DockController;
 
+/// Where [`WindowHost::detach_placed`] puts the new window.
+#[derive(Clone, Copy)]
+enum Placement {
+    /// A point in the source window where the panel was dropped.
+    Dropped((f64, f64)),
+    /// The top left, on the desktop.
+    Screen((f64, f64)),
+}
+
 /// Where a window sits in the session.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WindowIdentity {
@@ -249,6 +258,18 @@ impl WindowHost {
     /// panel there. `at` is a point in the source window where the panel was
     /// dropped; the new window opens there. Returns the new window's id.
     pub fn detach(&self, window_id: &str, panel_id: &str, at: Option<(f64, f64)>) -> Result<String, WindowError> {
+        self.detach_placed(window_id, panel_id, at.map(Placement::Dropped))
+    }
+
+    /// Like [`detach`](Self::detach), but the new window's top left is put at
+    /// `screen`, a point of the desktop in logical coordinates: what
+    /// [`monitors`] reports, so a panel can be sent to another monitor from a
+    /// command (`point_on_other_monitor`).
+    pub fn detach_to(&self, window_id: &str, panel_id: &str, screen: (f64, f64)) -> Result<String, WindowError> {
+        self.detach_placed(window_id, panel_id, Some(Placement::Screen(screen)))
+    }
+
+    fn detach_placed(&self, window_id: &str, panel_id: &str, placement: Option<Placement>) -> Result<String, WindowError> {
         self.check_detach(window_id, panel_id)?;
         let (identity, factory, source_position) = {
             let mut state = self.state.borrow_mut();
@@ -263,8 +284,10 @@ impl WindowHost {
         // The destination exists before ownership moves: a failed window
         // leaves the panel where it was (the registry's ready handshake).
         let window = factory(self, &identity, &panels).map_err(WindowError::Factory)?;
-        if let (Some((x, y)), Some((at_x, at_y))) = (source_position, at) {
-            window.set_position(x + at_x - 40.0, y + at_y - 20.0);
+        match (placement, source_position) {
+            (Some(Placement::Dropped((at_x, at_y))), Some((x, y))) => window.set_position(x + at_x - 40.0, y + at_y - 20.0),
+            (Some(Placement::Screen((x, y))), _) => window.set_position(x, y),
+            _ => {}
         }
         window.set_owned_panels(&panels);
         if let Err(message) = window.show() {
@@ -596,6 +619,66 @@ impl<S: Clone + PartialEq + 'static, I: 'static> OwnerSession<S, I> {
         self.publish_selection();
         Ok(())
     }
+}
+
+// --- monitors ----------------------------------------------------------------
+/// One display, in the logical coordinates of the window it was asked
+/// through: the coordinates [`WindowHost::detach`] and
+/// [`HostedWindow::set_position`] take (the desktop's physical pixels divided
+/// by that window's scale factor). `scale_factor` is the monitor's own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Monitor {
+    pub name: Option<String>,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub scale_factor: f64,
+    pub primary: bool,
+}
+
+impl Monitor {
+    /// Whether the point is on this monitor.
+    pub fn contains(&self, x: f64, y: f64) -> bool {
+        x >= self.x && y >= self.y && x < self.x + self.width && y < self.y + self.height
+    }
+}
+
+/// The displays, primary first, as the window system reports them through
+/// `window`. Empty when the window has no native window (not shown yet, or
+/// another backend such as the testing one).
+pub fn monitors(window: &slint::Window) -> Vec<Monitor> {
+    use slint::winit_030::WinitWindowAccessor;
+    let scale = f64::from(window.scale_factor());
+    window
+        .with_winit_window(|native| {
+            let primary = native.primary_monitor();
+            let mut out: Vec<Monitor> = native
+                .available_monitors()
+                .map(|handle| {
+                    let (position, size) = (handle.position(), handle.size());
+                    Monitor {
+                        name: handle.name(),
+                        x: f64::from(position.x) / scale,
+                        y: f64::from(position.y) / scale,
+                        width: f64::from(size.width) / scale,
+                        height: f64::from(size.height) / scale,
+                        scale_factor: handle.scale_factor(),
+                        primary: primary.as_ref() == Some(&handle),
+                    }
+                })
+                .collect();
+            out.sort_by_key(|monitor| !monitor.primary);
+            out
+        })
+        .unwrap_or_default()
+}
+
+/// A point to put a window on a monitor other than the one `at` is on: the
+/// top left of the first such monitor, inset by `inset` pixels. None with a
+/// single monitor.
+pub fn point_on_other_monitor(monitors: &[Monitor], at: (f64, f64), inset: f64) -> Option<(f64, f64)> {
+    monitors.iter().find(|monitor| !monitor.contains(at.0, at.1)).map(|monitor| (monitor.x + inset, monitor.y + inset))
 }
 
 #[cfg(test)]

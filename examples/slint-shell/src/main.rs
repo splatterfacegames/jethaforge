@@ -7,6 +7,8 @@
 //! `cargo run -p slint-shell-example` opens it. Options:
 //! - `--dark`: start in the dark theme.
 //! - `--screenshot <file.png>`: render the main window once, save it, quit.
+//! - `--monitors`: print the displays `windows::monitors` reports, and where a
+//!   panel sent to another monitor would go, then quit.
 //! - `--bench <frames>`: orbit the 3D viewport for that many frames and print
 //!   frame timings (the texture path; see the crate README).
 
@@ -45,15 +47,17 @@ struct Options {
     dark: bool,
     screenshot: Option<String>,
     bench: Option<u32>,
+    monitors: bool,
 }
 
 fn options() -> Options {
     let mut args = std::env::args().skip(1);
-    let mut options = Options { dark: false, screenshot: None, bench: None };
+    let mut options = Options { dark: false, screenshot: None, bench: None, monitors: false };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--dark" => options.dark = true,
             "--screenshot" => options.screenshot = args.next(),
+            "--monitors" => options.monitors = true,
             "--bench" => options.bench = args.next().and_then(|frames| frames.parse().ok()),
             other => eprintln!("ignoring unknown argument {other}"),
         }
@@ -408,6 +412,49 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Err(error) => eprintln!("snapshot failed: {error}"),
             }
             let _ = slint::quit_event_loop();
+        });
+    }
+    if options.monitors {
+        let (app, host) = (app.clone(), host.clone());
+        slint::Timer::single_shot(Duration::from_millis(500), move || {
+            let window = app.windows.borrow()[0].hosted.clone();
+            let monitors = tools_frontend_slint::windows::monitors(window.window.window());
+            for monitor in &monitors {
+                println!("monitor {:?} at {},{} size {}x{} scale {} primary {}", monitor.name, monitor.x, monitor.y, monitor.width, monitor.height, monitor.scale_factor, monitor.primary);
+            }
+            let at = tools_frontend_slint::windows::HostedWindow::position(&*window);
+            let other = tools_frontend_slint::windows::point_on_other_monitor(&monitors, at, 40.0);
+            println!("main window at {},{}; another monitor: {:?}", at.0, at.1, other);
+            let Some(point) = other else {
+                let _ = slint::quit_event_loop();
+                return;
+            };
+            // Send the first panel there, as "Map on the other monitor" would.
+            let panel = PANELS[0].0;
+            match host.detach_to("main", panel, point) {
+                Ok(id) => {
+                    let (app, monitors, host) = (app.clone(), monitors.clone(), host.clone());
+                    slint::Timer::single_shot(Duration::from_millis(800), move || {
+                        let opened = app.windows.borrow().iter().find(|open| open.id == id).map(|open| tools_frontend_slint::windows::HostedWindow::position(&*open.hosted));
+                        match opened {
+                            Some(at) => {
+                                let on = monitors.iter().find(|monitor| monitor.contains(at.0, at.1)).and_then(|monitor| monitor.name.clone());
+                                println!("detached '{panel}' to window {id} at {},{} on {:?}", at.0, at.1, on);
+                            }
+                            None => println!("detached '{panel}' to window {id}, but it is not among the open windows"),
+                        }
+                        // Leave the example's saved layout as it was.
+                        if let Err(error) = host.return_to_main(&id) {
+                            println!("could not return the panel: {error}");
+                        }
+                        let _ = slint::quit_event_loop();
+                    });
+                }
+                Err(error) => {
+                    println!("detach failed: {error}");
+                    let _ = slint::quit_event_loop();
+                }
+            }
         });
     }
     if let Some(frames) = options.bench {

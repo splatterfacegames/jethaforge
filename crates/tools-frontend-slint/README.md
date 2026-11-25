@@ -209,6 +209,17 @@ panels:
 - Closing a secondary window, or "Return to main window", gives its panels
   back to the window they came from, or else to main or any surviving window.
   Closing main ends the session and closes every window.
+- `windows::monitors(window.window())` lists the displays, primary first, in
+  the window's logical coordinates, which `detach` takes (`Monitor { x, y,
+  width, height, scale_factor, primary, name }`). It is empty before the window is
+  shown and under the testing backend. `point_on_other_monitor(&monitors,
+  at, inset)` picks a point on a monitor that `at` is not on, and
+  `detach_to(window_id, panel_id, point)` opens the panel's window with its top
+  left there (`detach`'s point is a drop point inside the source window), so a
+  panel can be sent to the other screen from a command:
+  `if let Some(point) = point_on_other_monitor(&monitors(main.window()), main.position(), 40.0) { host.detach_to("main", "map", point)?; }`.
+  `slint-shell-example --monitors` does that with real windows and prints
+  where the window landed.
 - `window_commands(window_id, panels)` builds the palette and menu actions of
   `createWindowCommands`, with the same disabled reasons.
 - `OwnerSession` is `createOwnerSession`: a window that doesn't own the

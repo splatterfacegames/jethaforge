@@ -86,6 +86,14 @@ fn detaching_opens_a_window_for_the_same_project_and_moves_the_panel() {
 }
 
 #[test]
+fn detaching_to_a_desktop_point_puts_the_window_there() {
+    let (host, opened) = host(Rc::default());
+    let id = host.detach_to("main", "objects", (2600.0, 40.0)).unwrap();
+    assert_eq!(window(&opened, &id).position.get(), (2600.0, 40.0), "not offset by the source window");
+    assert_eq!(host.owned_panels(&id), ["objects"]);
+}
+
+#[test]
 fn a_window_cannot_detach_a_panel_it_does_not_own() {
     let (host, _) = host(Rc::default());
     let id = host.detach("main", "objects", None).unwrap();
@@ -302,4 +310,27 @@ fn intents_may_publish_their_new_selection() {
     *republish.borrow_mut() = Some(session.clone());
     let seen = session.request_selection().unwrap();
     session.dispatch_intent(&"confirm".into(), &seen).unwrap();
+}
+
+fn monitor(x: f64, y: f64, width: f64, height: f64, primary: bool) -> Monitor {
+    Monitor { name: None, x, y, width, height, scale_factor: 1.0, primary }
+}
+
+#[test]
+fn a_point_on_another_monitor_is_on_the_first_monitor_the_window_is_not_on() {
+    // The primary at the origin, a second to its left (negative x), a third to its right.
+    let screens = [monitor(0.0, 0.0, 2560.0, 1440.0, true), monitor(-1920.0, 200.0, 1920.0, 1080.0, false), monitor(2560.0, 0.0, 1920.0, 1080.0, false)];
+    assert!(screens[0].contains(0.0, 0.0) && !screens[0].contains(2560.0, 10.0), "the right and bottom edges are outside");
+    assert_eq!(point_on_other_monitor(&screens, (100.0, 100.0), 40.0), Some((-1880.0, 240.0)));
+    assert_eq!(point_on_other_monitor(&screens, (-500.0, 300.0), 40.0), Some((40.0, 40.0)));
+    assert_eq!(point_on_other_monitor(&screens[..1], (100.0, 100.0), 40.0), None, "one monitor: nowhere else to go");
+}
+
+#[test]
+fn a_window_with_no_native_window_reports_no_monitors() {
+    use slint::ComponentHandle;
+    i_slint_backend_testing::init_no_event_loop();
+    let window = crate::generated::TestWindow::new().unwrap();
+    window.show().unwrap();
+    assert!(monitors(window.window()).is_empty(), "the testing backend has no winit window");
 }
