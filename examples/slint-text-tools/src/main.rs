@@ -51,14 +51,39 @@ pub struct Options {
 
 fn options() -> Options {
     let mut args = std::env::args().skip(1);
-    let mut options = Options { dark: false, rows: 50_000, words: 6_000, scene: "mixed".into(), chars: 20_000, bench: None, quick: false, hold: None, spell: String::new() };
+    let mut options = Options {
+        dark: false,
+        rows: 50_000,
+        words: 6_000,
+        scene: "mixed".into(),
+        chars: 20_000,
+        bench: None,
+        quick: false,
+        hold: None,
+        spell: String::new(),
+    };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--dark" => options.dark = true,
-            "--rows" => options.rows = args.next().and_then(|value| value.parse().ok()).unwrap_or(options.rows),
-            "--words" => options.words = args.next().and_then(|value| value.parse().ok()).unwrap_or(options.words),
+            "--rows" => {
+                options.rows = args
+                    .next()
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(options.rows)
+            }
+            "--words" => {
+                options.words = args
+                    .next()
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(options.words)
+            }
             "--scene" => options.scene = args.next().unwrap_or(options.scene),
-            "--chars" => options.chars = args.next().and_then(|value| value.parse().ok()).unwrap_or(options.chars),
+            "--chars" => {
+                options.chars = args
+                    .next()
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(options.chars)
+            }
             "--bench" => options.bench = args.next(),
             "--quick" => options.quick = true,
             "--hold" => options.hold = args.next().and_then(|value| value.parse().ok()),
@@ -92,7 +117,12 @@ pub struct SegmentModel {
 
 impl SegmentModel {
     fn new(segments: Vec<data::Segment>, colors: MarkColors) -> Self {
-        Self { segments: RefCell::new(segments), colors: Cell::new(colors), notify: ModelNotify::default(), built: Cell::new(0) }
+        Self {
+            segments: RefCell::new(segments),
+            colors: Cell::new(colors),
+            notify: ModelNotify::default(),
+            built: Cell::new(0),
+        }
     }
 
     pub fn build_row(&self, index: usize) -> Option<SegmentRow> {
@@ -103,10 +133,19 @@ impl SegmentModel {
         Some(SegmentRow {
             id: index as i32 + 1,
             status: status(segment.status),
-            source: marks::styled(&segment.source, &data::find_marks(&segment.source), &self.colors.get()),
+            source: marks::styled(
+                &segment.source,
+                &data::find_marks(&segment.source),
+                &self.colors.get(),
+            ),
             source_plain: segment.source.as_str().into(),
             target: segment.target.as_str().into(),
-            tags: ModelRc::new(VecModel::from(source_tags.into_iter().map(SharedString::from).collect::<Vec<_>>())),
+            tags: ModelRc::new(VecModel::from(
+                source_tags
+                    .into_iter()
+                    .map(SharedString::from)
+                    .collect::<Vec<_>>(),
+            )),
             tag_problem,
         })
     }
@@ -157,7 +196,14 @@ pub struct App {
 
 impl App {
     fn colors(&self) -> MarkColors {
-        MarkColors::from(if self.dark.get() { ThemeName::Dark } else { ThemeName::Light }.palette())
+        MarkColors::from(
+            if self.dark.get() {
+                ThemeName::Dark
+            } else {
+                ThemeName::Light
+            }
+            .palette(),
+        )
     }
 
     /// Finds the scene's marks again and shows them. Called on every edit.
@@ -167,19 +213,31 @@ impl App {
             Some(session) => {
                 let mut found = data::find_structure(text);
                 // A glossary term is known vocabulary whatever the dictionary says of its words.
-                let mut terms: Vec<_> = found.iter().filter(|mark| mark.kind == MarkKind::Glossary).map(|mark| mark.range.clone()).collect();
+                let mut terms: Vec<_> = found
+                    .iter()
+                    .filter(|mark| mark.kind == MarkKind::Glossary)
+                    .map(|mark| mark.range.clone())
+                    .collect();
                 terms.sort_by_key(|range| range.start);
                 let in_a_term = |range: &std::ops::Range<usize>| {
                     let after = terms.partition_point(|term| term.start <= range.start);
-                    terms[after.saturating_sub(3)..after].iter().any(|term| range.end <= term.end)
+                    terms[after.saturating_sub(3)..after]
+                        .iter()
+                        .any(|term| range.end <= term.end)
                 };
-                found.extend(session.marks(text).into_iter().filter(|mark| !in_a_term(&mark.range)));
+                found.extend(
+                    session
+                        .marks(text)
+                        .into_iter()
+                        .filter(|mark| !in_a_term(&mark.range)),
+                );
                 data::sort_marks(&mut found);
                 found
             }
             None => data::find_marks(text),
         };
-        self.window.set_scene_decorations(tools_frontend_slint::editor_marks!(&found));
+        self.window
+            .set_scene_decorations(tools_frontend_slint::editor_marks!(&found));
         *self.scene_marks.borrow_mut() = found;
         self.last_mark_time.set(started.elapsed());
     }
@@ -188,43 +246,78 @@ impl App {
     fn spelling_menu(&self, offset: usize) {
         let text = self.window.get_scene_text();
         // From what is marked, not from the checker: a word of a glossary term is not marked.
-        let range = self.scene_marks.borrow().iter().find(|mark| mark.kind == MarkKind::Squiggle && mark.range.start <= offset && offset <= mark.range.end).map(|mark| mark.range.clone());
+        let range = self
+            .scene_marks
+            .borrow()
+            .iter()
+            .find(|mark| {
+                mark.kind == MarkKind::Squiggle
+                    && mark.range.start <= offset
+                    && offset <= mark.range.end
+            })
+            .map(|mark| mark.range.clone());
         let items = match (&self.spell, &range) {
             (Some(session), Some(range)) => session.menu(&text[range.clone()]),
             _ => Vec::new(),
         };
-        self.window.set_scene_context_items(tools_frontend_slint::spell_menu!(&items));
+        self.window
+            .set_scene_context_items(tools_frontend_slint::spell_menu!(&items));
         *self.spell_range.borrow_mut() = range;
     }
 
     /// An item of the scene's context menu that is not the editor's own was chosen.
     fn spelling_action(&self, action_id: &str) {
-        let (Some(session), Some(range)) = (&self.spell, self.spell_range.borrow().clone()) else { return };
+        let (Some(session), Some(range)) = (&self.spell, self.spell_range.borrow().clone()) else {
+            return;
+        };
         match session.resolve(action_id, range) {
             // One undoable edit; the editor reports it and the scene is marked again.
-            Some(SpellAction::Replace { range, with }) => self.window.invoke_replace_in_scene(range.start as i32, range.end as i32, with.into()),
+            Some(SpellAction::Replace { range, with }) => self.window.invoke_replace_in_scene(
+                range.start as i32,
+                range.end as i32,
+                with.into(),
+            ),
             Some(SpellAction::Recheck) => self.remark_scene(&self.window.get_scene_text()),
             None => {}
         }
     }
 
     fn remark_target(&self, text: &str) {
-        self.window.set_target_decorations(tools_frontend_slint::editor_marks!(&data::find_marks(text)));
+        self.window
+            .set_target_decorations(tools_frontend_slint::editor_marks!(&data::find_marks(text)));
     }
 
     fn load_target(&self, index: usize) {
         if let Some(segment) = self.model.segments.borrow().get(index) {
-            let status = ["untranslated", "draft", "translated", "reviewed", "rejected"][segment.status.min(4) as usize];
-            self.window.set_current_announcement(format!("Segment {}, {status}: {}", index + 1, segment.source).into());
+            let status = [
+                "untranslated",
+                "draft",
+                "translated",
+                "reviewed",
+                "rejected",
+            ][segment.status.min(4) as usize];
+            self.window.set_current_announcement(
+                format!("Segment {}, {status}: {}", index + 1, segment.source).into(),
+            );
         }
-        let target = self.model.segments.borrow().get(index).map(|segment| segment.target.clone()).unwrap_or_default();
+        let target = self
+            .model
+            .segments
+            .borrow()
+            .get(index)
+            .map(|segment| segment.target.clone())
+            .unwrap_or_default();
         self.remark_target(&target);
         self.window.set_target_text(target.into());
     }
 
     fn set_theme(&self, dark: bool) {
         self.dark.set(dark);
-        self.window.set_theme(if dark { ThemeName::Dark } else { ThemeName::Light });
+        self.window.set_theme(if dark {
+            ThemeName::Dark
+        } else {
+            ThemeName::Light
+        });
         self.model.set_colors(self.colors());
         self.remark_scene(&self.window.get_scene_text());
         self.remark_target(&self.window.get_target_text());
@@ -232,20 +325,30 @@ impl App {
 
     /// Selects the next mark after the caret in the scene, wrapping.
     fn next_mark(&self) {
-        let caret = self.window.get_scene_cursor().max(self.window.get_scene_anchor()) as usize;
+        let caret = self
+            .window
+            .get_scene_cursor()
+            .max(self.window.get_scene_anchor()) as usize;
         let marks = self.scene_marks.borrow();
-        let Some(mark) = marks.iter().find(|mark| mark.range.start >= caret && mark.range.end > caret).or_else(|| marks.first()) else {
+        let Some(mark) = marks
+            .iter()
+            .find(|mark| mark.range.start >= caret && mark.range.end > caret)
+            .or_else(|| marks.first())
+        else {
             self.toasts.info("No marks in the scene.");
             return;
         };
         self.window.invoke_focus_scene();
-        self.window.invoke_select_in_scene(mark.range.start as i32, mark.range.end as i32);
+        self.window
+            .invoke_select_in_scene(mark.range.start as i32, mark.range.end as i32);
     }
 
     fn follow_mark(&self) {
         let caret = self.window.get_scene_cursor() as usize;
         match marks::mark_at(&self.scene_marks.borrow(), caret) {
-            Some(mark) => self.toasts.info(format!("{:?} under the caret: {}", mark.kind, mark.target)),
+            Some(mark) => self
+                .toasts
+                .info(format!("{:?} under the caret: {}", mark.kind, mark.target)),
             None => self.toasts.info("Nothing marked under the caret."),
         };
     }
@@ -260,33 +363,133 @@ impl App {
 fn commands(app: &Rc<App>) -> Rc<Commands> {
     let action = |id: &str, label: &str, shortcut: &str, group: &str, run: Box<dyn Fn(&App)>| {
         let app = Rc::downgrade(app);
-        Action::new(id, label).shortcut(shortcut).group(group).on_invoke(move || {
-            if let Some(app) = app.upgrade() {
-                run(&app);
-            }
-        })
+        Action::new(id, label)
+            .shortcut(shortcut)
+            .group(group)
+            .on_invoke(move || {
+                if let Some(app) = app.upgrade() {
+                    run(&app);
+                }
+            })
     };
     let actions = vec![
-        action("file.save", "Save", "Ctrl S", "File", Box::new(|app| drop(app.toasts.success("Saved (nothing is written in the spike).")))),
-        action("view.marks", "Toggle inline marks", "Ctrl M", "View", Box::new(|app| app.window.set_marks_on(!app.window.get_marks_on()))),
-        action("view.theme", "Toggle theme", "Ctrl Shift D", "View", Box::new(|app| app.set_theme(!app.dark.get()))),
-        action("go.scene", "Focus the scene editor", "Ctrl E", "Go", Box::new(|app| app.window.invoke_focus_scene())),
-        action("go.grid", "Focus the segment grid", "Ctrl G", "Go", Box::new(|app| app.window.invoke_focus_grid())),
-        action("go.target", "Focus the target editor", "Ctrl T", "Go", Box::new(|app| app.window.invoke_focus_target())),
-        action("go.next-mark", "Next mark in the scene", "F8", "Go", Box::new(App::next_mark)),
-        action("go.follow-mark", "Follow the mark under the caret", "F12", "Go", Box::new(App::follow_mark)),
-        action("segment.confirm", "Confirm segment and go to the next", "Ctrl Enter", "Segment", Box::new(App::confirm_segment)),
-        action("segment.next", "Next segment", "Alt Down", "Segment", Box::new(|app| app.window.invoke_select_row(app.window.get_current_row() + 1))),
-        action("segment.previous", "Previous segment", "Alt Up", "Segment", Box::new(|app| app.window.invoke_select_row(app.window.get_current_row() - 1))),
+        action(
+            "file.save",
+            "Save",
+            "Ctrl S",
+            "File",
+            Box::new(|app| {
+                drop(
+                    app.toasts
+                        .success("Saved (nothing is written in the spike)."),
+                )
+            }),
+        ),
+        action(
+            "view.marks",
+            "Toggle inline marks",
+            "Ctrl M",
+            "View",
+            Box::new(|app| app.window.set_marks_on(!app.window.get_marks_on())),
+        ),
+        action(
+            "view.theme",
+            "Toggle theme",
+            "Ctrl Shift D",
+            "View",
+            Box::new(|app| app.set_theme(!app.dark.get())),
+        ),
+        action(
+            "go.scene",
+            "Focus the scene editor",
+            "Ctrl E",
+            "Go",
+            Box::new(|app| app.window.invoke_focus_scene()),
+        ),
+        action(
+            "go.grid",
+            "Focus the segment grid",
+            "Ctrl G",
+            "Go",
+            Box::new(|app| app.window.invoke_focus_grid()),
+        ),
+        action(
+            "go.target",
+            "Focus the target editor",
+            "Ctrl T",
+            "Go",
+            Box::new(|app| app.window.invoke_focus_target()),
+        ),
+        action(
+            "go.next-mark",
+            "Next mark in the scene",
+            "F8",
+            "Go",
+            Box::new(App::next_mark),
+        ),
+        action(
+            "go.follow-mark",
+            "Follow the mark under the caret",
+            "F12",
+            "Go",
+            Box::new(App::follow_mark),
+        ),
+        action(
+            "segment.confirm",
+            "Confirm segment and go to the next",
+            "Ctrl Enter",
+            "Segment",
+            Box::new(App::confirm_segment),
+        ),
+        action(
+            "segment.next",
+            "Next segment",
+            "Alt Down",
+            "Segment",
+            Box::new(|app| {
+                app.window
+                    .invoke_select_row(app.window.get_current_row() + 1)
+            }),
+        ),
+        action(
+            "segment.previous",
+            "Previous segment",
+            "Alt Up",
+            "Segment",
+            Box::new(|app| {
+                app.window
+                    .invoke_select_row(app.window.get_current_row() - 1)
+            }),
+        ),
     ];
-    let menu = |id: &str, label: &str, items: &[&str]| Menu::new(id, label, items.iter().map(|item| MenuItem::of(*item)).collect());
+    let menu = |id: &str, label: &str, items: &[&str]| {
+        Menu::new(
+            id,
+            label,
+            items.iter().map(|item| MenuItem::of(*item)).collect(),
+        )
+    };
     Rc::new(Commands::new(
         actions,
         vec![
             menu("file", "File", &["file.save"]),
             menu("view", "View", &["view.marks", "view.theme"]),
-            menu("go", "Go", &["go.scene", "go.grid", "go.target", "go.next-mark", "go.follow-mark"]),
-            menu("segment", "Segment", &["segment.confirm", "segment.next", "segment.previous"]),
+            menu(
+                "go",
+                "Go",
+                &[
+                    "go.scene",
+                    "go.grid",
+                    "go.target",
+                    "go.next-mark",
+                    "go.follow-mark",
+                ],
+            ),
+            menu(
+                "segment",
+                "Segment",
+                &["segment.confirm", "segment.next", "segment.previous"],
+            ),
         ],
     ))
 }
@@ -314,7 +517,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let memory_before = bench::private_memory_mb();
     let started = Instant::now();
     let segments = data::segments(options.rows);
-    let segment_bytes: usize = segments.iter().map(|segment| segment.source.len() + segment.target.len() + std::mem::size_of::<data::Segment>()).sum();
+    let segment_bytes: usize = segments
+        .iter()
+        .map(|segment| {
+            segment.source.len() + segment.target.len() + std::mem::size_of::<data::Segment>()
+        })
+        .sum();
     report.line(format!(
         "segments: {} rows, {:.1} MB of Rust data (strings + structs), generated in {:.1} ms",
         segments.len(),
@@ -325,14 +533,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let window = AppWindow::new()?;
     window.install_runtime();
     let toasts = tools_frontend_slint::install_toasts(&window);
-    let colors = MarkColors::from(if options.dark { ThemeName::Dark } else { ThemeName::Light }.palette());
+    let colors = MarkColors::from(
+        if options.dark {
+            ThemeName::Dark
+        } else {
+            ThemeName::Light
+        }
+        .palette(),
+    );
     let model = Rc::new(SegmentModel::new(segments, colors));
     let spell = match options.spell.as_str() {
         "off" => None,
         "" => SpellSession::for_language("en-GB").or_else(|| SpellSession::for_language("en-US")),
         language => SpellSession::for_language(language),
     };
-    report.line(format!("spelling: {}", spell.as_ref().map(|session| session.language().to_owned()).unwrap_or_else(|| "no checker; a fixed list of typos".into())));
+    report.line(format!(
+        "spelling: {}",
+        spell
+            .as_ref()
+            .map(|session| session.language().to_owned())
+            .unwrap_or_else(|| "no checker; a fixed list of typos".into())
+    ));
     let app = Rc::new(App {
         window,
         model: model.clone(),
@@ -344,16 +565,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         last_mark_time: Cell::default(),
     });
     let window = &app.window;
-    window.set_theme(if options.dark { ThemeName::Dark } else { ThemeName::Light });
+    window.set_theme(if options.dark {
+        ThemeName::Dark
+    } else {
+        ThemeName::Light
+    });
     window.set_commands(commands(&app));
 
     window.set_scene_words(scene.split_whitespace().count() as i32);
     app.remark_scene(&scene);
-    report.line(format!("scene marks: {} found and styled in {:.2} ms", app.scene_marks.borrow().len(), app.last_mark_time.get().as_secs_f64() * 1000.0));
+    report.line(format!(
+        "scene marks: {} found and styled in {:.2} ms",
+        app.scene_marks.borrow().len(),
+        app.last_mark_time.get().as_secs_f64() * 1000.0
+    ));
     window.set_scene_text(scene.into());
     window.set_segments(ModelRc::from(model.clone()));
     app.load_target(0);
-    report.memory("after the lazy 50k-row model and the scene are set", memory_before);
+    report.memory(
+        "after the lazy 50k-row model and the scene are set",
+        memory_before,
+    );
 
     let weak = Rc::downgrade(&app);
     window.on_scene_edited(move |text| {

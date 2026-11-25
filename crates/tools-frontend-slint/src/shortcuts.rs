@@ -65,7 +65,22 @@ fn named_key(name: &str) -> Option<String> {
 }
 
 fn is_function_key(key: &str) -> bool {
-    [Key::F1, Key::F2, Key::F3, Key::F4, Key::F5, Key::F6, Key::F7, Key::F8, Key::F9, Key::F10, Key::F11, Key::F12].into_iter().any(|candidate| key_text(candidate) == key)
+    [
+        Key::F1,
+        Key::F2,
+        Key::F3,
+        Key::F4,
+        Key::F5,
+        Key::F6,
+        Key::F7,
+        Key::F8,
+        Key::F9,
+        Key::F10,
+        Key::F11,
+        Key::F12,
+    ]
+    .into_iter()
+    .any(|candidate| key_text(candidate) == key)
 }
 
 fn normalise_key(text: &str) -> String {
@@ -82,7 +97,13 @@ impl KeyChord {
     /// or `"F2"`. Parts are separated by spaces or `+`; `Cmd`, `⌘`, `Super` and
     /// `Win` are Meta. Returns `None` when there is no key or an unknown name.
     pub fn parse(shortcut: &str) -> Option<Self> {
-        let mut chord = KeyChord { control: false, alt: false, shift: false, meta: false, key: String::new() };
+        let mut chord = KeyChord {
+            control: false,
+            alt: false,
+            shift: false,
+            meta: false,
+            key: String::new(),
+        };
         // "Ctrl++" and "Ctrl +" both mean the plus key.
         let trimmed = shortcut.trim();
         let (body, plus_key) = match trimmed.strip_suffix('+') {
@@ -118,7 +139,13 @@ impl KeyChord {
 
     /// The chord of a key event (`KeyEvent.text` and its modifiers).
     pub fn from_event(text: &str, control: bool, alt: bool, shift: bool, meta: bool) -> Self {
-        KeyChord { control, alt, shift, meta, key: normalise_key(text) }
+        KeyChord {
+            control,
+            alt,
+            shift,
+            meta,
+            key: normalise_key(text),
+        }
     }
 
     /// Whether the shell may take this chord from the focused element: it
@@ -130,8 +157,13 @@ impl KeyChord {
     fn matches(&self, pressed: &KeyChord) -> bool {
         // Shift is part of a symbol's identity on most layouts ("Ctrl ?"), so
         // it only has to match for letters and named keys.
-        let shift_matters = self.key.chars().count() != 1 || self.key.chars().all(char::is_alphanumeric);
-        self.control == pressed.control && self.alt == pressed.alt && self.meta == pressed.meta && self.key == pressed.key && (!shift_matters || self.shift == pressed.shift)
+        let shift_matters =
+            self.key.chars().count() != 1 || self.key.chars().all(char::is_alphanumeric);
+        self.control == pressed.control
+            && self.alt == pressed.alt
+            && self.meta == pressed.meta
+            && self.key == pressed.key
+            && (!shift_matters || self.shift == pressed.shift)
     }
 }
 
@@ -143,14 +175,27 @@ impl Commands {
         }
         self.actions
             .iter()
-            .filter(|action| action.shortcut.as_deref().and_then(KeyChord::parse).is_some_and(|chord| chord.matches(pressed)))
+            .filter(|action| {
+                action
+                    .shortcut
+                    .as_deref()
+                    .and_then(KeyChord::parse)
+                    .is_some_and(|chord| chord.matches(pressed))
+            })
             .find(|action| !action.is_disabled())
             .map(|action| action.id.as_str())
     }
 
     /// Runs the action bound to a key event. Returns true when one ran (the
     /// shell then consumes the key).
-    pub fn invoke_shortcut(&self, text: &str, control: bool, alt: bool, shift: bool, meta: bool) -> bool {
+    pub fn invoke_shortcut(
+        &self,
+        text: &str,
+        control: bool,
+        alt: bool,
+        shift: bool,
+        meta: bool,
+    ) -> bool {
         let pressed = KeyChord::from_event(text, control, alt, shift, meta);
         match self.action_for_chord(&pressed).map(str::to_owned) {
             Some(id) => self.invoke(&id),
@@ -176,8 +221,14 @@ mod tests {
         assert_eq!(KeyChord::parse("Ctrl +").unwrap().key, "+");
         assert_eq!(KeyChord::parse("Ctrl++").unwrap().key, "+");
         assert_eq!(KeyChord::parse("F2").unwrap().key, key_text(Key::F2));
-        assert_eq!(KeyChord::parse("Alt Enter").unwrap().key, key_text(Key::Return));
-        assert!(KeyChord::parse("⌘K").is_none(), "glyph shortcuts need a separator");
+        assert_eq!(
+            KeyChord::parse("Alt Enter").unwrap().key,
+            key_text(Key::Return)
+        );
+        assert!(
+            KeyChord::parse("⌘K").is_none(),
+            "glyph shortcuts need a separator"
+        );
         assert!(KeyChord::parse("⌘ K").unwrap().meta);
         assert!(KeyChord::parse("Ctrl").is_none());
         assert!(KeyChord::parse("Ctrl Banana").is_none());
@@ -188,9 +239,14 @@ mod tests {
     fn only_chords_that_are_not_text_input_dispatch() {
         assert!(!KeyChord::from_event("a", false, false, false, false).dispatchable());
         assert!(!KeyChord::from_event("A", false, false, true, false).dispatchable());
-        assert!(!KeyChord::from_event(&key_text(Key::Return), false, false, false, false).dispatchable());
+        assert!(
+            !KeyChord::from_event(&key_text(Key::Return), false, false, false, false)
+                .dispatchable()
+        );
         assert!(KeyChord::from_event("a", true, false, false, false).dispatchable());
-        assert!(KeyChord::from_event(&key_text(Key::F2), false, false, false, false).dispatchable());
+        assert!(
+            KeyChord::from_event(&key_text(Key::F2), false, false, false, false).dispatchable()
+        );
     }
 
     #[test]
@@ -202,9 +258,16 @@ mod tests {
         };
         let commands = Commands::new(
             vec![
-                Action::new("a", "Disabled").shortcut("Ctrl N").disabled(Some("no")).on_invoke(bump(100)),
-                Action::new("b", "New").shortcut("Ctrl N").on_invoke(bump(1)),
-                Action::new("c", "Palette").shortcut("Ctrl Shift P").on_invoke(bump(10)),
+                Action::new("a", "Disabled")
+                    .shortcut("Ctrl N")
+                    .disabled(Some("no"))
+                    .on_invoke(bump(100)),
+                Action::new("b", "New")
+                    .shortcut("Ctrl N")
+                    .on_invoke(bump(1)),
+                Action::new("c", "Palette")
+                    .shortcut("Ctrl Shift P")
+                    .on_invoke(bump(10)),
                 Action::new("d", "Bare").shortcut("N").on_invoke(bump(1000)),
             ],
             Vec::new(),

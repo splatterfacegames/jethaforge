@@ -95,7 +95,12 @@ pub trait PreferenceStore: Send + Sync {
     /// Reads the values of `namespace` at `version`; absent data reads as empty.
     fn read(&self, namespace: &str, version: u32) -> Result<PreferenceValues, PreferenceError>;
     /// Replaces the values of `namespace` at `version`.
-    fn write(&self, namespace: &str, version: u32, values: &PreferenceValues) -> Result<(), PreferenceError>;
+    fn write(
+        &self,
+        namespace: &str,
+        version: u32,
+        values: &PreferenceValues,
+    ) -> Result<(), PreferenceError>;
 }
 
 fn parse_values(raw: &str) -> Result<PreferenceValues, PreferenceError> {
@@ -117,11 +122,14 @@ impl MemoryPreferenceStore {
 
     /// Stores raw JSON text, bypassing validation.
     pub fn write_raw(&self, namespace: &str, version: u32, raw: impl Into<String>) {
-        self.lock().insert((namespace.to_owned(), version), raw.into());
+        self.lock()
+            .insert((namespace.to_owned(), version), raw.into());
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(String, u32), String>> {
-        self.entries.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.entries
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -133,7 +141,12 @@ impl PreferenceStore for MemoryPreferenceStore {
         }
     }
 
-    fn write(&self, namespace: &str, version: u32, values: &PreferenceValues) -> Result<(), PreferenceError> {
+    fn write(
+        &self,
+        namespace: &str,
+        version: u32,
+        values: &PreferenceValues,
+    ) -> Result<(), PreferenceError> {
         let raw = serde_json::to_string(values)?;
         self.write_raw(namespace, version, raw);
         Ok(())
@@ -152,7 +165,9 @@ static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 impl JsonFilePreferenceStore {
     /// The directory is created on first write.
     pub fn new(directory: impl Into<PathBuf>) -> Self {
-        Self { directory: directory.into() }
+        Self {
+            directory: directory.into(),
+        }
     }
 
     pub fn directory(&self) -> &Path {
@@ -184,12 +199,24 @@ impl PreferenceStore for JsonFilePreferenceStore {
         }
     }
 
-    fn write(&self, namespace: &str, version: u32, values: &PreferenceValues) -> Result<(), PreferenceError> {
+    fn write(
+        &self,
+        namespace: &str,
+        version: u32,
+        values: &PreferenceValues,
+    ) -> Result<(), PreferenceError> {
         let raw = serde_json::to_vec_pretty(values)?;
         fs::create_dir_all(&self.directory)?;
         let path = self.path_for(namespace, version);
-        let mut temp_name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
-        temp_name.push(format!(".tmp-{}-{}", std::process::id(), TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)));
+        let mut temp_name = path
+            .file_name()
+            .map(|n| n.to_os_string())
+            .unwrap_or_default();
+        temp_name.push(format!(
+            ".tmp-{}-{}",
+            std::process::id(),
+            TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
         let temp = path.with_file_name(temp_name);
         let result = (|| {
             let mut file = fs::File::create(&temp)?;
@@ -235,29 +262,56 @@ mod tests {
         assert!(store.read("app", 2).unwrap().is_empty());
         assert!(store.read("other", 1).unwrap().is_empty());
         store.write_raw("bad", 1, "[1, 2]");
-        assert!(matches!(store.read("bad", 1), Err(PreferenceError::InvalidFormat)));
+        assert!(matches!(
+            store.read("bad", 1),
+            Err(PreferenceError::InvalidFormat)
+        ));
         store.write_raw("bad", 1, "{\"nested\": {}}");
-        assert!(matches!(store.read("bad", 1), Err(PreferenceError::InvalidFormat)));
+        assert!(matches!(
+            store.read("bad", 1),
+            Err(PreferenceError::InvalidFormat)
+        ));
         store.write_raw("bad", 1, "{oops");
-        assert!(matches!(store.read("bad", 1), Err(PreferenceError::Json(_))));
+        assert!(matches!(
+            store.read("bad", 1),
+            Err(PreferenceError::Json(_))
+        ));
     }
 
     #[test]
     fn json_file_store_writes_one_file_per_namespace_atomically() {
         let dir = temp_dir("file");
         let store = JsonFilePreferenceStore::new(&dir);
-        assert!(store.read("app:layouts:default:main", 1).unwrap().is_empty());
-        store.write("app:layouts:default:main", 1, &sample()).unwrap();
-        store.write("app:layouts:default:main", 1, &sample()).unwrap();
+        assert!(
+            store
+                .read("app:layouts:default:main", 1)
+                .unwrap()
+                .is_empty()
+        );
+        store
+            .write("app:layouts:default:main", 1, &sample())
+            .unwrap();
+        store
+            .write("app:layouts:default:main", 1, &sample())
+            .unwrap();
         assert_eq!(store.read("app:layouts:default:main", 1).unwrap(), sample());
         let path = store.path_for("app:layouts:default:main", 1);
-        assert_eq!(path.file_name().unwrap(), "app%3Alayouts%3Adefault%3Amain.v1.json");
+        assert_eq!(
+            path.file_name().unwrap(),
+            "app%3Alayouts%3Adefault%3Amain.v1.json"
+        );
         assert_ne!(store.path_for("a/b", 1), store.path_for("a%2Fb", 1));
-        let files: Vec<_> = fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        let files: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
         assert_eq!(files, [path.file_name().unwrap().to_owned()]);
 
         fs::write(&path, "{\"x\": null}").unwrap();
-        assert!(matches!(store.read("app:layouts:default:main", 1), Err(PreferenceError::InvalidFormat)));
+        assert!(matches!(
+            store.read("app:layouts:default:main", 1),
+            Err(PreferenceError::InvalidFormat)
+        ));
         fs::remove_dir_all(&dir).unwrap();
     }
 }

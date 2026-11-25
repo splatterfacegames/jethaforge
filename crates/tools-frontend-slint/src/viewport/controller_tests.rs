@@ -44,7 +44,12 @@ fn square(id: &str, x: f64, y: f64, size: f64) -> PathDescriptor {
     PathDescriptor {
         entity_id: id.into(),
         revision: Revision::Number(1.0),
-        points: vec![Point2D::new(x, y), Point2D::new(x + size, y), Point2D::new(x + size, y + size), Point2D::new(x, y + size)],
+        points: vec![
+            Point2D::new(x, y),
+            Point2D::new(x + size, y),
+            Point2D::new(x + size, y + size),
+            Point2D::new(x, y + size),
+        ],
         closed: true,
         ..Default::default()
     }
@@ -59,12 +64,19 @@ fn the_2d_viewport_fits_on_first_layout_and_publishes_its_frame() {
     let Some((host, sink)) = host() else { return };
     let view = host.add_2d("plan");
     view.set_paths(vec![square("a", 0.0, 0.0, 100.0)]);
-    host.handle(ViewportEvent::Resized { id: "plan".into(), width: 400.0, height: 300.0 });
+    host.handle(ViewportEvent::Resized {
+        id: "plan".into(),
+        width: 400.0,
+        height: 300.0,
+    });
     host.flush();
     let camera = view.camera();
     // fitBounds2D centres the square with padding.
     let center = view.world_to_screen(Point2D::new(50.0, 50.0)).unwrap();
-    assert!((center.x - 200.0).abs() < 1e-6 && (center.y - 150.0).abs() < 1e-6, "{camera:?}");
+    assert!(
+        (center.x - 200.0).abs() < 1e-6 && (center.y - 150.0).abs() < 1e-6,
+        "{camera:?}"
+    );
     let frame = sink.frames.borrow()[0].clone();
     assert_eq!(frame.id, "plan");
     assert!(frame.image.size().width == 400);
@@ -78,10 +90,20 @@ fn wheel_zooms_about_the_cursor_and_right_drag_pans() {
     let Some((host, _)) = host() else { return };
     let view = host.add_2d("plan");
     view.set_paths(vec![square("a", 0.0, 0.0, 100.0)]);
-    host.handle(ViewportEvent::Resized { id: "plan".into(), width: 400.0, height: 300.0 });
+    host.handle(ViewportEvent::Resized {
+        id: "plan".into(),
+        width: 400.0,
+        height: 300.0,
+    });
     let cursor = Point2D::new(120.0, 80.0);
     let under = view.screen_to_world(cursor).unwrap();
-    host.handle(ViewportEvent::Wheel { id: "plan".into(), delta_y: -200.0, x: cursor.x, y: cursor.y, modifiers: Modifiers::default() });
+    host.handle(ViewportEvent::Wheel {
+        id: "plan".into(),
+        delta_y: -200.0,
+        x: cursor.x,
+        y: cursor.y,
+        modifiers: Modifiers::default(),
+    });
     let after = view.world_to_screen(under).unwrap();
     assert!((after.x - cursor.x).abs() < 1e-6 && (after.y - cursor.y).abs() < 1e-6);
     assert!(view.camera().zoom > 1.0);
@@ -98,10 +120,17 @@ fn clicks_pick_drags_report_phases_and_the_draw_tool_reports_points() {
     let Some((host, _)) = host() else { return };
     let view = host.add_2d("plan");
     view.set_paths(vec![square("a", 0.0, 0.0, 100.0)]);
-    host.handle(ViewportEvent::Resized { id: "plan".into(), width: 400.0, height: 300.0 });
+    host.handle(ViewportEvent::Resized {
+        id: "plan".into(),
+        width: 400.0,
+        height: 300.0,
+    });
     let picks = Rc::new(RefCell::new(Vec::new()));
     let log = picks.clone();
-    view.on_pick(move |hit| log.borrow_mut().push(hit.as_ref().map(|hit| hit.entity_id.clone())));
+    view.on_pick(move |hit| {
+        log.borrow_mut()
+            .push(hit.as_ref().map(|hit| hit.entity_id.clone()))
+    });
     let phases = Rc::new(RefCell::new(Vec::new()));
     let log = phases.clone();
     view.on_drag(move |drag| log.borrow_mut().push(drag.phase));
@@ -117,7 +146,10 @@ fn clicks_pick_drags_report_phases_and_the_draw_tool_reports_points() {
     host.handle(pointer("plan", 0, 0, inside.x, inside.y));
     host.handle(pointer("plan", 1, 0, inside.x + 20.0, inside.y));
     host.handle(pointer("plan", 2, 0, inside.x + 20.0, inside.y));
-    assert_eq!(*phases.borrow(), [DragPhase::Start, DragPhase::Move, DragPhase::End]);
+    assert_eq!(
+        *phases.borrow(),
+        [DragPhase::Start, DragPhase::Move, DragPhase::End]
+    );
     assert_eq!(picks.borrow().len(), 2);
     // Draw tool: clicks are points.
     let points = Rc::new(Cell::new(0));
@@ -136,7 +168,10 @@ fn invalid_paths_show_the_error_banner() {
     let errors = Rc::new(RefCell::new(Vec::new()));
     let log = errors.clone();
     view.on_error(move |error| log.borrow_mut().push(error.clone()));
-    view.set_paths(vec![PathDescriptor { entity_id: String::new(), ..Default::default() }]);
+    view.set_paths(vec![PathDescriptor {
+        entity_id: String::new(),
+        ..Default::default()
+    }]);
     host.flush();
     assert_eq!(errors.borrow().len(), 1);
     assert!(sink.frames.borrow()[0].error.starts_with("2D viewport: "));
@@ -147,7 +182,9 @@ fn cube(id: &str) -> MeshDescriptor {
     MeshDescriptor {
         entity_id: id.into(),
         revision: Revision::Number(1.0),
-        positions: vec![-1.0, -1.0, 0.5, 1.0, -1.0, 0.5, 1.0, 1.0, 0.5, -1.0, 1.0, 0.5],
+        positions: vec![
+            -1.0, -1.0, 0.5, 1.0, -1.0, 0.5, 1.0, 1.0, 0.5, -1.0, 1.0, 0.5,
+        ],
         indices: Some(MeshIndices::U16(vec![0, 1, 2, 0, 2, 3])),
         ..Default::default()
     }
@@ -158,14 +195,24 @@ fn the_3d_viewport_fits_orbits_and_picks() {
     let Some((host, sink)) = host() else { return };
     let view = host.add_3d("model");
     view.set_meshes(vec![cube("box")]);
-    host.handle(ViewportEvent::Resized { id: "model".into(), width: 320.0, height: 240.0 });
+    host.handle(ViewportEvent::Resized {
+        id: "model".into(),
+        width: 320.0,
+        height: 240.0,
+    });
     host.flush();
     let frame = sink.frames.borrow()[0].clone();
-    assert_eq!(frame.hint, "X / +Y up / −Z forward · Drag: orbit · Right drag: pan · Wheel: zoom");
+    assert_eq!(
+        frame.hint,
+        "X / +Y up / −Z forward · Drag: orbit · Right drag: pan · Wheel: zoom"
+    );
     assert!(!frame.can_fit_selection);
     let picks = Rc::new(RefCell::new(Vec::new()));
     let log = picks.clone();
-    view.on_pick(move |hit| log.borrow_mut().push(hit.as_ref().map(|hit| hit.entity_id.clone())));
+    view.on_pick(move |hit| {
+        log.borrow_mut()
+            .push(hit.as_ref().map(|hit| hit.entity_id.clone()))
+    });
     // The fitted camera looks at the box: the centre picks it, a corner doesn't.
     host.handle(pointer("model", 0, 0, 160.0, 120.0));
     host.handle(pointer("model", 2, 0, 160.0, 120.0));
@@ -188,12 +235,23 @@ fn display_units_overlay_badge_and_pick_on_press() {
     let Some((host, sink)) = host() else { return };
     let view = host.add_2d("plan");
     view.set_paths(vec![square("a", 0.0, 0.0, 100.0)]);
-    host.handle(ViewportEvent::Resized { id: "plan".into(), width: 400.0, height: 300.0 });
+    host.handle(ViewportEvent::Resized {
+        id: "plan".into(),
+        width: 400.0,
+        height: 300.0,
+    });
     // World in mm, shown in cm, a 1 cm grid.
     view.set_display_units("cm", 10.0);
     view.set_grid_spacing(1.0);
     view.set_badge("PREVIEW · ASSEMBLY");
-    view.set_overlay(vec![Point2D::new(0.0, 0.0), Point2D::new(50.0, 0.0), Point2D::new(50.0, 50.0)], true);
+    view.set_overlay(
+        vec![
+            Point2D::new(0.0, 0.0),
+            Point2D::new(50.0, 0.0),
+            Point2D::new(50.0, 50.0),
+        ],
+        true,
+    );
     host.flush();
     let frame = sink.frames.borrow()[0].clone();
     assert!(frame.hint.contains(" · cm · Grid "), "{}", frame.hint);
@@ -204,7 +262,10 @@ fn display_units_overlay_badge_and_pick_on_press() {
     assert_eq!(sink.frames.borrow().last().unwrap().hint, frame.hint);
     let picks = Rc::new(RefCell::new(Vec::new()));
     let log = picks.clone();
-    view.on_pick(move |hit| log.borrow_mut().push(hit.as_ref().map(|hit| hit.entity_id.clone())));
+    view.on_pick(move |hit| {
+        log.borrow_mut()
+            .push(hit.as_ref().map(|hit| hit.entity_id.clone()))
+    });
     view.set_pick_on_press(true);
     let inside = view.world_to_screen(Point2D::new(50.0, 50.0)).unwrap();
     host.handle(pointer("plan", 0, 0, inside.x, inside.y));
@@ -215,27 +276,57 @@ fn display_units_overlay_badge_and_pick_on_press() {
 
 #[test]
 fn the_gizmo_moves_its_target_and_reports_the_drag() {
-    use crate::viewport::gizmo::{GizmoMode, GizmoOptions, TransformPhase, HANDLE_PX};
+    use crate::viewport::gizmo::{GizmoMode, GizmoOptions, HANDLE_PX, TransformPhase};
     let Some((host, _)) = host() else { return };
     let view = host.add_3d("model");
     view.set_meshes(vec![cube("box")]);
-    host.handle(ViewportEvent::Resized { id: "model".into(), width: 320.0, height: 240.0 });
+    host.handle(ViewportEvent::Resized {
+        id: "model".into(),
+        width: 320.0,
+        height: 240.0,
+    });
     let events = Rc::new(RefCell::new(Vec::new()));
     let log = events.clone();
     view.on_transform(move |event| log.borrow_mut().push((event.phase, event.position)));
     view.set_gizmo(Some(GizmoOptions::new("box", GizmoMode::Translate)));
     let camera = view.camera().unwrap();
     let center = camera.world_to_screen(glam::Vec3::ZERO).unwrap();
-    let tip = camera.world_to_screen(glam::Vec3::X * crate::viewport::gizmo::handle_length(&camera, glam::Vec3::ZERO)).unwrap();
+    let tip = camera
+        .world_to_screen(
+            glam::Vec3::X * crate::viewport::gizmo::handle_length(&camera, glam::Vec3::ZERO),
+        )
+        .unwrap();
     let grab = center.lerp(tip, 0.6);
     host.handle(pointer("model", 0, 0, f64::from(grab.x), f64::from(grab.y)));
     let along = (tip - center).normalize() * HANDLE_PX * 0.5;
-    host.handle(pointer("model", 1, 0, f64::from(grab.x + along.x), f64::from(grab.y + along.y)));
-    host.handle(pointer("model", 2, 0, f64::from(grab.x + along.x), f64::from(grab.y + along.y)));
+    host.handle(pointer(
+        "model",
+        1,
+        0,
+        f64::from(grab.x + along.x),
+        f64::from(grab.y + along.y),
+    ));
+    host.handle(pointer(
+        "model",
+        2,
+        0,
+        f64::from(grab.x + along.x),
+        f64::from(grab.y + along.y),
+    ));
     let events = events.borrow();
-    assert_eq!(events.iter().map(|(phase, _)| *phase).collect::<Vec<_>>(), [TransformPhase::Start, TransformPhase::Move, TransformPhase::End]);
+    assert_eq!(
+        events.iter().map(|(phase, _)| *phase).collect::<Vec<_>>(),
+        [
+            TransformPhase::Start,
+            TransformPhase::Move,
+            TransformPhase::End
+        ]
+    );
     let moved = events[2].1;
-    assert!(moved.x > 0.1 && moved.y.abs() < 1e-5 && moved.z.abs() < 1e-5, "{moved}");
+    assert!(
+        moved.x > 0.1 && moved.y.abs() < 1e-5 && moved.z.abs() < 1e-5,
+        "{moved}"
+    );
     // The drag did not orbit the camera.
     assert_eq!(view.camera().unwrap().eye(), camera.eye());
     host.flush();

@@ -8,14 +8,16 @@ use std::{cell::RefCell, collections::VecDeque, path::PathBuf, rc::Rc, time::Dur
 
 use serde::Deserialize;
 use slint::ComponentHandle;
-use tools_frontend_slint::settings::{SettingField, SettingKind as FieldKind, SettingScope, SettingsCategory, SettingsDraft, SettingsRegistration};
+use tools_frontend_slint::docking::{DockPanelSpec, NamedSlotWidths, create_named_slot_layout};
+use tools_frontend_slint::settings::{
+    SettingField, SettingKind as FieldKind, SettingScope, SettingsCategory, SettingsDraft,
+    SettingsRegistration,
+};
 use tools_frontend_slint::toasts::{ToastAction, ToastKind as Kind, ToastOptions};
-use tools_frontend_slint::docking::{create_named_slot_layout, DockPanelSpec, NamedSlotWidths};
 use tools_frontend_slint::{Action, Commands, Menu, MenuItem, ShellWindow, ThemeName};
 
 slint::include_modules!();
 tools_frontend_slint::shell_window!(Harness);
-
 
 #[derive(Deserialize)]
 struct Catalog {
@@ -53,20 +55,51 @@ fn main() {
     window.install_runtime();
     let commands = sample_commands();
     window.set_commands(commands.clone());
-    window.show_context_menu(&commands, &[MenuItem::of("file.new"), MenuItem::of("file.open"), MenuItem::separator("sep"), MenuItem::of("file.export"), MenuItem::of("file.print")], 24.0, 20.0);
+    window.show_context_menu(
+        &commands,
+        &[
+            MenuItem::of("file.new"),
+            MenuItem::of("file.open"),
+            MenuItem::separator("sep"),
+            MenuItem::of("file.export"),
+            MenuItem::of("file.print"),
+        ],
+        24.0,
+        20.0,
+    );
     let toasts = tools_frontend_slint::install_toasts(&window);
-    toasts.show("Project saved to disk.", ToastOptions::kind(Kind::Success).title("Saved").duration(None));
-    toasts.show("The export could not be written.", ToastOptions::kind(Kind::Error).duration(None).action(ToastAction::new("Retry", || {})));
-    toasts.show("Autosave is on.", ToastOptions::kind(Kind::Info).duration(None).dismissible(false));
-    let settings = tools_frontend_slint::install_settings(&window, sample_settings(), SettingsDraft::new());
+    toasts.show(
+        "Project saved to disk.",
+        ToastOptions::kind(Kind::Success)
+            .title("Saved")
+            .duration(None),
+    );
+    toasts.show(
+        "The export could not be written.",
+        ToastOptions::kind(Kind::Error)
+            .duration(None)
+            .action(ToastAction::new("Retry", || {})),
+    );
+    toasts.show(
+        "Autosave is on.",
+        ToastOptions::kind(Kind::Info)
+            .duration(None)
+            .dismissible(false),
+    );
+    let settings =
+        tools_frontend_slint::install_settings(&window, sample_settings(), SettingsDraft::new());
     settings.open();
     // WorkspaceShell's six named slots and their minimum sizes.
     let _dock = tools_frontend_slint::install_dock(
         &window,
         vec![
             DockPanelSpec::new("library", "Library").min_size(Some(176.0), None),
-            DockPanelSpec::new("view-3d", "Primary view").viewport().min_size(Some(240.0), Some(180.0)),
-            DockPanelSpec::new("view-2d", "Secondary view").viewport().min_size(Some(240.0), Some(180.0)),
+            DockPanelSpec::new("view-3d", "Primary view")
+                .viewport()
+                .min_size(Some(240.0), Some(180.0)),
+            DockPanelSpec::new("view-2d", "Secondary view")
+                .viewport()
+                .min_size(Some(240.0), Some(180.0)),
             DockPanelSpec::new("objects", "Objects").min_size(Some(220.0), None),
             DockPanelSpec::new("inspector", "Inspector").min_size(Some(220.0), None),
             DockPanelSpec::new("bottom", "Activity").min_size(None, Some(92.0)),
@@ -90,7 +123,10 @@ fn main() {
         // Scenarios are torn down without closing their modals; start each from zero.
         window.global::<ShellRuntime>().set_modal_depth(0);
         window.set_scenario(scenario.id.as_str().into());
-        window.window().set_size(slint::LogicalSize::new(scenario.width as f32, scenario.height as f32));
+        window.window().set_size(slint::LogicalSize::new(
+            scenario.width as f32,
+            scenario.height as f32,
+        ));
         let weak = window.as_weak();
         let out = out.clone();
         let step = step_inner.clone();
@@ -100,15 +136,29 @@ fn main() {
             let path = out.join(format!("{}-{}.png", scenario.id, theme.as_str()));
             if (snapshot.width(), snapshot.height()) != (scenario.width, scenario.height) {
                 // The content's minimum size wins over the requested size; the report flags it.
-                eprintln!("{}: rendered {}x{}, requested {}x{}", scenario.id, snapshot.width(), snapshot.height(), scenario.width, scenario.height);
+                eprintln!(
+                    "{}: rendered {}x{}, requested {}x{}",
+                    scenario.id,
+                    snapshot.width(),
+                    snapshot.height(),
+                    scenario.width,
+                    scenario.height
+                );
             }
-            write_png(&path, snapshot.width(), snapshot.height(), snapshot.as_bytes());
+            write_png(
+                &path,
+                snapshot.width(),
+                snapshot.height(),
+                snapshot.as_bytes(),
+            );
             println!("{}", path.display());
             (step.borrow().as_ref().unwrap())();
         });
     }));
     let start = step.clone();
-    slint::Timer::single_shot(Duration::from_millis(100), move || (start.borrow().as_ref().unwrap())());
+    slint::Timer::single_shot(Duration::from_millis(100), move || {
+        (start.borrow().as_ref().unwrap())()
+    });
     window.run().unwrap();
 }
 
@@ -117,7 +167,11 @@ fn write_png(path: &std::path::Path, width: u32, height: u32, rgba: &[u8]) {
     let mut encoder = png::Encoder::new(file, width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
-    encoder.write_header().unwrap().write_image_data(rgba).unwrap();
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(rgba)
+        .unwrap();
 }
 
 /// The sample actions and menus of ../react/scenarios.tsx.
@@ -161,8 +215,25 @@ fn sample_settings() -> SettingsRegistration {
                 label: "General".into(),
                 description: None,
                 fields: vec![
-                    SettingField::new("theme", "Theme", SettingScope::Device, FieldKind::Choice { default: "light".into(), choices: vec![("light".into(), "Light".into()), ("dark".into(), "Dark".into())] }),
-                    SettingField::new("autosave", "Autosave", SettingScope::Operator, FieldKind::Boolean { default: true }).description("Save while you work."),
+                    SettingField::new(
+                        "theme",
+                        "Theme",
+                        SettingScope::Device,
+                        FieldKind::Choice {
+                            default: "light".into(),
+                            choices: vec![
+                                ("light".into(), "Light".into()),
+                                ("dark".into(), "Dark".into()),
+                            ],
+                        },
+                    ),
+                    SettingField::new(
+                        "autosave",
+                        "Autosave",
+                        SettingScope::Operator,
+                        FieldKind::Boolean { default: true },
+                    )
+                    .description("Save while you work."),
                 ],
             },
             SettingsCategory {
@@ -170,12 +241,33 @@ fn sample_settings() -> SettingsRegistration {
                 label: "Editor".into(),
                 description: Some("Applies to every project.".into()),
                 fields: vec![
-                    SettingField::new("grid", "Grid size", SettingScope::Device, FieldKind::Number { default: 10.0, min: 1.0, max: 100.0, step: None }).description("Millimetres between grid lines."),
-                    SettingField::new("units", "Units label", SettingScope::Device, FieldKind::Text { default: String::new(), placeholder: Some("mm".into()) }),
+                    SettingField::new(
+                        "grid",
+                        "Grid size",
+                        SettingScope::Device,
+                        FieldKind::Number {
+                            default: 10.0,
+                            min: 1.0,
+                            max: 100.0,
+                            step: None,
+                        },
+                    )
+                    .description("Millimetres between grid lines."),
+                    SettingField::new(
+                        "units",
+                        "Units label",
+                        SettingScope::Device,
+                        FieldKind::Text {
+                            default: String::new(),
+                            placeholder: Some("mm".into()),
+                        },
+                    ),
                 ],
             },
         ],
     );
-    registration.store = Some(std::sync::Arc::new(tools_frontend_slint::preferences::MemoryPreferenceStore::new()));
+    registration.store = Some(std::sync::Arc::new(
+        tools_frontend_slint::preferences::MemoryPreferenceStore::new(),
+    ));
     registration
 }

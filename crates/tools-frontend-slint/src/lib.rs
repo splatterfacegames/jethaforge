@@ -30,8 +30,8 @@ pub mod runtime;
 pub mod settings;
 pub mod shortcuts;
 pub mod spell;
-pub mod threadmap;
 pub mod theme;
+pub mod threadmap;
 pub mod toasts;
 pub mod tokens;
 pub mod viewport;
@@ -46,7 +46,9 @@ pub use theme::{Palette, Rgba8, ThemeName};
 /// Absolute path of the Slint library entry (`ui/index.slint`), the same value
 /// build scripts receive as `DEP_TOOLS_FRONTEND_SLINT_UI`.
 pub fn slint_library_path() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui").join("index.slint")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("ui")
+        .join("index.slint")
 }
 
 /// The name the library is registered under: `import { .. } from "@jethaforge";`.
@@ -94,7 +96,9 @@ impl<W: ShellWindow> viewport::controller::ViewportSink for WindowViewportSink<W
         }
     }
     fn scale_factor(&self) -> f32 {
-        self.window.upgrade().map_or(1.0, |window| window.window().scale_factor())
+        self.window
+            .upgrade()
+            .map_or(1.0, |window| window.window().scale_factor())
     }
     fn request_redraw(&self) {
         if let Some(window) = self.window.upgrade() {
@@ -105,8 +109,16 @@ impl<W: ShellWindow> viewport::controller::ViewportSink for WindowViewportSink<W
 
 /// Creates the viewports of `window` on the shared device. Register each
 /// Slint `Viewport2D`/`Viewport3D` with `add_2d`/`add_3d` and its `viewport-id`.
-pub fn install_viewports<W: ShellWindow>(window: &W, gpu: gpu::GpuContext) -> viewport::controller::ViewportHost {
-    let host = viewport::controller::ViewportHost::new(gpu, WindowViewportSink { window: window.as_weak() });
+pub fn install_viewports<W: ShellWindow>(
+    window: &W,
+    gpu: gpu::GpuContext,
+) -> viewport::controller::ViewportHost {
+    let host = viewport::controller::ViewportHost::new(
+        gpu,
+        WindowViewportSink {
+            window: window.as_weak(),
+        },
+    );
     let handler = host.clone();
     window.on_viewport_event(Box::new(move |event| handler.handle(event)));
     host
@@ -142,10 +154,15 @@ impl<W: ShellWindow> docking::DockSink for WindowDockSink<W> {
         }
     }
     fn detach(&self, panel_id: &str, window_position: (f64, f64)) -> Option<Result<(), String>> {
-        self.hooks.detach.as_ref().map(|detach| detach(panel_id, window_position))
+        self.hooks
+            .detach
+            .as_ref()
+            .map(|detach| detach(panel_id, window_position))
     }
     fn overlay_open(&self) -> bool {
-        self.window.upgrade().is_some_and(|window| window.modal_depth() > 0)
+        self.window
+            .upgrade()
+            .is_some_and(|window| window.modal_depth() > 0)
     }
     fn layout_changed(&self, layout: &docking::DockLayout) {
         if let Some(changed) = &self.hooks.layout_changed {
@@ -170,7 +187,15 @@ pub fn install_dock<W: ShellWindow>(
     hooks: DockHooks,
 ) -> docking::DockController {
     let detach = hooks.detach.is_some();
-    let controller = docking::DockController::new(panels, default_layout, registration, WindowDockSink { window: window.as_weak(), hooks });
+    let controller = docking::DockController::new(
+        panels,
+        default_layout,
+        registration,
+        WindowDockSink {
+            window: window.as_weak(),
+            hooks,
+        },
+    );
     controller.set_detach_supported(detach);
     let handler = controller.clone();
     window.on_dock_event(Box::new(move |event| handler.handle(event)));
@@ -187,7 +212,11 @@ pub fn install_toasts<W: ShellWindow>(window: &W) -> toasts::ToastManager {
                 window.publish_toasts(views);
             }
         },
-        modal_open: move || modal.upgrade().is_some_and(|window| window.modal_depth() > 0),
+        modal_open: move || {
+            modal
+                .upgrade()
+                .is_some_and(|window| window.modal_depth() > 0)
+        },
     });
     let handler = manager.clone();
     window.on_toast_event(Box::new(move |event| handler.handle(event)));
@@ -196,13 +225,21 @@ pub fn install_toasts<W: ShellWindow>(window: &W) -> toasts::ToastManager {
 
 /// Creates the settings screen of `window`: enables the settings button and
 /// palette action, loads stored values when it opens and saves on Save.
-pub fn install_settings<W: ShellWindow>(window: &W, registration: settings::SettingsRegistration, initial_values: settings::SettingsDraft) -> settings::SettingsController {
+pub fn install_settings<W: ShellWindow>(
+    window: &W,
+    registration: settings::SettingsRegistration,
+    initial_values: settings::SettingsDraft,
+) -> settings::SettingsController {
     let weak = window.as_weak();
-    let controller = settings::SettingsController::new(registration, initial_values, move |view: &settings::SettingsView| {
-        if let Some(window) = weak.upgrade() {
-            window.publish_settings(view);
-        }
-    });
+    let controller = settings::SettingsController::new(
+        registration,
+        initial_values,
+        move |view: &settings::SettingsView| {
+            if let Some(window) = weak.upgrade() {
+                window.publish_settings(view);
+            }
+        },
+    );
     let handler = controller.clone();
     window.on_settings_event(Box::new(move |event| handler.handle(event)));
     controller
@@ -217,13 +254,20 @@ macro_rules! shell_window {
             fn install_runtime(&self) {
                 use $crate::slint::{ComponentHandle as _, Model as _};
                 fn matches(action: &ShellAction, query: &str) -> bool {
-                    $crate::commands::action_matches(&action.label, action.aliases.split('\n').filter(|alias| !alias.is_empty()), query)
+                    $crate::commands::action_matches(
+                        &action.label,
+                        action.aliases.split('\n').filter(|alias| !alias.is_empty()),
+                        query,
+                    )
                 }
                 if self.global::<Theme>().get_font_mono() == "monospace" {
-                    self.global::<Theme>().set_font_mono($crate::runtime::monospace_family().into());
+                    self.global::<Theme>()
+                        .set_font_mono($crate::runtime::monospace_family().into());
                 }
                 let runtime = self.global::<ShellRuntime>();
-                runtime.on_contains_text(|haystack, needle| $crate::runtime::contains_text(&haystack, &needle));
+                runtime.on_contains_text(|haystack, needle| {
+                    $crate::runtime::contains_text(&haystack, &needle)
+                });
                 runtime.on_byte_length(|text| text.len() as i32);
                 runtime.on_byte_slice(|text, start, end| {
                     let (start, end) = (start.max(0) as usize, end.max(0) as usize);
@@ -233,43 +277,88 @@ macro_rules! shell_window {
                     $crate::find::FindOptions { match_case, regex }
                 }
                 // Matches that touch an atomic mark (an inline tag) are not matches.
-                fn protected(marks: &$crate::slint::ModelRc<EditorMark>) -> Vec<std::ops::Range<usize>> {
-                    marks.iter().filter(|mark| mark.atomic).map(|mark| mark.start.max(0) as usize..mark.end.max(0) as usize).collect()
+                fn protected(
+                    marks: &$crate::slint::ModelRc<EditorMark>,
+                ) -> Vec<std::ops::Range<usize>> {
+                    marks
+                        .iter()
+                        .filter(|mark| mark.atomic)
+                        .map(|mark| mark.start.max(0) as usize..mark.end.max(0) as usize)
+                        .collect()
                 }
                 runtime.on_find_step(|text, query, match_case, regex, from, direction, marks| {
-                    let found = $crate::find::step_outside_for_slint(&text, &query, find_options(match_case, regex), from, direction, &protected(&marks));
+                    let found = $crate::find::step_outside_for_slint(
+                        &text,
+                        &query,
+                        find_options(match_case, regex),
+                        from,
+                        direction,
+                        &protected(&marks),
+                    );
                     $crate::slint::ModelRc::new($crate::slint::VecModel::from(found.to_vec()))
                 });
-                runtime.on_find_skipped(|text, query, match_case, regex, marks| match $crate::find::Query::new(&query, find_options(match_case, regex)) {
-                    Ok(Some(query)) => query.skipped(&text, &protected(&marks)) as i32,
-                    _ => 0,
-                });
-                runtime.on_find_error(|query, match_case, regex| $crate::find::Query::new(&query, find_options(match_case, regex)).err().unwrap_or_default().into());
-                runtime.on_find_replacement(|text, query, match_case, regex, start, end, template| {
-                    let (start, end) = (start.max(0) as usize, end.max(0) as usize);
+                runtime.on_find_skipped(|text, query, match_case, regex, marks| {
                     match $crate::find::Query::new(&query, find_options(match_case, regex)) {
-                        Ok(Some(query)) if text.get(start..end).is_some() => query.replacement(&text, start..end, &template).into(),
-                        _ => template,
+                        Ok(Some(query)) => query.skipped(&text, &protected(&marks)) as i32,
+                        _ => 0,
                     }
                 });
-                runtime.on_find_replace_all(|text, query, match_case, regex, template, marks| match $crate::find::Query::new(&query, find_options(match_case, regex)) {
-                    Ok(Some(query)) => query.replace_all_outside(&text, &template, &protected(&marks)).0.into(),
-                    _ => text,
+                runtime.on_find_error(|query, match_case, regex| {
+                    $crate::find::Query::new(&query, find_options(match_case, regex))
+                        .err()
+                        .unwrap_or_default()
+                        .into()
                 });
-                runtime.on_emoji_start(|text, offset| $crate::marks::emoji_start(&text, offset.max(0) as usize).map_or(-1, |start| start as i32));
+                runtime.on_find_replacement(
+                    |text, query, match_case, regex, start, end, template| {
+                        let (start, end) = (start.max(0) as usize, end.max(0) as usize);
+                        match $crate::find::Query::new(&query, find_options(match_case, regex)) {
+                            Ok(Some(query)) if text.get(start..end).is_some() => {
+                                query.replacement(&text, start..end, &template).into()
+                            }
+                            _ => template,
+                        }
+                    },
+                );
+                runtime.on_find_replace_all(|text, query, match_case, regex, template, marks| {
+                    match $crate::find::Query::new(&query, find_options(match_case, regex)) {
+                        Ok(Some(query)) => query
+                            .replace_all_outside(&text, &template, &protected(&marks))
+                            .0
+                            .into(),
+                        _ => text,
+                    }
+                });
+                runtime.on_emoji_start(|text, offset| {
+                    $crate::marks::emoji_start(&text, offset.max(0) as usize)
+                        .map_or(-1, |start| start as i32)
+                });
                 runtime.on_word_delete_stop(|text, offset, forward, marks| {
-                    let atoms = marks.iter().filter(|mark: &EditorMark| mark.atomic).map(|mark| (mark.start, mark.end));
-                    $crate::marks::word_delete_stop(&text, offset.max(0) as usize, forward, atoms).map_or(-1, |stop| stop as i32)
+                    let atoms = marks
+                        .iter()
+                        .filter(|mark: &EditorMark| mark.atomic)
+                        .map(|mark| (mark.start, mark.end));
+                    $crate::marks::word_delete_stop(&text, offset.max(0) as usize, forward, atoms)
+                        .map_or(-1, |stop| stop as i32)
                 });
                 runtime.on_atom_at(|marks, offset, edge| {
-                    let atoms = marks.iter().filter(|mark: &EditorMark| mark.atomic).map(|mark| (mark.start, mark.end));
-                    let found = $crate::marks::atom_at(atoms, offset, edge).map(|(start, end)| vec![start, end]).unwrap_or_default();
+                    let atoms = marks
+                        .iter()
+                        .filter(|mark: &EditorMark| mark.atomic)
+                        .map(|mark| (mark.start, mark.end));
+                    let found = $crate::marks::atom_at(atoms, offset, edge)
+                        .map(|(start, end)| vec![start, end])
+                        .unwrap_or_default();
                     $crate::slint::ModelRc::new($crate::slint::VecModel::from(found))
                 });
                 runtime.on_concat_entries(|first, second| {
                     let mut all: Vec<MenuEntry> = first.iter().collect();
                     if !all.is_empty() && second.row_count() > 0 {
-                        all.push(MenuEntry { kind: MenuItemKind::Separator, key: "concat/separator".into(), ..Default::default() });
+                        all.push(MenuEntry {
+                            kind: MenuItemKind::Separator,
+                            key: "concat/separator".into(),
+                            ..Default::default()
+                        });
                     }
                     all.extend(second.iter());
                     $crate::slint::ModelRc::new($crate::slint::VecModel::from(all))
@@ -277,35 +366,96 @@ macro_rules! shell_window {
                 runtime.on_step_option(|options, query, value, current, direction| {
                     let shown: Vec<SelectOption> = options
                         .iter()
-                        .filter(|option| option.enabled && (query.is_empty() || option.value == value || $crate::runtime::contains_text(&option.label, &query)))
+                        .filter(|option| {
+                            option.enabled
+                                && (query.is_empty()
+                                    || option.value == value
+                                    || $crate::runtime::contains_text(&option.label, &query))
+                        })
                         .collect();
-                    $crate::runtime::step_key(shown.iter().map(|option| option.value.as_str()), &current, direction).into()
+                    $crate::runtime::step_key(
+                        shown.iter().map(|option| option.value.as_str()),
+                        &current,
+                        direction,
+                    )
+                    .into()
                 });
                 runtime.on_action_matches(|action, query| matches(&action, &query));
-                runtime.on_count_matching(|actions, query| actions.iter().filter(|action| matches(action, &query)).count() as i32);
+                runtime.on_count_matching(|actions, query| {
+                    actions
+                        .iter()
+                        .filter(|action| matches(action, &query))
+                        .count() as i32
+                });
                 runtime.on_step_action(|actions, query, current, direction| {
-                    let rows: Vec<ShellAction> = actions.iter().filter(|action| action.enabled && matches(action, &query)).collect();
-                    $crate::commands::step_key(rows.iter().map(|action| action.id.as_str()), &current, direction).into()
+                    let rows: Vec<ShellAction> = actions
+                        .iter()
+                        .filter(|action| action.enabled && matches(action, &query))
+                        .collect();
+                    $crate::commands::step_key(
+                        rows.iter().map(|action| action.id.as_str()),
+                        &current,
+                        direction,
+                    )
+                    .into()
                 });
                 runtime.on_step_menu(|items, current, direction| {
-                    let rows: Vec<MenuNode> = items.iter().filter(|item| item.kind != MenuItemKind::Separator).collect();
-                    $crate::commands::step_key(rows.iter().map(|item| item.key.as_str()), &current, direction).into()
+                    let rows: Vec<MenuNode> = items
+                        .iter()
+                        .filter(|item| item.kind != MenuItemKind::Separator)
+                        .collect();
+                    $crate::commands::step_key(
+                        rows.iter().map(|item| item.key.as_str()),
+                        &current,
+                        direction,
+                    )
+                    .into()
                 });
                 runtime.on_step_entries(|items, current, direction, skip_disabled| {
-                    let rows: Vec<MenuEntry> = items.iter().filter(|item| item.kind != MenuItemKind::Separator && (!skip_disabled || item.enabled)).collect();
-                    $crate::commands::step_key(rows.iter().map(|item| item.key.as_str()), &current, direction).into()
+                    let rows: Vec<MenuEntry> = items
+                        .iter()
+                        .filter(|item| {
+                            item.kind != MenuItemKind::Separator && (!skip_disabled || item.enabled)
+                        })
+                        .collect();
+                    $crate::commands::step_key(
+                        rows.iter().map(|item| item.key.as_str()),
+                        &current,
+                        direction,
+                    )
+                    .into()
                 });
-                runtime.on_find_menu(|items, key| items.iter().find(|item| item.key == key).unwrap_or_default());
-                runtime.on_find_entry(|items, key| items.iter().find(|item| item.key == key).unwrap_or_default());
-                runtime.on_find_action(|actions, id| actions.iter().find(|action| action.id == id).unwrap_or_default());
+                runtime.on_find_menu(|items, key| {
+                    items
+                        .iter()
+                        .find(|item| item.key == key)
+                        .unwrap_or_default()
+                });
+                runtime.on_find_entry(|items, key| {
+                    items
+                        .iter()
+                        .find(|item| item.key == key)
+                        .unwrap_or_default()
+                });
+                runtime.on_find_action(|actions, id| {
+                    actions
+                        .iter()
+                        .find(|action| action.id == id)
+                        .unwrap_or_default()
+                });
             }
 
             fn set_theme(&self, theme: $crate::ThemeName) {
-                $crate::slint::ComponentHandle::global::<Theme>(self).set_dark(theme == $crate::ThemeName::Dark);
+                $crate::slint::ComponentHandle::global::<Theme>(self)
+                    .set_dark(theme == $crate::ThemeName::Dark);
             }
 
             fn theme(&self) -> $crate::ThemeName {
-                if $crate::slint::ComponentHandle::global::<Theme>(self).get_dark() { $crate::ThemeName::Dark } else { $crate::ThemeName::Light }
+                if $crate::slint::ComponentHandle::global::<Theme>(self).get_dark() {
+                    $crate::ThemeName::Dark
+                } else {
+                    $crate::ThemeName::Light
+                }
             }
 
             fn set_commands(&self, commands: ::std::rc::Rc<$crate::Commands>) {
@@ -368,7 +518,9 @@ macro_rules! shell_window {
                                         disabled_reason: head.disabled_reason,
                                         pressed: head.pressed,
                                         checkable: head.checkable,
-                                        children: ModelRc::new(VecModel::from(node.children.iter().map(entry).collect::<Vec<_>>())),
+                                        children: ModelRc::new(VecModel::from(
+                                            node.children.iter().map(entry).collect::<Vec<_>>(),
+                                        )),
                                     }
                                 })
                                 .collect::<Vec<_>>(),
@@ -379,8 +531,11 @@ macro_rules! shell_window {
                 let shortcuts = commands.clone();
                 let weak = self.as_weak();
                 global.on_shortcut(move |text: SharedString, control, alt, shift, meta| {
-                    let chord = $crate::shortcuts::KeyChord::from_event(&text, control, alt, shift, meta);
-                    let Some(id) = shortcuts.action_for_chord(&chord).map(str::to_owned) else { return false };
+                    let chord =
+                        $crate::shortcuts::KeyChord::from_event(&text, control, alt, shift, meta);
+                    let Some(id) = shortcuts.action_for_chord(&chord).map(str::to_owned) else {
+                        return false;
+                    };
                     if id == $crate::commands::SETTINGS_ACTION_ID {
                         if let Some(window) = weak.upgrade() {
                             window.global::<ShellSettings>().invoke_request_open();
@@ -401,7 +556,13 @@ macro_rules! shell_window {
                 });
             }
 
-            fn show_context_menu(&self, commands: &$crate::Commands, items: &[$crate::MenuItem], x: f32, y: f32) {
+            fn show_context_menu(
+                &self,
+                commands: &$crate::Commands,
+                items: &[$crate::MenuItem],
+                x: f32,
+                y: f32,
+            ) {
                 use $crate::slint::{ComponentHandle as _, ModelRc, VecModel};
                 let entries: Vec<MenuEntry> = commands
                     .context_entries(items)
@@ -463,20 +624,32 @@ macro_rules! shell_window {
                         exiting: toast.exiting,
                     })
                     .collect();
-                self.global::<ShellToasts>().set_toasts(ModelRc::new(VecModel::from(entries)));
+                self.global::<ShellToasts>()
+                    .set_toasts(ModelRc::new(VecModel::from(entries)));
             }
 
-            fn on_toast_event(&self, handler: ::std::boxed::Box<dyn Fn($crate::toasts::ToastEvent)>) {
+            fn on_toast_event(
+                &self,
+                handler: ::std::boxed::Box<dyn Fn($crate::toasts::ToastEvent)>,
+            ) {
                 use $crate::slint::ComponentHandle as _;
                 let handler = ::std::rc::Rc::new(handler);
                 let global = self.global::<ShellToasts>();
                 let dismiss = handler.clone();
-                global.on_dismiss(move |id| dismiss($crate::toasts::ToastEvent::Dismiss(id.to_string())));
+                global.on_dismiss(move |id| {
+                    dismiss($crate::toasts::ToastEvent::Dismiss(id.to_string()))
+                });
                 let action = handler.clone();
-                global.on_action(move |id| action($crate::toasts::ToastEvent::Action(id.to_string())));
+                global.on_action(move |id| {
+                    action($crate::toasts::ToastEvent::Action(id.to_string()))
+                });
                 let hover = handler.clone();
-                global.on_hover_changed(move |id, hovered| hover($crate::toasts::ToastEvent::Hover(id.to_string(), hovered)));
-                global.on_modal_changed(move |open| handler($crate::toasts::ToastEvent::ModalChanged(open)));
+                global.on_hover_changed(move |id, hovered| {
+                    hover($crate::toasts::ToastEvent::Hover(id.to_string(), hovered))
+                });
+                global.on_modal_changed(move |open| {
+                    handler($crate::toasts::ToastEvent::ModalChanged(open))
+                });
             }
 
             fn publish_settings(&self, view: &$crate::settings::SettingsView) {
@@ -497,16 +670,30 @@ macro_rules! shell_window {
                                     label: field.label.as_str().into(),
                                     description: field.description.as_str().into(),
                                     kind: match field.kind {
-                                        $crate::settings::FieldKindView::Boolean => SettingKind::Boolean,
+                                        $crate::settings::FieldKindView::Boolean => {
+                                            SettingKind::Boolean
+                                        }
                                         $crate::settings::FieldKindView::Text => SettingKind::Text,
-                                        $crate::settings::FieldKindView::Number => SettingKind::Number,
-                                        $crate::settings::FieldKindView::Choice => SettingKind::Choice,
+                                        $crate::settings::FieldKindView::Number => {
+                                            SettingKind::Number
+                                        }
+                                        $crate::settings::FieldKindView::Choice => {
+                                            SettingKind::Choice
+                                        }
                                     },
                                     checked: field.checked,
                                     text: field.text.as_str().into(),
                                     placeholder: field.placeholder.as_str().into(),
                                     choices: ModelRc::new(VecModel::from(
-                                        field.choices.iter().map(|(value, label)| SelectOption { value: value.as_str().into(), label: label.as_str().into(), enabled: true }).collect::<Vec<_>>(),
+                                        field
+                                            .choices
+                                            .iter()
+                                            .map(|(value, label)| SelectOption {
+                                                value: value.as_str().into(),
+                                                label: label.as_str().into(),
+                                                enabled: true,
+                                            })
+                                            .collect::<Vec<_>>(),
                                     )),
                                     error: field.error.as_str().into(),
                                 })
@@ -526,7 +713,10 @@ macro_rules! shell_window {
                 global.set_open(view.open);
             }
 
-            fn on_settings_event(&self, handler: ::std::boxed::Box<dyn Fn($crate::settings::SettingsEvent)>) {
+            fn on_settings_event(
+                &self,
+                handler: ::std::boxed::Box<dyn Fn($crate::settings::SettingsEvent)>,
+            ) {
                 use $crate::settings::SettingsEvent;
                 use $crate::slint::ComponentHandle as _;
                 let handler = ::std::rc::Rc::new(handler);
@@ -534,11 +724,19 @@ macro_rules! shell_window {
                 let h = handler.clone();
                 global.on_request_open(move || h(SettingsEvent::RequestOpen));
                 let h = handler.clone();
-                global.on_query_edited(move |query| h(SettingsEvent::QueryEdited(query.to_string())));
+                global
+                    .on_query_edited(move |query| h(SettingsEvent::QueryEdited(query.to_string())));
                 let h = handler.clone();
-                global.on_select_section(move |key| h(SettingsEvent::SelectSection(key.to_string())));
+                global
+                    .on_select_section(move |key| h(SettingsEvent::SelectSection(key.to_string())));
                 let h = handler.clone();
-                global.on_value_changed(move |field_id, checked, text| h(SettingsEvent::ValueChanged { field_id: field_id.to_string(), checked, text: text.to_string() }));
+                global.on_value_changed(move |field_id, checked, text| {
+                    h(SettingsEvent::ValueChanged {
+                        field_id: field_id.to_string(),
+                        checked,
+                        text: text.to_string(),
+                    })
+                });
                 let h = handler.clone();
                 global.on_save(move || h(SettingsEvent::Save));
                 let h = handler.clone();
@@ -550,7 +748,16 @@ macro_rules! shell_window {
                 use $crate::slint::{ComponentHandle as _, ModelRc, VecModel};
                 let px = |value: f64| value as f32;
                 let options = |items: &[(String, String)]| {
-                    ModelRc::new(VecModel::from(items.iter().map(|(value, label)| SelectOption { value: value.as_str().into(), label: label.as_str().into(), enabled: true }).collect::<Vec<_>>()))
+                    ModelRc::new(VecModel::from(
+                        items
+                            .iter()
+                            .map(|(value, label)| SelectOption {
+                                value: value.as_str().into(),
+                                label: label.as_str().into(),
+                                enabled: true,
+                            })
+                            .collect::<Vec<_>>(),
+                    ))
                 };
                 let global = self.global::<ShellDock>();
                 let panels: Vec<DockPanelView> = view
@@ -569,7 +776,17 @@ macro_rules! shell_window {
                         maximized: panel.maximized,
                         z: panel.z,
                         group_id: panel.group_id.as_str().into(),
-                        tabs: ModelRc::new(VecModel::from(panel.tabs.iter().map(|tab| DockTab { id: tab.id.as_str().into(), title: tab.title.as_str().into(), active: tab.active }).collect::<Vec<_>>())),
+                        tabs: ModelRc::new(VecModel::from(
+                            panel
+                                .tabs
+                                .iter()
+                                .map(|tab| DockTab {
+                                    id: tab.id.as_str().into(),
+                                    title: tab.title.as_str().into(),
+                                    active: tab.active,
+                                })
+                                .collect::<Vec<_>>(),
+                        )),
                         failed: panel.failed,
                         moving: panel.moving,
                     })
@@ -606,7 +823,13 @@ macro_rules! shell_window {
                 }
                 global.set_layouts_open(view.layouts_open);
                 global.set_selected_layout(view.selected_layout.as_str().into());
-                global.set_layout_options(options(&view.layout_names.iter().map(|name| (name.clone(), name.clone())).collect::<Vec<_>>()));
+                global.set_layout_options(options(
+                    &view
+                        .layout_names
+                        .iter()
+                        .map(|name| (name.clone(), name.clone()))
+                        .collect::<Vec<_>>(),
+                ));
                 if global.get_layout_name() != view.layout_name.as_str() {
                     global.set_layout_name(view.layout_name.as_str().into());
                 }
@@ -642,49 +865,101 @@ macro_rules! shell_window {
                         badge: frame.badge.as_str().into(),
                     })
                     .collect();
-                self.global::<ShellViewports>().set_frames(ModelRc::new(VecModel::from(rows)));
+                self.global::<ShellViewports>()
+                    .set_frames(ModelRc::new(VecModel::from(rows)));
             }
 
-            fn on_viewport_event(&self, handler: ::std::boxed::Box<dyn Fn($crate::viewport::controller::ViewportEvent)>) {
+            fn on_viewport_event(
+                &self,
+                handler: ::std::boxed::Box<dyn Fn($crate::viewport::controller::ViewportEvent)>,
+            ) {
                 use $crate::slint::{ComponentHandle as _, Model as _};
                 use $crate::viewport::controller::{Modifiers, ViewportEvent};
                 let handler = ::std::rc::Rc::new(handler);
                 let global = self.global::<ShellViewports>();
-                global.on_frame(|frames, id| frames.iter().find(|frame| frame.id == id).unwrap_or_default());
+                global.on_frame(|frames, id| {
+                    frames
+                        .iter()
+                        .find(|frame| frame.id == id)
+                        .unwrap_or_default()
+                });
                 let h = handler.clone();
-                global.on_pointer(move |id, kind, button, x, y, modifiers| h(ViewportEvent::pointer(&id, kind, button, f64::from(x), f64::from(y), modifiers)));
+                global.on_pointer(move |id, kind, button, x, y, modifiers| {
+                    h(ViewportEvent::pointer(
+                        &id,
+                        kind,
+                        button,
+                        f64::from(x),
+                        f64::from(y),
+                        modifiers,
+                    ))
+                });
                 let h = handler.clone();
-                global.on_wheel(move |id, delta_y, x, y, modifiers| h(ViewportEvent::Wheel { id: id.to_string(), delta_y: f64::from(delta_y), x: f64::from(x), y: f64::from(y), modifiers: Modifiers::from_bits(modifiers) }));
+                global.on_wheel(move |id, delta_y, x, y, modifiers| {
+                    h(ViewportEvent::Wheel {
+                        id: id.to_string(),
+                        delta_y: f64::from(delta_y),
+                        x: f64::from(x),
+                        y: f64::from(y),
+                        modifiers: Modifiers::from_bits(modifiers),
+                    })
+                });
                 let h = handler.clone();
-                global.on_resized(move |id, width, height| h(ViewportEvent::Resized { id: id.to_string(), width: f64::from(width), height: f64::from(height) }));
-                global.on_command(move |id, command| handler(ViewportEvent::Command { id: id.to_string(), command: command.to_string() }));
+                global.on_resized(move |id, width, height| {
+                    h(ViewportEvent::Resized {
+                        id: id.to_string(),
+                        width: f64::from(width),
+                        height: f64::from(height),
+                    })
+                });
+                global.on_command(move |id, command| {
+                    handler(ViewportEvent::Command {
+                        id: id.to_string(),
+                        command: command.to_string(),
+                    })
+                });
                 // Viewports reported their size before these handlers existed.
                 global.set_size_request(global.get_size_request() + 1);
             }
 
-            fn on_dock_event(&self, handler: ::std::boxed::Box<dyn Fn($crate::docking::DockEvent)>) {
+            fn on_dock_event(
+                &self,
+                handler: ::std::boxed::Box<dyn Fn($crate::docking::DockEvent)>,
+            ) {
                 use $crate::slint::{ComponentHandle as _, Model as _};
                 let handler = ::std::rc::Rc::new(handler);
                 let global = self.global::<ShellDock>();
-                global.on_panel(|panels, id| panels.iter().find(|panel| panel.id == id).unwrap_or_default());
+                global.on_panel(|panels, id| {
+                    panels
+                        .iter()
+                        .find(|panel| panel.id == id)
+                        .unwrap_or_default()
+                });
                 let h = handler.clone();
                 global.on_event(move |kind, id, x, y| {
-                    if let Some(event) = $crate::docking::DockEvent::from_parts(&kind, &id, f64::from(x), f64::from(y)) {
+                    if let Some(event) = $crate::docking::DockEvent::from_parts(
+                        &kind,
+                        &id,
+                        f64::from(x),
+                        f64::from(y),
+                    ) {
                         h(event);
                     }
                 });
                 // The surface reported its size before this handler existed.
                 global.set_size_request(global.get_size_request() + 1);
-                global.on_resized(move |width, height, window_x, window_y, window_width, window_height| {
-                    handler($crate::docking::DockEvent::Resized {
-                        width: f64::from(width),
-                        height: f64::from(height),
-                        window_x: f64::from(window_x),
-                        window_y: f64::from(window_y),
-                        window_width: f64::from(window_width),
-                        window_height: f64::from(window_height),
-                    })
-                });
+                global.on_resized(
+                    move |width, height, window_x, window_y, window_width, window_height| {
+                        handler($crate::docking::DockEvent::Resized {
+                            width: f64::from(width),
+                            height: f64::from(height),
+                            window_x: f64::from(window_x),
+                            window_y: f64::from(window_y),
+                            window_width: f64::from(window_width),
+                            window_height: f64::from(window_height),
+                        })
+                    },
+                );
             }
         }
     };

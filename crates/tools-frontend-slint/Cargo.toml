@@ -27,6 +27,7 @@ slint = { git = "https://github.com/jethac/slint.git", rev = "688a805f07940e65d3
   "renderer-skia",
   "accessibility",
   "unstable-wgpu-30",
+  "unstable-winit-030",
 ] }
 slint-build = { git = "https://github.com/jethac/slint.git", rev = "688a805f07940e65d388b21a50f87da6a7700c2b" }
 tools-frontend-slint = { path = "." }
