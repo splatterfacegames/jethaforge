@@ -243,6 +243,9 @@ export component ProseEditor inherits Rectangle {
     private property <int> parked-cursor: 0;
     private property <int> parked-anchor: 0;
     private property <bool> focused: input.has-focus;
+    // The modifiers of the last Enter in the find bar, for the field that takes it.
+    private property <bool> return-shift;
+    private property <bool> return-replaces-all;
     // Slint selects a TextInput's whole text when Tab moves the focus into it. In a long
     // text that is one key away from replacing everything, so the editor puts the caret
     // and selection back where they were.
@@ -733,14 +736,17 @@ export component ProseEditor inherits Rectangle {
                     root.close-find();
                     return accept;
                 }
-                if (event.text == Key.F3 || (event.text == Key.Return && find-field.has-focus)) {
+                if (event.text == Key.F3) {
                     if (event.modifiers.shift) { root.find-previous(); } else { root.find-next(); }
                     return accept;
                 }
-                if (event.text == Key.Return && replace-field.has-focus) {
+                // Enter goes on to the focused control: the fields act in `accepted`, with the
+                // modifiers kept here; a button presses itself. Not `has-focus`: in an inactive
+                // window it is false while the fields still get the keys.
+                if (event.text == Key.Return) {
+                    root.return-shift = event.modifiers.shift;
                     // Ctrl+Alt+Enter, as in VS Code: Ctrl+Enter is too often an app's own shortcut.
-                    if (event.modifiers.control && event.modifiers.alt) { root.replace-all(); } else { root.replace-current(); }
-                    return accept;
+                    root.return-replaces-all = event.modifiers.control && event.modifiers.alt;
                 }
                 reject
             }
@@ -765,6 +771,7 @@ export component ProseEditor inherits Rectangle {
                             placeholder: "Find";
                             text <=> root.find-query;
                             edited => { root.find-go(root.selection-start, 1); }
+                            accepted => { if (root.return-shift) { root.find-previous(); } else { root.find-next(); } }
                         }
                     }
                     Label {
@@ -820,6 +827,7 @@ export component ProseEditor inherits Rectangle {
                             label: "Replace with";
                             placeholder: "Replace with";
                             text <=> root.find-replacement;
+                            accepted => { if (root.return-replaces-all) { root.replace-all(); } else { root.replace-current(); } }
                         }
                     }
                     FindButton { text: "Replace"; label: "Replace"; enabled: root.find-count > 0; clicked => { root.replace-current(); } }

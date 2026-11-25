@@ -29,11 +29,13 @@ Windows PowerShell 5.1 is enough. There is nothing to build.
 
 ## What a machine needs
 
-- **Japanese input.** The Japanese keyboard layout (0411) with the Microsoft
-  IME, added for the user under Settings > Time & language > Language &
-  region. `Test-HarnessJapaneseIme` says whether it is there. The harness
-  does not install it. Whether adding it needs an administrator was not
-  checked: it was already installed where this was written.
+- **Japanese input.** Japanese (0411) in the user's input languages, added
+  under Settings > Time & language > Language & region.
+  `Test-HarnessJapaneseIme` says whether it is there; the harness does not
+  install it. On the machine this was written on its input method is Google
+  Japanese Input. `Test-Ime.ps1 -JapaneseIme Microsoft` makes Microsoft's
+  Japanese IME the only one for the length of the check and puts the user's
+  list back afterwards (no administrator). Chinese input is not checked.
 - **NVDA.** Nothing to install. On first use the harness downloads NV
   Access's installer (version pinned in the module), checks its Authenticode
   signature is NV Access's, and unpacks a portable copy under
@@ -42,6 +44,11 @@ Windows PowerShell 5.1 is enough. There is nothing to build.
 - **An interactive desktop.** Real key presses go to the foreground window,
   so the session must be unlocked. A CI runner needs an interactive session
   for the same reason.
+- **Windows PowerShell 5.1 with its own module path.** If the shell that
+  starts it has PowerShell 7's `PSModulePath` (Git Bash started from
+  `pwsh` does), 5.1 cannot autoload its built-in modules and `Test-Nvda.ps1`
+  stops at `Import-PowerShellDataFile`. Start it with the variable unset:
+  `env -u PSModulePath powershell -NoProfile ...`.
 
 ## Two safeguards, built in
 
@@ -216,3 +223,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-harness/checks/run-
 This runs the IME check on the scene and target editors and the NVDA steps in
 `checks/spike-nvda.psd1`, and writes `ime-scene.txt`, `ime-target.txt`,
 `nvda.txt` and `nvda-speech.txt` to `docs/evidence/slint-text-tools`.
+
+### A modifier held across a change of foreground
+
+`checks/focus-modifiers.ps1 -Exe <spike>` presses Ctrl in the app, lets a
+window of the harness's own take the foreground for `-AwayMs` (300 by
+default), brings the app back and presses A. The app must select all, not
+type "a". It passes on the shell as it is: when a window gets the focus,
+winit's Windows backend sends synthetic key presses for the keys that are
+held, so Slint knows about Ctrl again (2026-11-25: 10 of 10 at 300 ms, 31
+of 31 at 40 ms with no pause after coming back). An app that dispatches
+key events itself (`Window::dispatch_event`) has no such re-sync: Slint
+forgets its modifiers when the window is deactivated. So dispatch the whole
+chord in one call, which the window test
+`action_shortcuts_run_from_a_whole_chord_whatever_the_window_activation`
+shows is safe whether or not the window is active.
