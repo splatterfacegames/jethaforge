@@ -1611,9 +1611,196 @@ fn a_click_on_the_map_selects_what_is_there() {
     let (_, clock_y) = centre("Chapter 3, the tide clock stops");
     click(near_x + 60.0, clock_y);
     assert_eq!((window.get_selected_thread().as_str(), window.get_selected().as_str()), ("clock", "k-8"));
+    // Beside the line, or past its end, a click selects nothing new.
+    click(near_x + 60.0, clock_y + 24.0);
+    assert_eq!(window.get_selected(), "k-8");
+    let (corran_x, corran_y) = centre("Chapter 7, the hull number");
+    click(corran_x + 40.0, corran_y + 24.0);
+    assert_eq!(window.get_selected(), "k-8", "between two lines");
+    click(corran_x + 40.0, corran_y + 3.0);
+    assert_eq!((window.get_selected_thread().as_str(), window.get_selected().as_str()), ("corran", "c-7"), "on the line");
     // The two threads that share chapters 11 and 12 run together there; before that the
     // second is on its own lane, one lane below the first.
     let (_, mara_y) = centre("Chapter 5, the quarrel");
     let (_, corran_y) = centre("Chapter 4, the salvage ledger");
     assert!((mara_y - corran_y - 70.0).abs() < 1.0, "a lane apart: {corran_y} and {mara_y}");
+}
+
+#[test]
+fn the_map_zooms_from_the_keyboard() {
+    let window = thread_map();
+    window.invoke_focus_map();
+    settle();
+    assert_eq!(window.get_zoom(), 1.0);
+    chord(&window, &[Key::Control], "=");
+    assert!((window.get_zoom() - 1.25).abs() < 0.001);
+    chord(&window, &[Key::Control], "-");
+    chord(&window, &[Key::Control], "-");
+    assert!((window.get_zoom() - 0.8).abs() < 0.001);
+    chord(&window, &[Key::Control], "0");
+    assert_eq!(window.get_zoom(), 1.0);
+    for _ in 0..12 {
+        window.invoke_zoom_in();
+    }
+    assert_eq!(window.get_zoom(), 2.5, "it stops at two and a half times");
+    // The selection still works at another size.
+    press(&window, Key::RightArrow);
+    assert_eq!(window.get_selected(), "c-4");
+}
+
+#[test]
+fn something_is_placed_on_the_map_with_the_keyboard() {
+    let window = thread_map();
+    window.invoke_focus_map();
+    settle();
+    press(&window, Key::RightArrow);
+    assert_eq!(window.get_selected(), "c-4");
+    // Placing starts where the selection is: chapter 4 (column 3), the first thread.
+    window.invoke_start_placing();
+    settle();
+    assert!(ElementHandle::find_by_accessible_label(&window, "The bell rings on its own, 4, Who sank the Corran, open").any(|element| element.accessible_live_region().is_some()), "what is being placed, and where, is announced");
+    // The arrow keys move where it would go, not the selection.
+    press(&window, Key::RightArrow);
+    press(&window, Key::RightArrow);
+    press(&window, Key::DownArrow);
+    assert_eq!(window.get_selected(), "c-4");
+    assert!(ElementHandle::find_by_accessible_label(&window, "The bell rings on its own, 6, Mara and Ilse, open").next().is_some());
+    press(&window, Key::Return);
+    assert_eq!(window.get_placed(), "placed 5 1");
+    assert!(!window.get_placing());
+    // Under the last thread it becomes a thread of its own; Escape gives up.
+    window.invoke_start_placing();
+    settle();
+    for _ in 0..6 {
+        press(&window, Key::DownArrow);
+    }
+    assert!(ElementHandle::find_by_accessible_label(&window, "The bell rings on its own, 4, a thread of its own").next().is_some());
+    press(&window, Key::Escape);
+    assert_eq!(window.get_placed(), "cancelled");
+    assert!(!window.get_placing());
+    // The arrow keys are the selection's again.
+    press(&window, Key::RightArrow);
+    assert_eq!(window.get_selected(), "c-7");
+}
+
+#[test]
+fn something_dragged_from_the_app_is_dropped_on_the_map() {
+    use slint::platform::PointerEventButton;
+    let window = thread_map();
+    let centre = |label: &str| {
+        let item = ElementHandle::find_by_accessible_label(&window, label).find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::ListItem)).expect(label);
+        let (origin, size) = (item.absolute_position(), item.size());
+        slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0)
+    };
+    // Onto chapter 8 of the third thread, where a beat is.
+    let target = centre("Chapter 8, the clock is wound");
+    let start = slint::LogicalPosition::new(40.0, 15.0);
+    window.window().dispatch_event(WindowEvent::PointerMoved { position: start });
+    window.window().dispatch_event(WindowEvent::PointerPressed { position: start, button: PointerEventButton::Left });
+    i_slint_backend_testing::mock_elapsed_time(20);
+    // Past the threshold, still on the idea, a drag starts; then over the map.
+    window.window().dispatch_event(WindowEvent::PointerMoved { position: slint::LogicalPosition::new(start.x + 14.0, start.y + 6.0) });
+    i_slint_backend_testing::mock_elapsed_time(20);
+    assert!(window.get_dragging(), "a drag is under way");
+    for step in 1..=10 {
+        let position = slint::LogicalPosition::new(start.x + (target.x - start.x) * step as f32 / 10.0, start.y + (target.y - start.y) * step as f32 / 10.0);
+        window.window().dispatch_event(WindowEvent::PointerMoved { position });
+        i_slint_backend_testing::mock_elapsed_time(20);
+    }
+    assert!(window.get_dragging(), "a drag is under way");
+    window.window().dispatch_event(WindowEvent::PointerReleased { position: target, button: PointerEventButton::Left });
+    i_slint_backend_testing::mock_elapsed_time(20);
+    assert_eq!(window.get_placed(), "dropped idea-7 7 2", "the app is told what was dropped, the column and the thread");
+}
+
+crate::thread_map!(GridTestWindow);
+
+fn thread_grid() -> GridTestWindow {
+    i_slint_backend_testing::init_no_event_loop();
+    let window = GridTestWindow::new().unwrap();
+    window.install_thread_map();
+    window.show().unwrap();
+    settle();
+    window
+}
+
+#[test]
+fn the_grid_is_walked_cell_by_cell() {
+    let window = thread_grid();
+    window.invoke_focus_grid();
+    settle();
+    let at = |window: &GridTestWindow| (window.get_grid_row(), window.get_selected_thread().to_string(), window.get_selected().to_string());
+    let cell = |row: i32, thread: &str, id: &str| (row, thread.to_owned(), id.to_owned());
+    // Coming in starts on the first row of the first thread: what is there is selected.
+    assert_eq!(at(&window), cell(0, "corran", "c-1"));
+    press(&window, Key::DownArrow);
+    assert_eq!(at(&window), cell(1, "corran", ""), "an empty cell selects nothing, and is still a place to be");
+    press(&window, Key::RightArrow);
+    assert_eq!(at(&window), cell(1, "mara", "m-2"));
+    press(&window, Key::DownArrow);
+    assert_eq!(at(&window), cell(2, "mara", "s-3"), "a shared scene is in each of its threads' cells");
+    press(&window, Key::LeftArrow);
+    assert_eq!(at(&window), cell(2, "corran", "s-3"));
+    press(&window, Key::DownArrow);
+    assert_eq!(at(&window), cell(3, "corran", "c-4"), "a cell with two beats selects the first");
+    press(&window, Key::Return);
+    assert_eq!(window.get_activated(), "c-4");
+    press(&window, Key::End);
+    assert_eq!(at(&window), cell(5, "corran", ""));
+    press(&window, Key::RightArrow);
+    press(&window, Key::RightArrow);
+    press(&window, Key::RightArrow);
+    assert_eq!(at(&window), cell(5, "clock", "k-6"), "the last thread is the end of the row");
+    press(&window, Key::Menu);
+    assert_eq!(window.get_context(), "k-6");
+    press(&window, Key::Home);
+    assert_eq!(at(&window), cell(0, "clock", ""));
+    // Tab leaves the grid.
+    assert!(window.get_grid_focused());
+    press(&window, Key::Tab);
+    assert!(!window.get_grid_focused());
+}
+
+#[test]
+fn the_grid_says_the_row_the_thread_and_what_is_there() {
+    use i_slint_backend_testing::AccessibleRole;
+    let window = thread_grid();
+    assert!(ElementHandle::find_by_accessible_label(&window, "Story lines as a grid").any(|element| element.accessible_role() == Some(AccessibleRole::Table)));
+    // A cell with something in it is an item named by its row, its thread and the app's words.
+    let named = |label: &str| ElementHandle::find_by_accessible_label(&window, label).filter(|element| element.accessible_role() == Some(AccessibleRole::ListItem)).count();
+    assert_eq!(named("2, Mara and Ilse. Chapter 2, Mara meets Ilse"), 1);
+    assert_eq!(named("4, Who sank the Corran. Chapter 4, the salvage ledger. Chapter 4, a second ledger"), 1, "two beats in one cell are both said");
+    assert_eq!(named("3, Mara and Ilse. Chapter 3, shared scene: the harbour office"), 1);
+    // Moving is announced: an empty cell by its row and thread alone.
+    window.invoke_focus_grid();
+    settle();
+    let announced = |label: &str| ElementHandle::find_by_accessible_label(&window, label).any(|element| element.accessible_live_region().is_some());
+    assert!(announced("1, Who sank the Corran. Chapter 1, the Corran is lost"));
+    press(&window, Key::DownArrow);
+    assert!(announced("2, Who sank the Corran"));
+    // The cell shows the short text, or the label where there is none.
+    assert!(ElementHandle::find_by_element_type_name(&window, "Text").any(|element| element.accessible_label().is_none() && element.absolute_position().x > 0.0));
+}
+
+#[test]
+fn the_grid_follows_a_selection_made_elsewhere_and_a_click() {
+    use slint::platform::PointerEventButton;
+    let window = thread_grid();
+    // Selected from outside (the map, say): the grid goes to that cell.
+    window.set_selected("k-6".into());
+    settle();
+    assert_eq!((window.get_grid_row(), window.get_selected_thread().as_str()), (5, "clock"));
+    window.set_selected("s-3".into());
+    settle();
+    assert_eq!((window.get_grid_row(), window.get_selected_thread().as_str()), (2, "corran"), "a shared scene: the first of its threads");
+    // A click on a cell selects it.
+    let cell = ElementHandle::find_by_accessible_label(&window, "2, Mara and Ilse. Chapter 2, Mara meets Ilse").next().expect("the cell");
+    let (origin, size) = (cell.absolute_position(), cell.size());
+    let position = slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
+    window.window().dispatch_event(WindowEvent::PointerMoved { position });
+    window.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
+    window.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+    settle();
+    assert_eq!((window.get_grid_row(), window.get_selected_thread().as_str(), window.get_selected().as_str()), (1, "mara", "m-2"));
+    assert!(window.get_grid_focused());
 }

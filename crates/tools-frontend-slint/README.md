@@ -512,8 +512,33 @@ right click).
 Keys, with the focus on the map (one focus stop): Left and Right move along
 the selected thread, Home and End go to its ends, Up and Down change thread
 and land on the place nearest in column. Tab leaves the map. A click on a
-beat or a pill selects it; a click on a thread selects the nearest place on
-it; a click on a thread's name selects the thread.
+beat or a pill selects it; a click on a thread's line (within a few pixels
+of it, bends included) selects the nearest place on it; a click on a
+thread's name selects the thread, and a right click there asks for its menu.
+
+Zoom: `zoom` (in-out, 1 is the design's size, drawn between a half and two
+and a half times), `zoom-in()`, `zoom-out()`, `zoom-reset()`; with the focus
+on the map, Ctrl with plus, minus and 0, and Ctrl with the wheel.
+
+Putting something on the map, such as an idea that has no place yet, works
+two ways. With the keyboard: set `placing-label` to what it is called and
+call `start-placing()`. The map shows where it would go, the arrow keys
+move that (the row under the last thread is for a thread of its own; say
+what to call that row with `new-thread-label`), Enter calls
+`placed(column, thread)` and Escape `placing-cancelled()`. With the mouse:
+set `accept-drops: true`, wrap the thing in the app in a `DragArea` with
+`data: MapRuntime.transfer(id)`, and the map calls
+`dropped(data, column, thread)`; read the id with
+`MapRuntime.transfer-text(data)`.
+
+`ThreadGrid` shows the same records as a table: a row for each column of
+the map (a chapter), a column for each thread, and in each cell what that
+thread has there (`text` of a beat or shared scene, the short form; its
+`label` where there is none). It takes the same `columns`, `threads`,
+`beats`, `shared-scenes`, `selected` and `selected-thread`, so an app can
+switch between map and grid and keep its place. Arrow keys move from cell
+to cell, Home and End go to the first and last row, Enter activates; a cell
+is announced as its row, its thread and what is in it.
 
 To a screen reader the map is a list named by `label`; each thread is a
 list named by its `summary`, with its beats and shared scenes as items in
@@ -523,13 +548,12 @@ thread changes (Down on a shared scene) the thread is.
 Wiring: call `tools_frontend_slint::thread_map!(AppWindow);` once and
 `window.install_thread_map()` at start-up. The app's root `.slint` file has
 to export `MapRuntime`, `MapThread`, `MapSpan`, `MapBeat`, `MapSharedScene`,
-`MapStroke`, `MapPlace`, `MapLayout`, `MapMove`, `MapSpanStyle` and
-`MapBeatKind`. Apps that do not use the map need none of this.
+`MapStroke`, `MapPlace`, `MapLayout`, `MapMove`, `MapGridCell`,
+`MapSpanStyle` and `MapBeatKind`. Apps that do not use the map need none of this.
 
 `examples/slint-thread-map` is the design's sample story;
 `tools/ui-harness/checks/map-keys.ps1` and `map-nvda.psd1` drive it with
-real keys, the mouse and NVDA. Not there yet: dropping an idea onto the map,
-and a grid view of the same data.
+real keys, the mouse (a real drag included) and NVDA.
 
 ### Known differences from the React shell
 

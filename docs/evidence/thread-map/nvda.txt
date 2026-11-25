@@ -8,7 +8,14 @@ PASS  Down on a shared scene says the thread it is now followed on: NVDA does no
 PASS  Left reads the beat before on that thread: NVDA says 'Chapter 9. Beat: Ilse asks a favour'
 PASS  End reads the planned end of the thread: NVDA says 'Chapter 23. Planned: Mara and Ilse is paid off'
 PASS  Up twice comes round to the last thread: NVDA says 'Dropped after chapter 7'
-PASS  Tab leaves the map for the next control: NVDA says 'Clear selection'
-PASS  Tab leaves the map for the next control: NVDA says 'button'
+PASS  an idea is picked up: what it is and where it would go: NVDA says 'The bell rings on its own, 9, Ilse's debt'
+PASS  Right moves it a chapter on: NVDA says 'The bell rings on its own, 10, Ilse's debt'
+PASS  Down, under the last thread, makes it a thread of its own: NVDA says 'The bell rings on its own, 10, a thread of its own'
+PASS  Tab into the grid: its name and the cell it is on: NVDA says 'Story lines as a grid'
+PASS  Home reads the first chapter of that thread: NVDA says '1, Ilse's debt'
+PASS  Down three reads the cell with something in it: NVDA says '4, Ilse's debt. Chapter 4. Ilse's debt is raised'
+PASS  Left reads the next thread's cell, empty: NVDA says '4, The ledger key'
+PASS  Tab leaves the grid: NVDA says 'Map'
+PASS  Tab leaves the grid: NVDA says 'button'
 
-12 passed, 0 failed
+19 passed, 0 failed

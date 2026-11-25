@@ -1,6 +1,6 @@
 ﻿PASS  the map is there, by the name the app gave it
 PASS  nothing is selected at the start
-PASS  Tab into the map selects the first place of the first thread
+PASS  coming into the map selects the first place of the first thread
 PASS  and that thread
 PASS  Right moves along the thread
 PASS  a shared scene is the next place on the thread
@@ -16,6 +16,23 @@ PASS  a beat is exposed by the words the app gave it
 PASS  a click on a beat selects it
 PASS  and its thread
 PASS  the keyboard carries on from where the click was
+PASS  the map starts at its own size
+PASS  Ctrl with plus makes it larger
+PASS  and the keyboard still walks it at that size
+PASS  and a click still lands on the beat
+PASS  Ctrl with 0 puts it back
+PASS  while placing, the arrow keys move the idea, not the selection
+PASS  Enter puts the idea down two chapters on and one thread down
+PASS  Esc gives up
+PASS  an idea dragged onto a chapter of a thread is dropped there
+PASS  the grid is there, by the name the app gave it
+PASS  a cell is named by its row, its thread and what is in it
+PASS  a click on a cell selects what is in it
+PASS  Left moves a thread over; an empty cell selects nothing
+PASS  Up moves a chapter back
+PASS  Enter activates what is in the cell
+PASS  the map and the grid share the selection
+PASS  and the map is live again
 PASS  after Tab the arrow keys no longer move the selection: the map let the focus go
 
-19 passed, 0 failed
+36 passed, 0 failed

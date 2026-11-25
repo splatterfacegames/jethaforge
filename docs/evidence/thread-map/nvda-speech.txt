@@ -1,4 +1,10 @@
-﻿[Tab into the map: its name, and the first place of the first thread] press tab
+﻿[Tab into the map: its name, and the first place of the first thread] press tab x7
+    Map, button
+    Grid, button
+    Zoom out, button
+    Zoom in, button
+    Place: The bell rings on its own, button
+    Place: A second ledger in Ilse's hand, button
     Story lines, list, Chapter 1. Who sank the Corran is raised: the wreck is found
     Chapter 1. Who sank the Corran is raised: the wreck is found
 [Right reads the next beat] press right
@@ -15,5 +21,28 @@
 [Up twice comes round to the last thread] press up x2
     Chapter 22. Planned: who sank the Corran is paid off
     Dropped after chapter 7
-[Tab leaves the map for the next control] press tab
-    Clear selection, button
+[an idea is picked up: what it is and where it would go] focus 'Place: The bell rings on its own', press space
+    Place: The bell rings on its own, button
+    Story lines, list, Dropped after chapter 7
+    The bell rings on its own, 9, Ilse's debt. Dropped, last beat in chapter 7
+[Right moves it a chapter on] press right
+    The bell rings on its own, 10, Ilse's debt. Dropped, last beat in chapter 7
+[Down, under the last thread, makes it a thread of its own] press down
+    The bell rings on its own, 10, a thread of its own
+[Esc gives up and the map is as it was] press esc
+    (nothing spoken)
+[the Grid button] focus 'Grid', press space
+    Grid, button
+[Tab into the grid: its name and the cell it is on] press tab
+    Story lines as a grid, table, 9, Ilse's debt. Dropped after chapter 7
+    9, Ilse's debt. Dropped after chapter 7
+[Home reads the first chapter of that thread] press home
+    1, Ilse's debt
+[Down three reads the cell with something in it] press down x3
+    2, Ilse's debt
+    3, Ilse's debt
+    4, Ilse's debt. Chapter 4. Ilse's debt is raised: the note of hand
+[Left reads the next thread's cell, empty] press left
+    4, The ledger key
+[Tab leaves the grid] press tab
+    Map, button

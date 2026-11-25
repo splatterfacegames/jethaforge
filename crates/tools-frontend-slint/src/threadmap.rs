@@ -238,6 +238,8 @@ pub struct Stroke {
     pub first: bool,
     /// Where the stroke ends, in pixels.
     pub end: (f32, f32),
+    /// The corners of the stroke, in pixels.
+    pub points: Vec<(f32, f32)>,
 }
 
 /// The strokes of every thread, from spans whose lanes are decided.
@@ -252,8 +254,8 @@ pub fn strokes(resolved: &[Span], metrics: Metrics) -> Vec<Stroke> {
     let mut before: Option<&Span> = None;
     for span in ordered {
         let (start, end, y) = (metrics.x(span.from), metrics.x(span.to), metrics.y(lane(span)));
-        let mut commands = String::new();
         let joined = before.filter(|before| before.thread == span.thread);
+        let mut points: Vec<(f32, f32)> = Vec::with_capacity(4);
         match joined {
             // The bend belongs to the later stretch, so it is drawn in its style.
             Some(before) if lane(before) != lane(span) => {
@@ -262,27 +264,45 @@ pub fn strokes(resolved: &[Span], metrics: Metrics) -> Vec<Stroke> {
                 let gap = (start - from_x).max(0.0);
                 let run = rise.min(gap);
                 let lead = (gap - run) / 2.0;
-                let _ = write!(commands, "M {} {}", number(from_x), number(from_y));
+                points.push((from_x, from_y));
                 if lead > 0.0 {
-                    let _ = write!(commands, " L {} {}", number(from_x + lead), number(from_y));
+                    points.push((from_x + lead, from_y));
                 }
-                let _ = write!(commands, " L {} {}", number(from_x + lead + run), number(y));
+                points.push((from_x + lead + run, y));
                 if end > from_x + lead + run {
-                    let _ = write!(commands, " L {} {}", number(end), number(y));
+                    points.push((end, y));
                 }
             }
             // The same lane: carry on from where the stretch before stopped, across any gap.
-            Some(before) => {
-                let _ = write!(commands, "M {} {} L {} {}", number(metrics.x(before.to).min(start)), number(y), number(end), number(y));
-            }
-            None => {
-                let _ = write!(commands, "M {} {} L {} {}", number(start), number(y), number(end), number(y));
-            }
+            Some(before) => points.extend([(metrics.x(before.to).min(start), y), (end, y)]),
+            None => points.extend([(start, y), (end, y)]),
         }
-        out.push(Stroke { thread: span.thread, style: span.style, commands, first: joined.is_none(), end: (end, y) });
+        let mut commands = String::new();
+        for (index, (x, y)) in points.iter().enumerate() {
+            let _ = write!(commands, "{}{} {} {}", if index == 0 { "" } else { " " }, if index == 0 { "M" } else { "L" }, number(*x), number(*y));
+        }
+        out.push(Stroke { thread: span.thread, style: span.style, commands, first: joined.is_none(), end: (end, y), points });
         before = Some(span);
     }
     out
+}
+
+/// The thread drawn at a point, within `tolerance` pixels of one of its
+/// strokes: what a click on a line, as against the space beside it, is on.
+/// The nearest wins.
+pub fn thread_at(strokes: &[Stroke], x: f32, y: f32, tolerance: f32) -> Option<usize> {
+    let distance = |a: (f32, f32), b: (f32, f32)| {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let length = dx * dx + dy * dy;
+        let along = if length == 0.0 { 0.0 } else { (((x - a.0) * dx + (y - a.1) * dy) / length).clamp(0.0, 1.0) };
+        ((x - a.0 - along * dx).powi(2) + (y - a.1 - along * dy).powi(2)).sqrt()
+    };
+    strokes
+        .iter()
+        .flat_map(|stroke| stroke.points.windows(2).map(move |pair| (distance(pair[0], pair[1]), stroke.thread)))
+        .filter(|(distance, _)| *distance <= tolerance)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, thread)| thread)
 }
 
 fn number(value: f32) -> String {
@@ -364,13 +384,43 @@ pub fn nearest(places: &[Place], thread: usize, at: f32) -> Option<&Place> {
     places.iter().filter(|place| place.threads.contains(&thread)).min_by(|a, b| (a.at - at).abs().total_cmp(&(b.at - at).abs()))
 }
 
+/// The grid of the same marks: for every column and thread, in that order
+/// (column 0 thread 0, column 0 thread 1, ...), the marks in that cell as
+/// indexes: `(is a shared scene, its index among the beats or the shared
+/// scenes)`, in the order they come in the column. A mark belongs to the
+/// column it is nearest to; a shared scene is in the cell of every thread it
+/// carries.
+pub fn grid(beats: &[Beat], shared: &[SharedScene], columns: usize, threads: usize) -> Vec<Vec<(bool, usize)>> {
+    let mut cells: Vec<Vec<(f32, bool, usize)>> = vec![Vec::new(); columns * threads];
+    let column = |at: f32| (at.round().max(0.0) as usize).min(columns.saturating_sub(1));
+    for (index, beat) in beats.iter().enumerate().filter(|(_, beat)| beat.thread < threads) {
+        cells[column(beat.at) * threads + beat.thread].push((beat.at, false, index));
+    }
+    for (index, scene) in shared.iter().enumerate() {
+        let mut on = scene.threads.clone();
+        on.sort_unstable();
+        on.dedup();
+        for thread in on.into_iter().filter(|&thread| thread < threads) {
+            cells[column(scene.at) * threads + thread].push((scene.at, true, index));
+        }
+    }
+    cells
+        .into_iter()
+        .map(|mut cell| {
+            cell.sort_by(|a, b| a.0.total_cmp(&b.0));
+            cell.into_iter().map(|(_, shared, index)| (shared, index)).collect()
+        })
+        .collect()
+}
+
 /// Installs the runtime of `ThreadMap` on a window: `window.install_thread_map()`.
 ///
 /// Call it once for the window type, next to `shell_window!`, in a module
 /// where the window's generated types are in scope. The app's root `.slint`
 /// file has to export `MapRuntime` and the structs and enums it names:
 /// `MapThread`, `MapSpan`, `MapBeat`, `MapSharedScene`, `MapStroke`,
-/// `MapPlace`, `MapLayout`, `MapMove`, `MapSpanStyle` and `MapBeatKind`.
+/// `MapPlace`, `MapLayout`, `MapMove`, `MapGridCell`, `MapSpanStyle` and
+/// `MapBeatKind`.
 #[macro_export]
 macro_rules! thread_map {
     ($window:ty) => {
@@ -493,6 +543,70 @@ macro_rules! thread_map {
                 runtime.on_place(|model, id| model.iter().find(|place| place.id == id).unwrap_or_default());
                 runtime.on_place_on(|place, thread| place.threads.iter().any(|other| other == thread));
                 runtime.on_first_place(|model| model.iter().next().unwrap_or_default());
+                runtime.on_thread_at(|strokes, x, y, tolerance| {
+                    // The strokes come back as their commands: "M x y L x y ...".
+                    let strokes: Vec<map::Stroke> = strokes
+                        .iter()
+                        .map(|stroke| {
+                            let numbers: Vec<f32> = stroke.commands.split_whitespace().filter_map(|part| part.parse().ok()).collect();
+                            map::Stroke {
+                                thread: stroke.thread.max(0) as usize,
+                                style: map::SpanStyle::Written,
+                                commands: String::new(),
+                                first: stroke.first,
+                                end: (stroke.end_x, stroke.end_y),
+                                points: numbers.chunks_exact(2).map(|pair| (pair[0], pair[1])).collect(),
+                            }
+                        })
+                        .collect();
+                    map::thread_at(&strokes, x, y, tolerance).map_or(-1, |thread| thread as i32)
+                });
+                runtime.on_grid(|beats, shared, columns, threads| {
+                    let beats: Vec<MapBeat> = beats.iter().collect();
+                    let shared: Vec<MapSharedScene> = shared.iter().collect();
+                    let marks: Vec<map::Beat> = beats.iter().map(|beat| map::Beat { id: beat.id.to_string(), thread: beat.thread.max(0) as usize, at: beat.at, kind: map::BeatKind::Beat }).collect();
+                    let scenes: Vec<map::SharedScene> = shared
+                        .iter()
+                        .map(|scene| map::SharedScene { id: scene.id.to_string(), at: scene.at, threads: scene.threads.iter().map(|thread| thread.max(0) as usize).collect() })
+                        .collect();
+                    let cells: Vec<MapGridCell> = map::grid(&marks, &scenes, columns.max(0) as usize, threads.max(0) as usize)
+                        .into_iter()
+                        .map(|cell| {
+                            // What a cell shows is the short text of each mark; what it says is each label.
+                            let part = |&(is_shared, index): &(bool, usize)| -> (String, String, String, bool) {
+                                if is_shared {
+                                    let scene = &shared[index];
+                                    (scene.id.to_string(), if scene.text.is_empty() { scene.label.to_string() } else { scene.text.to_string() }, scene.label.to_string(), false)
+                                } else {
+                                    let beat = &beats[index];
+                                    (beat.id.to_string(), if beat.text.is_empty() { beat.label.to_string() } else { beat.text.to_string() }, beat.label.to_string(), beat.planned)
+                                }
+                            };
+                            let parts: Vec<(String, String, String, bool)> = cell.iter().map(part).collect();
+                            MapGridCell {
+                                ids: ModelRc::new(VecModel::from(parts.iter().map(|part| $crate::slint::SharedString::from(part.0.as_str())).collect::<Vec<_>>())),
+                                text: parts.iter().map(|part| part.1.as_str()).collect::<Vec<_>>().join("\n").into(),
+                                label: parts.iter().map(|part| part.2.as_str()).collect::<Vec<_>>().join(". ").into(),
+                                shared: cell.iter().any(|(is_shared, _)| *is_shared),
+                                planned: !parts.is_empty() && parts.iter().all(|part| part.3),
+                            }
+                        })
+                        .collect();
+                    ModelRc::new(VecModel::from(cells))
+                });
+                runtime.on_cell_of(|beats, shared, columns, threads, id| {
+                    // The cell a mark is in, as column * threads + thread; -1 when it is nowhere.
+                    let column = |at: f32| (at.round().max(0.0) as i32).min(columns - 1);
+                    if let Some(beat) = beats.iter().find(|beat| beat.id == id) {
+                        return if beat.thread >= 0 && beat.thread < threads && columns > 0 { column(beat.at) * threads + beat.thread } else { -1 };
+                    }
+                    match shared.iter().find(|scene| scene.id == id) {
+                        Some(scene) if columns > 0 => scene.threads.iter().filter(|thread| *thread >= 0 && *thread < threads).min().map_or(-1, |thread| column(scene.at) * threads + thread),
+                        _ => -1,
+                    }
+                });
+                runtime.on_transfer(|text| $crate::slint::DataTransfer::from(text));
+                runtime.on_transfer_text(|data| data.plain_text().unwrap_or_default());
                 runtime.on_thread_index(|threads, id| threads.iter().position(|thread| thread.id == id).map_or(-1, |index| index as i32));
             }
         }
@@ -544,6 +658,18 @@ mod tests {
         // With none, it is steeper and starts at once.
         let tight = strokes(&[on(0, 0.0, 2.0, 0.0), on(0, 2.0, 4.0, 1.0)], GRID);
         assert_eq!(tight[1].commands, "M 116 110 L 116 180 L 184 180");
+    }
+
+    #[test]
+    fn a_point_is_on_a_thread_only_near_its_line() {
+        let up = 1.0 - 34.0 / 70.0;
+        let drawn = strokes(&[on(1, 1.0, 8.0, 1.0), on(1, 9.0, 12.0, up), on(0, 0.0, 4.0, 0.0)], GRID);
+        assert_eq!(thread_at(&drawn, 200.0, 183.0, 9.0), Some(1), "on the straight part");
+        assert_eq!(thread_at(&drawn, 337.0, 163.0, 9.0), Some(1), "on the bend");
+        assert_eq!(thread_at(&drawn, 337.0, 185.0, 9.0), None, "under the bend, where the lane would be");
+        assert_eq!(thread_at(&drawn, 600.0, 146.0, 9.0), None, "past the end of the line");
+        assert_eq!(thread_at(&drawn, 100.0, 112.0, 9.0), Some(0));
+        assert_eq!(thread_at(&drawn, 100.0, 145.0, 9.0), None, "between two lines");
     }
 
     #[test]
@@ -602,6 +728,20 @@ mod tests {
         // A span the app put on a lane is left alone.
         let fixed = resolve(&[on(2, 4.0, 9.0, 7.0)], &shared, GRID);
         assert_eq!(fixed, [on(2, 4.0, 9.0, 7.0)]);
+    }
+
+    #[test]
+    fn the_grid_puts_every_mark_in_the_cell_of_its_column_and_thread() {
+        let beats = [beat("a", 0, 0.0), beat("b", 1, 2.4), beat("c", 1, 1.6), beat("late", 0, 9.0), beat("stray", 7, 1.0)];
+        let shared = [scene("s", 2.0, &[1, 0])];
+        let cells = grid(&beats, &shared, 3, 2);
+        assert_eq!(cells.len(), 6);
+        assert_eq!(cells[0], [(false, 0)], "column 0, thread 0");
+        assert!(cells[1].is_empty() && cells[2].is_empty() && cells[3].is_empty());
+        // Column 2: the shared scene is in both threads' cells; thread 1 also has two beats,
+        // in the order they come.
+        assert_eq!(cells[4], [(true, 0), (false, 3)], "a mark past the last column is in the last");
+        assert_eq!(cells[5], [(false, 2), (true, 0), (false, 1)]);
     }
 
     #[test]
