@@ -1382,7 +1382,13 @@ fn enter_in_the_find_and_replace_fields_works_while_the_window_is_inactive() {
     }
     let mut key_event = i_slint_core::input::KeyEvent::default();
     key_event.text = Key::Return.into();
-    let enter = InternalKeyEvent { event_type: KeyEventType::KeyPressed, key_event, text_without_modifiers: Key::Return.into(), ..Default::default() };
+    #[allow(unused_mut)]
+    let mut enter = InternalKeyEvent { event_type: KeyEventType::KeyPressed, key_event, ..Default::default() };
+    // Only Windows has the field, and only there is Ctrl+Alt taken for AltGr.
+    #[cfg(target_os = "windows")]
+    {
+        enter.text_without_modifiers = Key::Return.into();
+    }
     window.window().dispatch_event(WindowEvent::internal(enter));
     for modifier in [Key::Alt, Key::Control] {
         window.window().dispatch_event(WindowEvent::KeyReleased { text: modifier.into() });
