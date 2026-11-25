@@ -392,7 +392,11 @@ impl MeshScene {
     }
 
     /// Moves one mesh (a gizmo drag) without republishing the scene.
-    pub fn set_transform(&mut self, entity_id: &str, transform: &super::types::MeshTransform) -> bool {
+    pub fn set_transform(
+        &mut self,
+        entity_id: &str,
+        transform: &super::types::MeshTransform,
+    ) -> bool {
         match self.meshes.iter_mut().find(|m| m.entity_id == entity_id) {
             Some(mesh) => {
                 mesh.matrix = transform.matrix();
@@ -402,7 +406,7 @@ impl MeshScene {
         }
     }
 
-        pub fn set_selection<S: AsRef<str>>(&mut self, ids: &[S]) {
+    pub fn set_selection<S: AsRef<str>>(&mut self, ids: &[S]) {
         self.selected = ids.iter().map(|s| s.as_ref().to_owned()).collect();
     }
     pub fn is_selected(&self, entity_id: &str) -> bool {

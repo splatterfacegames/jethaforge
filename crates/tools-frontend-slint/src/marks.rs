@@ -60,7 +60,8 @@ pub fn emoji_start(text: &str, offset: usize) -> Option<usize> {
     // A zero-width joiner alone does not make an emoji: Indic scripts join letters with it.
     let pictograph = |ch: char| matches!(ch as u32, 0x2190..=0x2BFF | 0x3030 | 0x303D | 0x3297 | 0x3299 | 0x1F000..=0x1FAFF);
     let joined = |ch: char| matches!(ch as u32, 0xFE0F | 0x20E3 | 0x1F3FB..=0x1F3FF | 0x1F1E6..=0x1F1FF | 0xE0020..=0xE007F);
-    let emoji = cluster.chars().any(joined) || (cluster.contains('\u{200D}') && cluster.chars().any(pictograph));
+    let emoji = cluster.chars().any(joined)
+        || (cluster.contains('\u{200D}') && cluster.chars().any(pictograph));
     (cluster.chars().count() > 1 && emoji).then_some(start)
 }
 
@@ -70,14 +71,27 @@ pub fn emoji_start(text: &str, offset: usize) -> Option<usize> {
 /// reach and the text field's own word deletion is safe. Reach is generous:
 /// the next word and whatever lies between it and the word after, because
 /// platforms differ on where a word deletion ends.
-pub fn word_delete_stop(text: &str, offset: usize, forward: bool, atoms: impl IntoIterator<Item = (i32, i32)>) -> Option<usize> {
+pub fn word_delete_stop(
+    text: &str,
+    offset: usize,
+    forward: bool,
+    atoms: impl IntoIterator<Item = (i32, i32)>,
+) -> Option<usize> {
     use unicode_segmentation::UnicodeSegmentation;
     text.get(..offset)?;
-    let atoms = atoms.into_iter().map(|(start, end)| (start.max(0) as usize, end.max(0) as usize)).filter(|(start, end)| start < end);
+    let atoms = atoms
+        .into_iter()
+        .map(|(start, end)| (start.max(0) as usize, end.max(0) as usize))
+        .filter(|(start, end)| start < end);
     if forward {
-        let mut words = text[offset..].unicode_word_indices().map(|(at, _)| offset + at);
+        let mut words = text[offset..]
+            .unicode_word_indices()
+            .map(|(at, _)| offset + at);
         let reach = words.nth(1).unwrap_or(text.len());
-        let stop = atoms.filter(|&(start, end)| start < reach && end > offset && start > offset).map(|(start, _)| start).min()?;
+        let stop = atoms
+            .filter(|&(start, end)| start < reach && end > offset && start > offset)
+            .map(|(start, _)| start)
+            .min()?;
         // Not past the end of the line: a word deletion leaves the paragraph break. At the
         // end of a line it takes the break itself and no more.
         Some(match text[offset..stop].find('\n') {
@@ -86,9 +100,15 @@ pub fn word_delete_stop(text: &str, offset: usize, forward: bool, atoms: impl In
             None => stop,
         })
     } else {
-        let mut words = text[..offset].unicode_word_indices().rev().map(|(at, word)| at + word.len());
+        let mut words = text[..offset]
+            .unicode_word_indices()
+            .rev()
+            .map(|(at, word)| at + word.len());
         let reach = words.nth(1).unwrap_or(0);
-        let stop = atoms.filter(|&(start, end)| end > reach && start < offset && end < offset).map(|(_, end)| end).max()?;
+        let stop = atoms
+            .filter(|&(start, end)| end > reach && start < offset && end < offset)
+            .map(|(_, end)| end)
+            .max()?;
         Some(match text[stop..offset].rfind('\n') {
             Some(line_start) if stop + line_start + 1 == offset => offset - 1,
             Some(line_start) => stop + line_start + 1,
@@ -100,7 +120,11 @@ pub fn word_delete_stop(text: &str, offset: usize, forward: bool, atoms: impl In
 /// Which of `atoms` (start and end offsets) `offset` is strictly inside
 /// (`edge` 0), is the end of (`edge` below 0) or is the start of (`edge` above
 /// 0). The editor asks this to keep the caret out of atomic marks.
-pub fn atom_at(atoms: impl IntoIterator<Item = (i32, i32)>, offset: i32, edge: i32) -> Option<(i32, i32)> {
+pub fn atom_at(
+    atoms: impl IntoIterator<Item = (i32, i32)>,
+    offset: i32,
+    edge: i32,
+) -> Option<(i32, i32)> {
     atoms.into_iter().find(|&(start, end)| match edge {
         0 => start < offset && offset < end,
         edge if edge < 0 => end == offset && start < end,
@@ -110,7 +134,13 @@ pub fn atom_at(atoms: impl IntoIterator<Item = (i32, i32)>, offset: i32, edge: i
 
 impl Mark {
     pub fn new(range: Range<usize>, kind: MarkKind, target: impl Into<String>) -> Self {
-        Self { range, kind, target: target.into(), label: String::new(), atomic: false }
+        Self {
+            range,
+            kind,
+            target: target.into(),
+            label: String::new(),
+            atomic: false,
+        }
     }
 
     /// Makes it one unit in an editor: the caret steps over it and Backspace
@@ -189,14 +219,20 @@ pub struct MarkColors {
 
 impl From<&Palette> for MarkColors {
     fn from(palette: &Palette) -> Self {
-        Self { squiggle: palette.danger, warning: palette.warning, glossary: palette.success }
+        Self {
+            squiggle: palette.danger,
+            warning: palette.warning,
+            glossary: palette.success,
+        }
     }
 }
 
 /// The mark covering byte `offset`, for "follow the link under the caret".
 /// A caret at either edge of a mark counts as inside it.
 pub fn mark_at(marks: &[Mark], offset: usize) -> Option<&Mark> {
-    marks.iter().find(|mark| mark.range.start <= offset && offset <= mark.range.end)
+    marks
+        .iter()
+        .find(|mark| mark.range.start <= offset && offset <= mark.range.end)
 }
 
 /// Moves marks across an edit that replaced `removed` bytes at `at` with
@@ -305,7 +341,13 @@ fn close(out: &mut String, mark: &Mark) {
 }
 
 /// One line of the text as Markdown that renders as exactly that line.
-fn line_markdown(out: &mut String, text: &str, line: Range<usize>, marks: &[(Range<usize>, &Mark)], colors: &MarkColors) {
+fn line_markdown(
+    out: &mut String,
+    text: &str,
+    line: Range<usize>,
+    marks: &[(Range<usize>, &Mark)],
+    colors: &MarkColors,
+) {
     let content = &text[line.clone()];
     if content.is_empty() {
         // An empty Markdown line ends the paragraph instead of making an empty
@@ -317,7 +359,11 @@ fn line_markdown(out: &mut String, text: &str, line: Range<usize>, marks: &[(Ran
     // code blocks), so those are written as character references.
     let lead = content.len() - content.trim_start_matches([' ', '\t']).len();
     let trail = content.len() - content.trim_end_matches([' ', '\t']).len();
-    let (lead, trail) = if lead == content.len() { (lead, 0) } else { (lead, trail) };
+    let (lead, trail) = if lead == content.len() {
+        (lead, 0)
+    } else {
+        (lead, trail)
+    };
     let plain = |out: &mut String, range: Range<usize>| {
         let mut index = range.start;
         for ch in text[range.clone()].chars() {
@@ -334,14 +380,25 @@ fn line_markdown(out: &mut String, text: &str, line: Range<usize>, marks: &[(Ran
         }
     };
     let mut cursor = line.start;
-    for (range, mark) in marks.iter().filter(|(range, _)| range.start >= line.start && range.end <= line.end) {
+    for (range, mark) in marks
+        .iter()
+        .filter(|(range, _)| range.start >= line.start && range.end <= line.end)
+    {
         plain(out, cursor..range.start);
         if mark.kind == MarkKind::Tag {
             // Inline code: the backtick run must be longer than any in the content.
             let content = &text[range.clone()];
-            let longest = content.split(|ch| ch != '`').map(str::len).max().unwrap_or(0);
+            let longest = content
+                .split(|ch| ch != '`')
+                .map(str::len)
+                .max()
+                .unwrap_or(0);
             let fence = "`".repeat(longest + 1);
-            let pad = if content.starts_with('`') || content.ends_with('`') { " " } else { "" };
+            let pad = if content.starts_with('`') || content.ends_with('`') {
+                " "
+            } else {
+                ""
+            };
             let _ = write!(out, "{fence}{pad}{content}{pad}{fence}");
         } else {
             open(out, mark, colors);
@@ -376,7 +433,8 @@ pub fn marked_markdown(text: &str, marks: &[Mark], colors: &MarkColors) -> Strin
 /// `MarkedText.text`. Falls back to the unmarked text if the styled form
 /// can't be built, so marks never hide text.
 pub fn styled(text: &str, marks: &[Mark], colors: &MarkColors) -> slint::StyledText {
-    slint::StyledText::from_markdown(&marked_markdown(text, marks, colors)).unwrap_or_else(|_| slint::StyledText::from_plain_text(text))
+    slint::StyledText::from_markdown(&marked_markdown(text, marks, colors))
+        .unwrap_or_else(|_| slint::StyledText::from_plain_text(text))
 }
 
 #[cfg(test)]
@@ -384,43 +442,70 @@ mod tests {
     use super::*;
 
     fn colors() -> MarkColors {
-        MarkColors { squiggle: Rgba8::new(255, 0, 0, 255), warning: Rgba8::new(255, 170, 0, 255), glossary: Rgba8::new(0, 128, 0, 255) }
+        MarkColors {
+            squiggle: Rgba8::new(255, 0, 0, 255),
+            warning: Rgba8::new(255, 170, 0, 255),
+            glossary: Rgba8::new(0, 128, 0, 255),
+        }
     }
 
     #[test]
     fn plain_text_is_escaped_line_by_line() {
         let markdown = marked_markdown("# Title *not* bold\n\n  1. item_one <b>", &[], &colors());
-        assert_eq!(markdown, "\\# Title \\*not\\* bold\n\u{200B}\n&#32;&#32;1\\. item\\_one \\<b\\>");
+        assert_eq!(
+            markdown,
+            "\\# Title \\*not\\* bold\n\u{200B}\n&#32;&#32;1\\. item\\_one \\<b\\>"
+        );
     }
 
     #[test]
     fn marks_wrap_their_ranges() {
         let text = "The cat sat.";
-        let marks = [Mark::new(4..7, MarkKind::Glossary, "g1"), Mark::new(8..11, MarkKind::Link, "marker 7"), Mark::new(0..3, MarkKind::Squiggle, "q")];
+        let marks = [
+            Mark::new(4..7, MarkKind::Glossary, "g1"),
+            Mark::new(8..11, MarkKind::Link, "marker 7"),
+            Mark::new(0..3, MarkKind::Squiggle, "q"),
+        ];
         let markdown = marked_markdown(text, &marks, &colors());
-        assert_eq!(markdown, "<font color=\"#ff0000\"><u>The</u></font> <font color=\"#008000\"><u>cat</u></font> [sat](marker%207)\\.");
+        assert_eq!(
+            markdown,
+            "<font color=\"#ff0000\"><u>The</u></font> <font color=\"#008000\"><u>cat</u></font> [sat](marker%207)\\."
+        );
     }
 
     #[test]
     fn overlapping_marks_keep_the_first_and_marks_split_at_line_breaks() {
         let text = "ab\ncd";
-        let marks = [Mark::new(0..5, MarkKind::Squiggle, "a"), Mark::new(1..2, MarkKind::Link, "b")];
+        let marks = [
+            Mark::new(0..5, MarkKind::Squiggle, "a"),
+            Mark::new(1..2, MarkKind::Link, "b"),
+        ];
         let markdown = marked_markdown(text, &marks, &colors());
-        assert_eq!(markdown, "<font color=\"#ff0000\"><u>ab</u></font>\n<font color=\"#ff0000\"><u>cd</u></font>");
+        assert_eq!(
+            markdown,
+            "<font color=\"#ff0000\"><u>ab</u></font>\n<font color=\"#ff0000\"><u>cd</u></font>"
+        );
     }
 
     #[test]
     fn ranges_inside_a_character_are_clamped() {
         let text = "日本語";
-        let markdown = marked_markdown(text, &[Mark::new(1..4, MarkKind::Glossary, "g")], &colors());
+        let markdown =
+            marked_markdown(text, &[Mark::new(1..4, MarkKind::Glossary, "g")], &colors());
         // 1 floors to 0 and 4 to 3: the first character.
         assert_eq!(markdown, "<font color=\"#008000\"><u>日</u></font>本語");
     }
 
     #[test]
     fn tags_are_inline_code() {
-        assert_eq!(marked_markdown("a {1} b", &[Mark::new(2..5, MarkKind::Tag, "1")], &colors()), "a `{1}` b");
-        assert_eq!(marked_markdown("`x`", &[Mark::new(0..3, MarkKind::Tag, "1")], &colors()), "`` `x` ``");
+        assert_eq!(
+            marked_markdown("a {1} b", &[Mark::new(2..5, MarkKind::Tag, "1")], &colors()),
+            "a `{1}` b"
+        );
+        assert_eq!(
+            marked_markdown("`x`", &[Mark::new(0..3, MarkKind::Tag, "1")], &colors()),
+            "`` `x` ``"
+        );
     }
 
     #[test]
@@ -434,16 +519,30 @@ mod tests {
 
     #[test]
     fn edits_shift_later_marks_and_drop_touched_ones() {
-        let mut marks = vec![Mark::new(0..2, MarkKind::Link, "before"), Mark::new(4..6, MarkKind::Link, "touched"), Mark::new(10..12, MarkKind::Link, "after")];
+        let mut marks = vec![
+            Mark::new(0..2, MarkKind::Link, "before"),
+            Mark::new(4..6, MarkKind::Link, "touched"),
+            Mark::new(10..12, MarkKind::Link, "after"),
+        ];
         shift_marks(&mut marks, 5, 1, 3);
-        assert_eq!(marks.iter().map(|mark| (mark.target.as_str(), mark.range.clone())).collect::<Vec<_>>(), [("before", 0..2), ("after", 12..14)]);
+        assert_eq!(
+            marks
+                .iter()
+                .map(|mark| (mark.target.as_str(), mark.range.clone()))
+                .collect::<Vec<_>>(),
+            [("before", 0..2), ("after", 12..14)]
+        );
     }
 
     #[test]
     fn styled_text_keeps_every_line() {
         let text = "one\n\n  two *x*\nthree";
         let styled = styled(text, &[Mark::new(0..3, MarkKind::Squiggle, "q")], &colors());
-        assert_ne!(styled, slint::StyledText::from_plain_text(text), "the markdown parsed");
+        assert_ne!(
+            styled,
+            slint::StyledText::from_plain_text(text),
+            "the markdown parsed"
+        );
         assert_ne!(styled, slint::StyledText::default());
     }
 }

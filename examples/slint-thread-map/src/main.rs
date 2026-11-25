@@ -18,12 +18,18 @@ tools_frontend_slint::thread_map!(AppWindow);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
-    let (mut light, mut grid, mut zoom, mut select, mut screenshot, mut hold) = (false, false, 1.0f32, None, None, None);
+    let (mut light, mut grid, mut zoom, mut select, mut screenshot, mut hold) =
+        (false, false, 1.0f32, None, None, None);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--light" => light = true,
             "--grid" => grid = true,
-            "--zoom" => zoom = args.next().and_then(|value| value.parse().ok()).unwrap_or(zoom),
+            "--zoom" => {
+                zoom = args
+                    .next()
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(zoom)
+            }
             "--select" => select = args.next(),
             "--screenshot" => screenshot = args.next(),
             "--hold" => hold = args.next().and_then(|value| value.parse::<u64>().ok()),
@@ -47,10 +53,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(window) = weak.upgrade() else { return };
             let saved = (|| -> Result<(), Box<dyn std::error::Error>> {
                 let snapshot = window.window().take_snapshot()?;
-                let mut encoder = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&path)?), snapshot.width(), snapshot.height());
+                let mut encoder = png::Encoder::new(
+                    std::io::BufWriter::new(std::fs::File::create(&path)?),
+                    snapshot.width(),
+                    snapshot.height(),
+                );
                 encoder.set_color(png::ColorType::Rgba);
                 encoder.set_depth(png::BitDepth::Eight);
-                encoder.write_header()?.write_image_data(snapshot.as_bytes())?;
+                encoder
+                    .write_header()?
+                    .write_image_data(snapshot.as_bytes())?;
                 Ok(())
             })();
             if let Err(error) = saved {

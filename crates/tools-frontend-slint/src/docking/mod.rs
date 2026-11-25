@@ -5,14 +5,19 @@ pub mod controller;
 pub mod model;
 pub mod persistence;
 
+pub use controller::{
+    DEFAULT_HOTBOX_DELAY, DockController, DockEvent, DockPanelSpec, DockSink, DockView, DropView,
+    PanelView, SeparatorKey, SeparatorView, TabKey, TabView,
+};
 pub use model::{
-    activate_panel, clamp_rect, compute_geometry, create_named_slot_layout, move_panel, next_node_id, normalize_layout,
-    panel_ids, remove_panel, resize_split, swap_panels, update_float, Axis, DockFloat, DockGeometry, DockGroupGeometry,
-    DockLayout, DockNode, DockPanelGeometry, DockPlacement, DockRect, DockSeparator, DockSize, DockSplit, DockTabs,
-    NamedSlotWidths, PanelMinimum, DEFAULT_RECT_MINIMUM, DOCK_GAP,
+    Axis, DEFAULT_RECT_MINIMUM, DOCK_GAP, DockFloat, DockGeometry, DockGroupGeometry, DockLayout,
+    DockNode, DockPanelGeometry, DockPlacement, DockRect, DockSeparator, DockSize, DockSplit,
+    DockTabs, NamedSlotWidths, PanelMinimum, activate_panel, clamp_rect, compute_geometry,
+    create_named_slot_layout, move_panel, next_node_id, normalize_layout, panel_ids, remove_panel,
+    resize_split, swap_panels, update_float,
 };
 pub use persistence::{
-    layout_preference_namespace, library_to_json, load_layout_library, save_layout_library, DockLayoutLibrary,
-    DockingRegistration, LayoutLoadError, LoadedLayoutLibrary, PersistenceScope, DOCKING_HINTS_DISMISSED_KEY, LIBRARY_KEY,
+    DOCKING_HINTS_DISMISSED_KEY, DockLayoutLibrary, DockingRegistration, LIBRARY_KEY,
+    LayoutLoadError, LoadedLayoutLibrary, PersistenceScope, layout_preference_namespace,
+    library_to_json, load_layout_library, save_layout_library,
 };
-pub use controller::{DockController, DockEvent, DockPanelSpec, DockSink, DockView, DropView, PanelView, SeparatorKey, SeparatorView, TabKey, TabView, DEFAULT_HOTBOX_DELAY};

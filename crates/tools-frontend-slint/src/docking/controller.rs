@@ -16,10 +16,13 @@ use std::time::Duration;
 use slint::{Timer, TimerMode};
 
 use super::model::{
-    activate_panel, clamp_rect, compute_geometry, move_panel, normalize_layout, resize_split, swap_panels, update_float, Axis, DockGeometry,
-    DockLayout, DockPlacement, DockRect, DockSeparator, DockSize, PanelMinimum,
+    Axis, DockGeometry, DockLayout, DockPlacement, DockRect, DockSeparator, DockSize, PanelMinimum,
+    activate_panel, clamp_rect, compute_geometry, move_panel, normalize_layout, resize_split,
+    swap_panels, update_float,
 };
-use super::persistence::{load_layout_library, save_layout_library, DockLayoutLibrary, DockingRegistration};
+use super::persistence::{
+    DockLayoutLibrary, DockingRegistration, load_layout_library, save_layout_library,
+};
 
 /// A panel the workspace can show. Its content is declared in Slint as a
 /// `DockSlot { panel-id: ... }`.
@@ -35,7 +38,13 @@ pub struct DockPanelSpec {
 
 impl DockPanelSpec {
     pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
-        Self { id: id.into(), title: title.into(), viewport: false, min_width: None, min_height: None }
+        Self {
+            id: id.into(),
+            title: title.into(),
+            viewport: false,
+            min_width: None,
+            min_height: None,
+        }
     }
     pub fn viewport(mut self) -> Self {
         self.viewport = true;
@@ -135,23 +144,62 @@ pub struct DockView {
 #[derive(Clone, Debug, PartialEq)]
 pub enum DockEvent {
     /// The surface's size, its position in the window and the window's size.
-    Resized { width: f64, height: f64, window_x: f64, window_y: f64, window_width: f64, window_height: f64 },
-    HeaderPressed { panel_id: String, x: f64, y: f64 },
-    PointerMoved { x: f64, y: f64 },
-    PointerReleased { x: f64, y: f64 },
+    Resized {
+        width: f64,
+        height: f64,
+        window_x: f64,
+        window_y: f64,
+        window_width: f64,
+        window_height: f64,
+    },
+    HeaderPressed {
+        panel_id: String,
+        x: f64,
+        y: f64,
+    },
+    PointerMoved {
+        x: f64,
+        y: f64,
+    },
+    PointerReleased {
+        x: f64,
+        y: f64,
+    },
     PointerCancelled,
     /// The pointer is over a panel (sets the Space keys' target and the hotbox position).
-    PanelHovered { panel_id: String, x: f64, y: f64 },
+    PanelHovered {
+        panel_id: String,
+        x: f64,
+        y: f64,
+    },
     PanelFocused(String),
     PointerLeft,
     TabClicked(String),
     /// ArrowLeft/ArrowRight/Home/End on a tab.
-    TabKey { panel_id: String, key: TabKey },
-    SeparatorPressed { id: String, x: f64, y: f64 },
+    TabKey {
+        panel_id: String,
+        key: TabKey,
+    },
+    SeparatorPressed {
+        id: String,
+        x: f64,
+        y: f64,
+    },
     /// Arrow keys (+1/-1) or Home/End on a separator.
-    SeparatorKey { id: String, key: SeparatorKey },
-    FloatResizePressed { panel_id: String, x: f64, y: f64 },
-    FloatResizeKey { panel_id: String, dx: f64, dy: f64 },
+    SeparatorKey {
+        id: String,
+        key: SeparatorKey,
+    },
+    FloatResizePressed {
+        panel_id: String,
+        x: f64,
+        y: f64,
+    },
+    FloatResizeKey {
+        panel_id: String,
+        dx: f64,
+        dy: f64,
+    },
     ToggleMaximize(String),
     /// "Restore layout": leaves the maximised view.
     Restore,
@@ -209,12 +257,21 @@ impl DockEvent {
                 },
             },
             "float-resize-pressed" => Self::FloatResizePressed { panel_id: id, x, y },
-            "float-resize-key" => Self::FloatResizeKey { panel_id: id, dx: x, dy: y },
+            "float-resize-key" => Self::FloatResizeKey {
+                panel_id: id,
+                dx: x,
+                dy: y,
+            },
             "toggle-maximize" => Self::ToggleMaximize(id),
             "restore" => Self::Restore,
             "open-move" => Self::OpenMove(id),
             "move-target-chosen" => Self::MoveTargetChosen(id),
-            "move-to" => Self::MoveTo(PLACEMENTS.iter().find(|(_, name)| *name == id).map(|(placement, _)| *placement)?),
+            "move-to" => Self::MoveTo(
+                PLACEMENTS
+                    .iter()
+                    .find(|(_, name)| *name == id)
+                    .map(|(placement, _)| *placement)?,
+            ),
             "swap" => Self::SwapWithTarget,
             "detach-moving" => Self::DetachMoving,
             "cancel-move" => Self::CancelMove,
@@ -271,9 +328,23 @@ pub trait DockSink {
 }
 
 enum Drag {
-    Panel { panel_id: String, start: (f64, f64), rect: DockRect, moved: bool },
-    Split { separator: DockSeparator, start: (f64, f64), ratio: f64 },
-    FloatResize { group_id: String, start: (f64, f64), rect: DockRect, minimum: DockSize },
+    Panel {
+        panel_id: String,
+        start: (f64, f64),
+        rect: DockRect,
+        moved: bool,
+    },
+    Split {
+        separator: DockSeparator,
+        start: (f64, f64),
+        ratio: f64,
+    },
+    FloatResize {
+        group_id: String,
+        start: (f64, f64),
+        rect: DockRect,
+        minimum: DockSize,
+    },
 }
 
 struct Drop {
@@ -332,7 +403,11 @@ const PLACEMENTS: [(DockPlacement, &str); 6] = [
 ];
 
 fn placement_name(placement: DockPlacement) -> &'static str {
-    PLACEMENTS.iter().find(|(candidate, _)| *candidate == placement).map(|(_, name)| *name).unwrap_or("center")
+    PLACEMENTS
+        .iter()
+        .find(|(candidate, _)| *candidate == placement)
+        .map(|(_, name)| *name)
+        .unwrap_or("center")
 }
 
 fn normalized(layout: &DockLayout, ids: &[String], fallback: Option<&DockLayout>) -> DockLayout {
@@ -341,7 +416,11 @@ fn normalized(layout: &DockLayout, ids: &[String], fallback: Option<&DockLayout>
 }
 
 fn hint_text(has_viewport: bool) -> &'static str {
-    if has_viewport { "Drag tabs to dock · Space: maximize · Hold Space: menus" } else { "Drag tabs to dock" }
+    if has_viewport {
+        "Drag tabs to dock · Space: maximize · Hold Space: menus"
+    } else {
+        "Drag tabs to dock"
+    }
 }
 
 /// The separator's accessible metric (`legacyMetric` in DockWorkspace.tsx).
@@ -388,7 +467,11 @@ fn metric(separator: &DockSeparator) -> Metric {
         _ => {
             let (min_ratio, max_ratio) = (separator.min_ratio, separator.max_ratio);
             Metric {
-                label: if separator.node.axis == Axis::Horizontal { "Resize columns".into() } else { "Resize rows".into() },
+                label: if separator.node.axis == Axis::Horizontal {
+                    "Resize columns".into()
+                } else {
+                    "Resize rows".into()
+                },
                 value: (ratio * 100.0).round(),
                 min: (min_ratio * 100.0).round(),
                 max: (max_ratio * 100.0).round(),
@@ -409,13 +492,21 @@ pub struct DockController {
 impl DockController {
     /// `default_layout` is used when nothing is stored; `registration` names
     /// where layouts persist (none keeps them for the session).
-    pub fn new(panels: Vec<DockPanelSpec>, default_layout: DockLayout, registration: Option<DockingRegistration>, sink: impl DockSink + 'static) -> Self {
+    pub fn new(
+        panels: Vec<DockPanelSpec>,
+        default_layout: DockLayout,
+        registration: Option<DockingRegistration>,
+        sink: impl DockSink + 'static,
+    ) -> Self {
         let ids: Vec<String> = panels.iter().map(|panel| panel.id.clone()).collect();
         let initial = normalized(&default_layout, &ids, Some(&default_layout));
         let mut library = DockLayoutLibrary::empty(initial.clone());
         let mut hints_dismissed = false;
         let mut error = String::new();
-        if let Some(registration) = registration.as_ref().filter(|registration| registration.preference_store.is_some()) {
+        if let Some(registration) = registration
+            .as_ref()
+            .filter(|registration| registration.preference_store.is_some())
+        {
             let loaded = load_layout_library(registration, &ids, &initial);
             library = loaded.library;
             library.current = normalized(&library.current, &ids, Some(&initial));
@@ -429,7 +520,10 @@ impl DockController {
             initial,
             library,
             preview: None,
-            bounds: DockSize { width: 1200.0, height: 720.0 },
+            bounds: DockSize {
+                width: 1200.0,
+                height: 720.0,
+            },
             window_origin: (0.0, 0.0),
             window_size: (0.0, 0.0),
             detach_supported: false,
@@ -455,7 +549,9 @@ impl DockController {
             hotbox_delay: DEFAULT_HOTBOX_DELAY,
             sink: Rc::new(sink),
         };
-        let controller = Self { state: Rc::new(RefCell::new(state)) };
+        let controller = Self {
+            state: Rc::new(RefCell::new(state)),
+        };
         controller.publish();
         controller
     }
@@ -474,7 +570,8 @@ impl DockController {
     }
 
     pub fn set_hotbox_delay(&self, delay: Duration) {
-        self.state.borrow_mut().hotbox_delay = delay.clamp(Duration::from_millis(100), Duration::from_millis(2000));
+        self.state.borrow_mut().hotbox_delay =
+            delay.clamp(Duration::from_millis(100), Duration::from_millis(2000));
     }
 
     /// The saved layout as the user arranged it.
@@ -514,7 +611,10 @@ impl DockController {
         // The visible layout changed with ownership (React reports it then too).
         let (sink, visible) = {
             let state = self.state.borrow();
-            (state.sink.clone(), normalized(&state.library.current, &state.owned_ids(), None))
+            (
+                state.sink.clone(),
+                normalized(&state.library.current, &state.owned_ids(), None),
+            )
         };
         sink.layout_changed(&visible);
         self.publish();
@@ -533,7 +633,11 @@ impl DockController {
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
             Ok(value) => Some(value),
             Err(payload) => {
-                let message = payload.downcast_ref::<&str>().map(|text| (*text).to_owned()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "panic".to_owned());
+                let message = payload
+                    .downcast_ref::<&str>()
+                    .map(|text| (*text).to_owned())
+                    .or_else(|| payload.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "panic".to_owned());
                 self.report_panel_error(panel_id, &message);
                 None
             }
@@ -550,7 +654,10 @@ impl DockController {
             if !state.owned_ids().iter().any(|id| id == panel_id) {
                 return Err("Panel is not owned by this workspace.".into());
             }
-            activate_panel(&normalized(&state.library.current, &state.ids(), Some(&state.initial)), panel_id)
+            activate_panel(
+                &normalized(&state.library.current, &state.ids(), Some(&state.initial)),
+                panel_id,
+            )
         };
         self.commit(layout);
         Ok(())
@@ -587,7 +694,14 @@ impl DockController {
 
     pub fn handle(&self, event: DockEvent) {
         match event {
-            DockEvent::Resized { width, height, window_x, window_y, window_width, window_height } => {
+            DockEvent::Resized {
+                width,
+                height,
+                window_x,
+                window_y,
+                window_width,
+                window_height,
+            } => {
                 let sink = {
                     let mut state = self.state.borrow_mut();
                     if width > 0.0 && height > 0.0 {
@@ -603,7 +717,12 @@ impl DockController {
                 let mut state = self.state.borrow_mut();
                 let geometry = state.geometry();
                 if let Some(placement) = geometry.panels.get(&panel_id) {
-                    state.drag = Some(Drag::Panel { panel_id, start: (x, y), rect: placement.rect, moved: false });
+                    state.drag = Some(Drag::Panel {
+                        panel_id,
+                        start: (x, y),
+                        rect: placement.rect,
+                        moved: false,
+                    });
                 }
                 return;
             }
@@ -619,14 +738,20 @@ impl DockController {
                 if state.drag.is_some() {
                     return;
                 }
-                let viewport = state.panels.iter().any(|panel| panel.id == panel_id && panel.viewport);
+                let viewport = state
+                    .panels
+                    .iter()
+                    .any(|panel| panel.id == panel_id && panel.viewport);
                 state.context = viewport.then_some(panel_id);
                 state.pointer = (x, y);
                 return;
             }
             DockEvent::PanelFocused(panel_id) => {
                 let mut state = self.state.borrow_mut();
-                let viewport = state.panels.iter().any(|panel| panel.id == panel_id && panel.viewport);
+                let viewport = state
+                    .panels
+                    .iter()
+                    .any(|panel| panel.id == panel_id && panel.viewport);
                 state.context = viewport.then_some(panel_id);
                 return;
             }
@@ -645,9 +770,21 @@ impl DockController {
             DockEvent::TabKey { panel_id, key } => return self.tab_key(&panel_id, key),
             DockEvent::SeparatorPressed { id, x, y } => {
                 let mut state = self.state.borrow_mut();
-                if let Some(separator) = state.geometry().separators.into_iter().find(|separator| separator.node.id == id) {
-                    let ratio = separator.node.ratio.clamp(separator.min_ratio, separator.max_ratio);
-                    state.drag = Some(Drag::Split { separator, start: (x, y), ratio });
+                if let Some(separator) = state
+                    .geometry()
+                    .separators
+                    .into_iter()
+                    .find(|separator| separator.node.id == id)
+                {
+                    let ratio = separator
+                        .node
+                        .ratio
+                        .clamp(separator.min_ratio, separator.max_ratio);
+                    state.drag = Some(Drag::Split {
+                        separator,
+                        start: (x, y),
+                        ratio,
+                    });
                 }
                 return;
             }
@@ -656,8 +793,17 @@ impl DockController {
                 let mut state = self.state.borrow_mut();
                 let geometry = state.geometry();
                 let minimum = state.minimum(&panel_id);
-                if let Some(placement) = geometry.panels.get(&panel_id).filter(|placement| placement.floating) {
-                    state.drag = Some(Drag::FloatResize { group_id: placement.group.id.clone(), start: (x, y), rect: placement.rect, minimum });
+                if let Some(placement) = geometry
+                    .panels
+                    .get(&panel_id)
+                    .filter(|placement| placement.floating)
+                {
+                    state.drag = Some(Drag::FloatResize {
+                        group_id: placement.group.id.clone(),
+                        start: (x, y),
+                        rect: placement.rect,
+                        minimum,
+                    });
                 }
                 return;
             }
@@ -665,15 +811,33 @@ impl DockController {
                 let layout = {
                     let state = self.state.borrow();
                     let geometry = state.geometry();
-                    let Some(placement) = geometry.panels.get(&panel_id).filter(|placement| placement.floating) else { return };
-                    let rect = DockRect { width: placement.rect.width + dx, height: placement.rect.height + dy, ..placement.rect };
-                    update_float(&state.library.current, &placement.group.id, clamp_rect(rect, state.bounds, state.minimum(&panel_id)))
+                    let Some(placement) = geometry
+                        .panels
+                        .get(&panel_id)
+                        .filter(|placement| placement.floating)
+                    else {
+                        return;
+                    };
+                    let rect = DockRect {
+                        width: placement.rect.width + dx,
+                        height: placement.rect.height + dy,
+                        ..placement.rect
+                    };
+                    update_float(
+                        &state.library.current,
+                        &placement.group.id,
+                        clamp_rect(rect, state.bounds, state.minimum(&panel_id)),
+                    )
                 };
                 return self.commit(layout);
             }
             DockEvent::ToggleMaximize(panel_id) => {
                 let mut state = self.state.borrow_mut();
-                state.maximized = if state.maximized.as_deref() == Some(panel_id.as_str()) { None } else { Some(panel_id) };
+                state.maximized = if state.maximized.as_deref() == Some(panel_id.as_str()) {
+                    None
+                } else {
+                    Some(panel_id)
+                };
             }
             DockEvent::Restore => self.state.borrow_mut().maximized = None,
             DockEvent::OpenMove(panel_id) => {
@@ -682,7 +846,11 @@ impl DockController {
                     state.moving = None;
                 } else {
                     let owned = state.owned_ids();
-                    state.move_target = owned.iter().find(|id| **id != panel_id).cloned().unwrap_or_default();
+                    state.move_target = owned
+                        .iter()
+                        .find(|id| **id != panel_id)
+                        .cloned()
+                        .unwrap_or_default();
                     state.moving = Some(panel_id);
                 }
             }
@@ -690,11 +858,19 @@ impl DockController {
             DockEvent::MoveTo(placement) => {
                 let (moving, target, bounds) = {
                     let state = self.state.borrow();
-                    (state.moving.clone(), state.move_target.clone(), state.bounds)
+                    (
+                        state.moving.clone(),
+                        state.move_target.clone(),
+                        state.bounds,
+                    )
                 };
                 let Some(moving) = moving else { return };
                 if placement == DockPlacement::Float {
-                    let rect = clamp_rect(DockRect::new(60.0, 60.0, 420.0, 300.0), bounds, super::model::DEFAULT_RECT_MINIMUM);
+                    let rect = clamp_rect(
+                        DockRect::new(60.0, 60.0, 420.0, 300.0),
+                        bounds,
+                        super::model::DEFAULT_RECT_MINIMUM,
+                    );
                     return self.move_to(&moving, None, placement, Some(rect));
                 }
                 if target.is_empty() {
@@ -705,7 +881,9 @@ impl DockController {
             DockEvent::SwapWithTarget => {
                 let layout = {
                     let mut state = self.state.borrow_mut();
-                    let Some(moving) = state.moving.take() else { return };
+                    let Some(moving) = state.moving.take() else {
+                        return;
+                    };
                     if state.move_target.is_empty() {
                         return;
                     }
@@ -729,7 +907,9 @@ impl DockController {
             DockEvent::SelectLayout(name) => {
                 let layout = {
                     let mut state = self.state.borrow_mut();
-                    let Some(layout) = state.library.layouts.get(&name).cloned() else { return };
+                    let Some(layout) = state.library.layouts.get(&name).cloned() else {
+                        return;
+                    };
                     state.library.selected = name.clone();
                     state.layout_name = name;
                     state.maximized = None;
@@ -738,7 +918,9 @@ impl DockController {
                 return self.update_current(layout, true);
             }
             DockEvent::SaveLayout => {
-                let Some(name) = self.checked_name() else { return self.publish() };
+                let Some(name) = self.checked_name() else {
+                    return self.publish();
+                };
                 {
                     let mut state = self.state.borrow_mut();
                     let current = state.library.current.clone();
@@ -749,7 +931,9 @@ impl DockController {
                 return self.library_changed();
             }
             DockEvent::RenameLayout => {
-                let Some(name) = self.checked_name() else { return self.publish() };
+                let Some(name) = self.checked_name() else {
+                    return self.publish();
+                };
                 {
                     let mut state = self.state.borrow_mut();
                     let selected = state.library.selected.clone();
@@ -807,7 +991,10 @@ impl DockController {
         let mut state = self.state.borrow_mut();
         let name = state.layout_name.trim().to_owned();
         // UTF-16 units, as the stored library (and the React shell) counts them.
-        if name.is_empty() || name.encode_utf16().count() > 80 || ["__proto__", "constructor", "prototype"].contains(&name.as_str()) {
+        if name.is_empty()
+            || name.encode_utf16().count() > 80
+            || ["__proto__", "constructor", "prototype"].contains(&name.as_str())
+        {
             state.error = "Enter a layout name between 1 and 80 characters.".into();
             return None;
         }
@@ -818,7 +1005,9 @@ impl DockController {
         let layout = {
             let state = self.state.borrow();
             let geometry = state.geometry();
-            let Some(placement) = geometry.panels.get(panel_id) else { return };
+            let Some(placement) = geometry.panels.get(panel_id) else {
+                return;
+            };
             let group = &placement.group.panels;
             let len = group.len() as i64;
             if len == 0 {
@@ -839,7 +1028,14 @@ impl DockController {
     fn separator_key(&self, id: &str, key: SeparatorKey) {
         let layout = {
             let state = self.state.borrow();
-            let Some(separator) = state.geometry().separators.into_iter().find(|separator| separator.node.id == id) else { return };
+            let Some(separator) = state
+                .geometry()
+                .separators
+                .into_iter()
+                .find(|separator| separator.node.id == id)
+            else {
+                return;
+            };
             let metric = metric(&separator);
             let value = match key {
                 SeparatorKey::Home => metric.min,
@@ -855,7 +1051,9 @@ impl DockController {
     /// Returns whether the view changed.
     fn pointer_moved(&self, x: f64, y: f64) -> bool {
         let mut state = self.state.borrow_mut();
-        let Some(drag) = state.drag.as_mut() else { return false };
+        let Some(drag) = state.drag.as_mut() else {
+            return false;
+        };
         match drag {
             Drag::Panel { start, moved, .. } => {
                 let (dx, dy) = (x - start.0, y - start.1);
@@ -866,15 +1064,33 @@ impl DockController {
                 let drop = state.find_drop(x, y);
                 state.drop = Some(drop);
             }
-            Drag::Split { separator, start, ratio } => {
-                let delta = if separator.node.axis == Axis::Horizontal { x - start.0 } else { y - start.1 };
-                let next = (*ratio + delta / separator.span).clamp(separator.min_ratio, separator.max_ratio);
+            Drag::Split {
+                separator,
+                start,
+                ratio,
+            } => {
+                let delta = if separator.node.axis == Axis::Horizontal {
+                    x - start.0
+                } else {
+                    y - start.1
+                };
+                let next = (*ratio + delta / separator.span)
+                    .clamp(separator.min_ratio, separator.max_ratio);
                 let id = separator.node.id.clone();
                 let preview = resize_split(&state.library.current, &id, next);
                 state.preview = Some(preview);
             }
-            Drag::FloatResize { group_id, start, rect, minimum } => {
-                let next = DockRect { width: rect.width + x - start.0, height: rect.height + y - start.1, ..*rect };
+            Drag::FloatResize {
+                group_id,
+                start,
+                rect,
+                minimum,
+            } => {
+                let next = DockRect {
+                    width: rect.width + x - start.0,
+                    height: rect.height + y - start.1,
+                    ..*rect
+                };
                 let (group_id, minimum) = (group_id.clone(), *minimum);
                 let rect = clamp_rect(next, state.bounds, minimum);
                 let preview = update_float(&state.library.current, &group_id, rect);
@@ -891,11 +1107,22 @@ impl DockController {
             let (window_x, window_y) = (x + state.window_origin.0, y + state.window_origin.1);
             // Released outside the window: a detach candidate.
             let (width, height) = state.window_size;
-            let outside = state.detach_supported && width > 0.0 && (window_x < 0.0 || window_y < 0.0 || window_x > width || window_y > height);
-            (state.drag.take(), state.preview.take(), outside.then_some((window_x, window_y)))
+            let outside = state.detach_supported
+                && width > 0.0
+                && (window_x < 0.0 || window_y < 0.0 || window_x > width || window_y > height);
+            (
+                state.drag.take(),
+                state.preview.take(),
+                outside.then_some((window_x, window_y)),
+            )
         };
         match drag {
-            Some(Drag::Panel { panel_id, moved: true, start, rect }) => {
+            Some(Drag::Panel {
+                panel_id,
+                moved: true,
+                start,
+                rect,
+            }) => {
                 if let Some(window_position) = outside
                     && self.detach(&panel_id, Some(window_position))
                 {
@@ -907,12 +1134,25 @@ impl DockController {
                     if drop.target_id.is_none() {
                         drop.placement = DockPlacement::Float;
                     }
-                    let float = state.library.current.floating.iter().find(|window| window.group.panels.contains(&panel_id)).map(|window| window.group.id.clone());
+                    let float = state
+                        .library
+                        .current
+                        .floating
+                        .iter()
+                        .find(|window| window.group.panels.contains(&panel_id))
+                        .map(|window| window.group.id.clone());
                     (drop, float, state.library.current.clone())
                 };
                 match existing_float {
-                    Some(group_id) if drop.placement == DockPlacement::Float => self.commit(update_float(&current, &group_id, drop.rect)),
-                    _ => self.move_to(&panel_id, drop.target_id.as_deref(), drop.placement, Some(drop.rect)),
+                    Some(group_id) if drop.placement == DockPlacement::Float => {
+                        self.commit(update_float(&current, &group_id, drop.rect))
+                    }
+                    _ => self.move_to(
+                        &panel_id,
+                        drop.target_id.as_deref(),
+                        drop.placement,
+                        Some(drop.rect),
+                    ),
                 }
             }
             Some(_) if preview.is_some() => self.commit(preview.unwrap()),
@@ -927,12 +1167,25 @@ impl DockController {
         state.preview = None;
     }
 
-    fn move_to(&self, panel_id: &str, target: Option<&str>, placement: DockPlacement, rect: Option<DockRect>) {
+    fn move_to(
+        &self,
+        panel_id: &str,
+        target: Option<&str>,
+        placement: DockPlacement,
+        rect: Option<DockRect>,
+    ) {
         let layout = {
             let mut state = self.state.borrow_mut();
             state.moving = None;
             let title = state.title(panel_id);
-            state.notice = format!("{title} {}.", if placement == DockPlacement::Float { "floated in workspace" } else { "docked" });
+            state.notice = format!(
+                "{title} {}.",
+                if placement == DockPlacement::Float {
+                    "floated in workspace"
+                } else {
+                    "docked"
+                }
+            );
             move_panel(&state.library.current, panel_id, target, placement, rect)
         };
         self.commit(layout);
@@ -949,7 +1202,10 @@ impl DockController {
             state.detaching = Some(panel_id.to_owned());
             state.moving = None;
             state.error.clear();
-            window_position.unwrap_or((state.window_origin.0 + state.pointer.0, state.window_origin.1 + state.pointer.1))
+            window_position.unwrap_or((
+                state.window_origin.0 + state.pointer.0,
+                state.window_origin.1 + state.pointer.1,
+            ))
         };
         self.publish();
         // The host updates this controller's ownership while detaching, so
@@ -976,7 +1232,11 @@ impl DockController {
                 true
             }
             Some(Err(message)) => {
-                state.error = if message.is_empty() { "Could not open the new window. The panel remains here.".into() } else { message };
+                state.error = if message.is_empty() {
+                    "Could not open the new window. The panel remains here.".into()
+                } else {
+                    message
+                };
                 false
             }
         };
@@ -995,7 +1255,10 @@ impl DockController {
         if notify {
             let (sink, visible) = {
                 let state = self.state.borrow();
-                (state.sink.clone(), normalized(&state.library.current, &state.owned_ids(), None))
+                (
+                    state.sink.clone(),
+                    normalized(&state.library.current, &state.owned_ids(), None),
+                )
             };
             sink.layout_changed(&visible);
         }
@@ -1014,7 +1277,9 @@ impl DockController {
     fn persist(&self) {
         let result = {
             let state = self.state.borrow();
-            let Some(registration) = &state.registration else { return };
+            let Some(registration) = &state.registration else {
+                return;
+            };
             if registration.preference_store.is_none() {
                 return;
             }
@@ -1030,7 +1295,13 @@ impl DockController {
         if state.space.is_some() {
             return;
         }
-        let Some(panel_id) = state.context.clone().filter(|id| state.owned_ids().contains(id)) else { return };
+        let Some(panel_id) = state
+            .context
+            .clone()
+            .filter(|id| state.owned_ids().contains(id))
+        else {
+            return;
+        };
         if state.sink.overlay_open() {
             return;
         }
@@ -1042,27 +1313,42 @@ impl DockController {
                 let mut state = state.borrow_mut();
                 let pointer = state.pointer;
                 let bounds = state.bounds;
-                let Some(space) = state.space.as_mut() else { return };
+                let Some(space) = state.space.as_mut() else {
+                    return;
+                };
                 space.held = true;
                 // `useSpaceHotbox` keeps the 400 x 340 hotbox inside the viewport.
-                state.hotbox = Some(((pointer.0 - 150.0).min(bounds.width - 420.0).max(8.0), (pointer.1 - 45.0).min(bounds.height - 340.0).max(8.0)));
+                state.hotbox = Some((
+                    (pointer.0 - 150.0).min(bounds.width - 420.0).max(8.0),
+                    (pointer.1 - 45.0).min(bounds.height - 340.0).max(8.0),
+                ));
             }
             DockController { state }.publish();
         });
-        state.space = Some(SpacePress { panel_id, held: false, timer });
+        state.space = Some(SpacePress {
+            panel_id,
+            held: false,
+            timer,
+        });
     }
 
     fn space_released(&self) {
         let press = {
             let mut state = self.state.borrow_mut();
-            let Some(press) = state.space.take() else { return };
+            let Some(press) = state.space.take() else {
+                return;
+            };
             press.timer.stop();
             state.hotbox = None;
             press
         };
         if !press.held {
             let mut state = self.state.borrow_mut();
-            state.maximized = if state.maximized.as_deref() == Some(press.panel_id.as_str()) { None } else { Some(press.panel_id) };
+            state.maximized = if state.maximized.as_deref() == Some(press.panel_id.as_str()) {
+                None
+            } else {
+                Some(press.panel_id)
+            };
         }
         self.publish();
     }
@@ -1093,9 +1379,17 @@ impl DockController {
             .map(|panel| {
                 let placement = geometry.panels.get(&panel.id);
                 let is_owned = owned.contains(&panel.id);
-                let visible = is_owned && placement.is_some_and(|placement| placement.visible) && maximized.is_none_or(|id| id == panel.id);
+                let visible = is_owned
+                    && placement.is_some_and(|placement| placement.visible)
+                    && maximized.is_none_or(|id| id == panel.id);
                 let is_maximized = maximized == Some(panel.id.as_str());
-                let rect = if is_maximized { DockRect::new(0.0, 0.0, state.bounds.width, state.bounds.height) } else { placement.map(|placement| placement.rect).unwrap_or_default() };
+                let rect = if is_maximized {
+                    DockRect::new(0.0, 0.0, state.bounds.width, state.bounds.height)
+                } else {
+                    placement
+                        .map(|placement| placement.rect)
+                        .unwrap_or_default()
+                };
                 let group = placement.map(|placement| placement.group.clone());
                 PanelView {
                     id: panel.id.clone(),
@@ -1105,11 +1399,34 @@ impl DockController {
                     visible,
                     floating: placement.is_some_and(|placement| placement.floating),
                     maximized: is_maximized,
-                    z: if is_maximized { 100.0 } else { placement.map_or(0.0, |placement| placement.z_index as f32) },
-                    group_id: group.as_ref().map(|group| group.id.clone()).unwrap_or_default(),
+                    z: if is_maximized {
+                        100.0
+                    } else {
+                        placement.map_or(0.0, |placement| placement.z_index as f32)
+                    },
+                    group_id: group
+                        .as_ref()
+                        .map(|group| group.id.clone())
+                        .unwrap_or_default(),
                     tabs: group
-                        .map(|group| group.panels.iter().map(|id| TabView { id: id.clone(), title: state.title_or_unavailable(id), active: *id == group.active }).collect())
-                        .unwrap_or_else(|| vec![TabView { id: panel.id.clone(), title: panel.title.clone(), active: true }]),
+                        .map(|group| {
+                            group
+                                .panels
+                                .iter()
+                                .map(|id| TabView {
+                                    id: id.clone(),
+                                    title: state.title_or_unavailable(id),
+                                    active: *id == group.active,
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_else(|| {
+                            vec![TabView {
+                                id: panel.id.clone(),
+                                title: panel.title.clone(),
+                                active: true,
+                            }]
+                        }),
                     failed: state.failed.contains(&panel.id),
                     moving: state.moving.as_deref() == Some(panel.id.as_str()),
                 }
@@ -1123,7 +1440,15 @@ impl DockController {
                 .iter()
                 .map(|separator| {
                     let metric = metric(separator);
-                    SeparatorView { id: separator.node.id.clone(), horizontal: separator.node.axis == Axis::Horizontal, rect: separator.rect, label: metric.label, value: metric.value, min: metric.min, max: metric.max }
+                    SeparatorView {
+                        id: separator.node.id.clone(),
+                        horizontal: separator.node.axis == Axis::Horizontal,
+                        rect: separator.rect,
+                        label: metric.label,
+                        value: metric.value,
+                        min: metric.min,
+                        max: metric.max,
+                    }
                 })
                 .collect()
         };
@@ -1136,26 +1461,61 @@ impl DockController {
                 other => format!("Dock {}", placement_name(other)),
             },
         });
-        let has_viewport = state.panels.iter().any(|panel| panel.viewport && owned.contains(&panel.id));
-        let persistent = state.registration.as_ref().is_some_and(|registration| registration.preference_store.is_some());
+        let has_viewport = state
+            .panels
+            .iter()
+            .any(|panel| panel.viewport && owned.contains(&panel.id));
+        let persistent = state
+            .registration
+            .as_ref()
+            .is_some_and(|registration| registration.preference_store.is_some());
         DockView {
             panels,
             separators,
             drop,
-            canvas: if maximized.is_some() { state.bounds } else { DockSize { width: geometry.width, height: geometry.height } },
+            canvas: if maximized.is_some() {
+                state.bounds
+            } else {
+                DockSize {
+                    width: geometry.width,
+                    height: geometry.height,
+                }
+            },
             maximized: maximized.is_some(),
             layouts_open: state.layouts_open,
             selected_layout: state.library.selected.clone(),
             layout_names: state.library.layouts.keys().cloned().collect(),
             layout_name: state.layout_name.clone(),
             persistent,
-            hint: if state.hints && !state.hints_dismissed { hint_text(has_viewport).into() } else { String::new() },
-            dismissed_hint: if state.hints && state.hints_dismissed { hint_text(has_viewport).into() } else { String::new() },
+            hint: if state.hints && !state.hints_dismissed {
+                hint_text(has_viewport).into()
+            } else {
+                String::new()
+            },
+            dismissed_hint: if state.hints && state.hints_dismissed {
+                hint_text(has_viewport).into()
+            } else {
+                String::new()
+            },
             error: state.error.clone(),
             notice: state.notice.clone(),
-            detaching: state.detaching.as_ref().map(|id| format!("Opening {} in a new window…", state.title(id))).unwrap_or_default(),
-            moving: state.moving.as_ref().map(|id| (id.clone(), state.title(id))),
-            move_targets: state.panels.iter().filter(|panel| Some(&panel.id) != state.moving.as_ref() && owned.contains(&panel.id)).map(|panel| (panel.id.clone(), panel.title.clone())).collect(),
+            detaching: state
+                .detaching
+                .as_ref()
+                .map(|id| format!("Opening {} in a new window…", state.title(id)))
+                .unwrap_or_default(),
+            moving: state
+                .moving
+                .as_ref()
+                .map(|id| (id.clone(), state.title(id))),
+            move_targets: state
+                .panels
+                .iter()
+                .filter(|panel| {
+                    Some(&panel.id) != state.moving.as_ref() && owned.contains(&panel.id)
+                })
+                .map(|panel| (panel.id.clone(), panel.title.clone()))
+                .collect(),
             move_target: state.move_target.clone(),
             can_detach: state.detach_supported,
             hotbox: state.hotbox,
@@ -1176,48 +1536,103 @@ impl State {
 
     fn owned_ids(&self) -> Vec<String> {
         match &self.owned {
-            Some(owned) => self.panels.iter().filter(|panel| owned.contains(&panel.id)).map(|panel| panel.id.clone()).collect(),
+            Some(owned) => self
+                .panels
+                .iter()
+                .filter(|panel| owned.contains(&panel.id))
+                .map(|panel| panel.id.clone())
+                .collect(),
             None => self.ids(),
         }
     }
 
     fn title(&self, id: &str) -> String {
-        self.panels.iter().find(|panel| panel.id == id).map(|panel| panel.title.clone()).unwrap_or_else(|| id.to_owned())
+        self.panels
+            .iter()
+            .find(|panel| panel.id == id)
+            .map(|panel| panel.title.clone())
+            .unwrap_or_else(|| id.to_owned())
     }
 
     fn title_or_unavailable(&self, id: &str) -> String {
-        self.panels.iter().find(|panel| panel.id == id).map(|panel| panel.title.clone()).unwrap_or_else(|| format!("Unavailable panel: {id}"))
+        self.panels
+            .iter()
+            .find(|panel| panel.id == id)
+            .map(|panel| panel.title.clone())
+            .unwrap_or_else(|| format!("Unavailable panel: {id}"))
     }
 
     fn minimums(&self) -> Vec<PanelMinimum> {
-        self.panels.iter().map(|panel| PanelMinimum { id: panel.id.clone(), min_width: panel.min_width, min_height: panel.min_height }).collect()
+        self.panels
+            .iter()
+            .map(|panel| PanelMinimum {
+                id: panel.id.clone(),
+                min_width: panel.min_width,
+                min_height: panel.min_height,
+            })
+            .collect()
     }
 
     fn minimum(&self, panel_id: &str) -> DockSize {
         let panel = self.panels.iter().find(|panel| panel.id == panel_id);
-        DockSize { width: panel.and_then(|panel| panel.min_width).unwrap_or(180.0), height: panel.and_then(|panel| panel.min_height).unwrap_or(100.0) }
+        DockSize {
+            width: panel.and_then(|panel| panel.min_width).unwrap_or(180.0),
+            height: panel.and_then(|panel| panel.min_height).unwrap_or(100.0),
+        }
     }
 
     fn geometry(&self) -> DockGeometry {
         let layout = self.preview.as_ref().unwrap_or(&self.library.current);
-        compute_geometry(&normalized(layout, &self.owned_ids(), None), &self.minimums(), self.bounds)
+        compute_geometry(
+            &normalized(layout, &self.owned_ids(), None),
+            &self.minimums(),
+            self.bounds,
+        )
     }
 
     fn find_drop(&self, x: f64, y: f64) -> Drop {
         match &self.drag {
-            Some(Drag::Panel { panel_id, start, rect, .. }) => self.find_drop_from(x, y, panel_id, *start, *rect),
-            _ => Drop { target_id: None, placement: DockPlacement::Float, rect: DockRect::default() },
+            Some(Drag::Panel {
+                panel_id,
+                start,
+                rect,
+                ..
+            }) => self.find_drop_from(x, y, panel_id, *start, *rect),
+            _ => Drop {
+                target_id: None,
+                placement: DockPlacement::Float,
+                rect: DockRect::default(),
+            },
         }
     }
 
-    fn find_drop_from(&self, x: f64, y: f64, panel_id: &str, start: (f64, f64), rect: DockRect) -> Drop {
+    fn find_drop_from(
+        &self,
+        x: f64,
+        y: f64,
+        panel_id: &str,
+        start: (f64, f64),
+        rect: DockRect,
+    ) -> Drop {
         let geometry = self.geometry();
         let target = geometry.groups.iter().rev().find(|group| {
-            x >= group.rect.x && y >= group.rect.y && x <= group.rect.x + group.rect.width && y <= group.rect.y + group.rect.height && !group.group.panels.iter().any(|id| id == panel_id)
+            x >= group.rect.x
+                && y >= group.rect.y
+                && x <= group.rect.x + group.rect.width
+                && y <= group.rect.y + group.rect.height
+                && !group.group.panels.iter().any(|id| id == panel_id)
         });
         let Some(target) = target else {
-            let moved = DockRect { x: rect.x + x - start.0, y: rect.y + y - start.1, ..rect };
-            return Drop { target_id: None, placement: DockPlacement::Float, rect: clamp_rect(moved, self.bounds, super::model::DEFAULT_RECT_MINIMUM) };
+            let moved = DockRect {
+                x: rect.x + x - start.0,
+                y: rect.y + y - start.1,
+                ..rect
+            };
+            return Drop {
+                target_id: None,
+                placement: DockPlacement::Float,
+                rect: clamp_rect(moved, self.bounds, super::model::DEFAULT_RECT_MINIMUM),
+            };
         };
         let fx = (x - target.rect.x) / target.rect.width;
         let fy = (y - target.rect.y) / target.rect.height;
@@ -1233,7 +1648,11 @@ impl State {
         } else {
             DockPlacement::Bottom
         };
-        Drop { target_id: Some(target.group.active.clone()), placement, rect: target.rect }
+        Drop {
+            target_id: Some(target.group.active.clone()),
+            placement,
+            rect: target.rect,
+        }
     }
 }
 

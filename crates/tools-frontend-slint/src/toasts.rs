@@ -35,7 +35,10 @@ pub struct ToastAction {
 
 impl ToastAction {
     pub fn new(label: impl Into<String>, on_click: impl Fn() + 'static) -> Self {
-        Self { label: label.into(), on_click: Rc::new(on_click) }
+        Self {
+            label: label.into(),
+            on_click: Rc::new(on_click),
+        }
     }
 }
 
@@ -54,13 +57,23 @@ pub struct ToastOptions {
 
 impl Default for ToastOptions {
     fn default() -> Self {
-        Self { kind: ToastKind::Info, title: None, duration: Some(DEFAULT_DURATION), dismissible: true, action: None, dedupe_key: None }
+        Self {
+            kind: ToastKind::Info,
+            title: None,
+            duration: Some(DEFAULT_DURATION),
+            dismissible: true,
+            action: None,
+            dedupe_key: None,
+        }
     }
 }
 
 impl ToastOptions {
     pub fn kind(kind: ToastKind) -> Self {
-        Self { kind, ..Self::default() }
+        Self {
+            kind,
+            ..Self::default()
+        }
     }
     pub fn title(mut self, title: impl Into<String>) -> Self {
         self.title = Some(title.into());
@@ -161,7 +174,13 @@ pub struct ToastManager {
 
 impl ToastManager {
     pub fn new(sink: impl ToastSink + 'static) -> Self {
-        Self { state: Rc::new(RefCell::new(State { entries: Vec::new(), next_id: 1, sink: Box::new(sink) })) }
+        Self {
+            state: Rc::new(RefCell::new(State {
+                entries: Vec::new(),
+                next_id: 1,
+                sink: Box::new(sink),
+            })),
+        }
     }
 
     /// Shows a toast and returns its id.
@@ -181,11 +200,20 @@ impl ToastManager {
             kind: options.kind,
             title: options.title.unwrap_or_default(),
             message: message.into(),
-            action_label: options.action.as_ref().map(|action| action.label.clone()).unwrap_or_default(),
+            action_label: options
+                .action
+                .as_ref()
+                .map(|action| action.label.clone())
+                .unwrap_or_default(),
             dismissible: options.dismissible,
             exiting: false,
         };
-        let replaced = key.as_ref().and_then(|key| state.entries.iter().position(|entry| entry.dedupe_key.as_deref() == Some(key)));
+        let replaced = key.as_ref().and_then(|key| {
+            state
+                .entries
+                .iter()
+                .position(|entry| entry.dedupe_key.as_deref() == Some(key))
+        });
         let entry = Entry {
             view,
             action: options.action,
@@ -227,7 +255,9 @@ impl ToastManager {
     /// Starts the exit of a toast (the dismiss button).
     pub fn dismiss(&self, id: &str) {
         let mut state = self.state.borrow_mut();
-        let Some(entry) = state.entries.iter_mut().find(|entry| entry.view.id == id) else { return };
+        let Some(entry) = state.entries.iter_mut().find(|entry| entry.view.id == id) else {
+            return;
+        };
         if entry.view.exiting {
             return;
         }
@@ -235,18 +265,23 @@ impl ToastManager {
         entry.timer.stop();
         let weak = Rc::downgrade(&self.state);
         let id = id.to_owned();
-        entry.exit_timer.start(TimerMode::SingleShot, EXIT_DURATION, move || {
-            if let Some(state) = weak.upgrade() {
-                ToastManager { state }.remove(&id);
-            }
-        });
+        entry
+            .exit_timer
+            .start(TimerMode::SingleShot, EXIT_DURATION, move || {
+                if let Some(state) = weak.upgrade() {
+                    ToastManager { state }.remove(&id);
+                }
+            });
         drop(state);
         self.publish();
     }
 
     /// Removes a toast at once.
     pub fn remove(&self, id: &str) {
-        self.state.borrow_mut().entries.retain(|entry| entry.view.id != id);
+        self.state
+            .borrow_mut()
+            .entries
+            .retain(|entry| entry.view.id != id);
         self.publish();
     }
 
@@ -257,7 +292,12 @@ impl ToastManager {
 
     /// The toasts currently held, oldest first.
     pub fn views(&self) -> Vec<ToastView> {
-        self.state.borrow().entries.iter().map(|entry| entry.view.clone()).collect()
+        self.state
+            .borrow()
+            .entries
+            .iter()
+            .map(|entry| entry.view.clone())
+            .collect()
     }
 
     /// Handles an event from the toast layer.
@@ -265,7 +305,13 @@ impl ToastManager {
         match event {
             ToastEvent::Dismiss(id) => self.dismiss(&id),
             ToastEvent::Action(id) => {
-                let action = self.state.borrow().entries.iter().find(|entry| entry.view.id == id && !entry.view.exiting).and_then(|entry| entry.action.clone());
+                let action = self
+                    .state
+                    .borrow()
+                    .entries
+                    .iter()
+                    .find(|entry| entry.view.id == id && !entry.view.exiting)
+                    .and_then(|entry| entry.action.clone());
                 if let Some(action) = action {
                     // The action may open a modal; the toast goes either way.
                     (action.on_click)();
@@ -275,11 +321,22 @@ impl ToastManager {
             ToastEvent::ModalChanged(open) => {
                 // Action toasts are hidden while a modal is open: their timers
                 // pause and resume with the time they had left.
-                let ids: Vec<String> = self.state.borrow().entries.iter().filter(|entry| entry.action.is_some()).map(|entry| entry.view.id.clone()).collect();
+                let ids: Vec<String> = self
+                    .state
+                    .borrow()
+                    .entries
+                    .iter()
+                    .filter(|entry| entry.action.is_some())
+                    .map(|entry| entry.view.id.clone())
+                    .collect();
                 if open {
                     let mut state = self.state.borrow_mut();
                     let now = state.sink.now();
-                    for entry in state.entries.iter_mut().filter(|entry| entry.action.is_some()) {
+                    for entry in state
+                        .entries
+                        .iter_mut()
+                        .filter(|entry| entry.action.is_some())
+                    {
                         Self::pause(entry, now);
                     }
                 } else {
@@ -292,7 +349,10 @@ impl ToastManager {
                 {
                     let mut state = self.state.borrow_mut();
                     let now = state.sink.now();
-                    let Some(entry) = state.entries.iter_mut().find(|entry| entry.view.id == id) else { return };
+                    let Some(entry) = state.entries.iter_mut().find(|entry| entry.view.id == id)
+                    else {
+                        return;
+                    };
                     entry.hovered = hovered;
                     if hovered {
                         Self::pause(entry, now);
@@ -307,7 +367,9 @@ impl ToastManager {
 
     fn pause(entry: &mut Entry, now: Instant) {
         if let Some(started) = entry.started.take() {
-            entry.remaining = entry.remaining.saturating_sub(now.saturating_duration_since(started));
+            entry.remaining = entry
+                .remaining
+                .saturating_sub(now.saturating_duration_since(started));
             entry.timer.stop();
         }
     }
@@ -317,7 +379,9 @@ impl ToastManager {
         let mut state = self.state.borrow_mut();
         let modal_open = state.sink.modal_open();
         let now = state.sink.now();
-        let Some(entry) = state.entries.iter_mut().find(|entry| entry.view.id == id) else { return };
+        let Some(entry) = state.entries.iter_mut().find(|entry| entry.view.id == id) else {
+            return;
+        };
         if entry.duration.is_none() || entry.hovered || entry.view.exiting {
             return;
         }
@@ -326,24 +390,34 @@ impl ToastManager {
         if entry.action.is_some() && modal_open {
             // Deferred: check again shortly; the timer does not run meanwhile.
             entry.started = None;
-            entry.timer.start(TimerMode::SingleShot, Duration::from_millis(250), move || {
-                if let Some(state) = weak.upgrade() {
-                    ToastManager { state }.schedule(&id);
-                }
-            });
+            entry.timer.start(
+                TimerMode::SingleShot,
+                Duration::from_millis(250),
+                move || {
+                    if let Some(state) = weak.upgrade() {
+                        ToastManager { state }.schedule(&id);
+                    }
+                },
+            );
             return;
         }
         entry.started = Some(now);
-        entry.timer.start(TimerMode::SingleShot, entry.remaining, move || {
-            if let Some(state) = weak.upgrade() {
-                ToastManager { state }.dismiss(&id);
-            }
-        });
+        entry
+            .timer
+            .start(TimerMode::SingleShot, entry.remaining, move || {
+                if let Some(state) = weak.upgrade() {
+                    ToastManager { state }.dismiss(&id);
+                }
+            });
     }
 
     fn publish(&self) {
         let state = self.state.borrow();
-        let views: Vec<ToastView> = state.entries.iter().map(|entry| entry.view.clone()).collect();
+        let views: Vec<ToastView> = state
+            .entries
+            .iter()
+            .map(|entry| entry.view.clone())
+            .collect();
         state.sink.publish(&views);
     }
 }
@@ -363,7 +437,11 @@ mod tests {
 
     impl Default for Recorder {
         fn default() -> Self {
-            Self { published: Rc::default(), modal: Rc::default(), start: Instant::now() }
+            Self {
+                published: Rc::default(),
+                modal: Rc::default(),
+                start: Instant::now(),
+            }
         }
     }
 
@@ -393,10 +471,22 @@ mod tests {
     fn toasts_stack_and_dedupe_by_key() {
         let (toasts, recorder) = manager();
         toasts.info("one");
-        toasts.show("two", ToastOptions::kind(ToastKind::Error).dedupe_key("sync"));
-        toasts.show("three", ToastOptions::kind(ToastKind::Warning).dedupe_key("sync"));
+        toasts.show(
+            "two",
+            ToastOptions::kind(ToastKind::Error).dedupe_key("sync"),
+        );
+        toasts.show(
+            "three",
+            ToastOptions::kind(ToastKind::Warning).dedupe_key("sync"),
+        );
         let published = recorder.published.borrow();
-        assert_eq!(published.iter().map(|toast| toast.message.as_str()).collect::<Vec<_>>(), ["one", "three"]);
+        assert_eq!(
+            published
+                .iter()
+                .map(|toast| toast.message.as_str())
+                .collect::<Vec<_>>(),
+            ["one", "three"]
+        );
         assert_eq!(published[1].id, "toast-key:sync");
         assert_eq!(published[1].kind, ToastKind::Warning);
     }
@@ -404,7 +494,10 @@ mod tests {
     #[test]
     fn toasts_expire_after_their_duration_and_exit() {
         let (toasts, recorder) = manager();
-        toasts.show("saved", ToastOptions::kind(ToastKind::Success).duration(Some(Duration::from_millis(1000))));
+        toasts.show(
+            "saved",
+            ToastOptions::kind(ToastKind::Success).duration(Some(Duration::from_millis(1000))),
+        );
         advance(Duration::from_millis(999));
         assert!(!recorder.published.borrow()[0].exiting);
         advance(Duration::from_millis(2));
@@ -416,7 +509,10 @@ mod tests {
     #[test]
     fn hovering_pauses_the_timer() {
         let (toasts, recorder) = manager();
-        let id = toasts.show("hold", ToastOptions::default().duration(Some(Duration::from_millis(1000))));
+        let id = toasts.show(
+            "hold",
+            ToastOptions::default().duration(Some(Duration::from_millis(1000))),
+        );
         advance(Duration::from_millis(600));
         toasts.handle(ToastEvent::Hover(id.clone(), true));
         advance(Duration::from_millis(5000));
@@ -433,7 +529,12 @@ mod tests {
         let (toasts, recorder) = manager();
         let ran = Rc::new(Cell::new(false));
         let flag = ran.clone();
-        let id = toasts.show("undo?", ToastOptions::default().duration(None).action(ToastAction::new("Undo", move || flag.set(true))));
+        let id = toasts.show(
+            "undo?",
+            ToastOptions::default()
+                .duration(None)
+                .action(ToastAction::new("Undo", move || flag.set(true))),
+        );
         advance(Duration::from_secs(60));
         assert_eq!(recorder.published.borrow().len(), 1);
         assert_eq!(recorder.published.borrow()[0].action_label, "Undo");
@@ -445,12 +546,20 @@ mod tests {
     #[test]
     fn a_modal_opening_pauses_a_running_action_toast() {
         let (toasts, recorder) = manager();
-        toasts.show("retry", ToastOptions::default().duration(Some(Duration::from_millis(1000))).action(ToastAction::new("Retry", || {})));
+        toasts.show(
+            "retry",
+            ToastOptions::default()
+                .duration(Some(Duration::from_millis(1000)))
+                .action(ToastAction::new("Retry", || {})),
+        );
         advance(Duration::from_millis(400));
         recorder.modal.set(true);
         toasts.handle(ToastEvent::ModalChanged(true));
         advance(Duration::from_secs(5));
-        assert!(!recorder.published.borrow()[0].exiting, "the hidden toast keeps its action");
+        assert!(
+            !recorder.published.borrow()[0].exiting,
+            "the hidden toast keeps its action"
+        );
         recorder.modal.set(false);
         toasts.handle(ToastEvent::ModalChanged(false));
         advance(Duration::from_millis(590));
@@ -463,7 +572,12 @@ mod tests {
     fn toasts_with_actions_wait_while_a_modal_is_open() {
         let (toasts, recorder) = manager();
         recorder.modal.set(true);
-        toasts.show("retry", ToastOptions::default().duration(Some(Duration::from_millis(500))).action(ToastAction::new("Retry", || {})));
+        toasts.show(
+            "retry",
+            ToastOptions::default()
+                .duration(Some(Duration::from_millis(500)))
+                .action(ToastAction::new("Retry", || {})),
+        );
         advance(Duration::from_secs(5));
         assert!(!recorder.published.borrow()[0].exiting);
         recorder.modal.set(false);

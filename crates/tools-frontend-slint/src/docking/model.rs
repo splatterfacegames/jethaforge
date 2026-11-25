@@ -13,13 +13,19 @@ use serde_json::Value;
 /// Gap between split children, in logical pixels.
 pub const DOCK_GAP: f64 = 6.0;
 /// Default minimum size of a floating window rectangle (see [`clamp_rect`]).
-pub const DEFAULT_RECT_MINIMUM: DockSize = DockSize { width: 180.0, height: 100.0 };
+pub const DEFAULT_RECT_MINIMUM: DockSize = DockSize {
+    width: 180.0,
+    height: 100.0,
+};
 
 const MAX_DEPTH: usize = 40;
 const MAX_NODES: usize = 1000;
 const MAX_PANELS_PER_GROUP: usize = 500;
 const MAX_FLOATING: usize = 100;
-const FLOAT_BOUNDS: DockSize = DockSize { width: 16384.0, height: 16384.0 };
+const FLOAT_BOUNDS: DockSize = DockSize {
+    width: 16384.0,
+    height: 16384.0,
+};
 
 /// A tab group. `active` is one of `panels`, or empty when there are none.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -154,7 +160,11 @@ pub struct NamedSlotWidths {
 
 impl Default for NamedSlotWidths {
     fn default() -> Self {
-        Self { library_width: 238.0, right_dock_width: 280.0, bottom_height: 154.0 }
+        Self {
+            library_width: 238.0,
+            right_dock_width: 280.0,
+            bottom_height: 154.0,
+        }
     }
 }
 
@@ -178,7 +188,13 @@ mod tagged_tabs {
     }
 
     pub fn serialize<S: Serializer>(tabs: &DockTabs, serializer: S) -> Result<S::Ok, S::Error> {
-        Out { kind: "tabs", id: &tabs.id, panels: &tabs.panels, active: &tabs.active }.serialize(serializer)
+        Out {
+            kind: "tabs",
+            id: &tabs.id,
+            panels: &tabs.panels,
+            active: &tabs.active,
+        }
+        .serialize(serializer)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<DockTabs, D::Error> {
@@ -196,7 +212,11 @@ impl DockTabs {
     /// A tab group with the given id; the first panel is active.
     pub fn with_id(id: impl Into<String>, panels: Vec<String>) -> Self {
         let active = panels.first().cloned().unwrap_or_default();
-        Self { id: id.into(), panels, active }
+        Self {
+            id: id.into(),
+            panels,
+            active,
+        }
     }
 }
 
@@ -211,14 +231,23 @@ impl DockNode {
 
 impl DockRect {
     pub const fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
-        Self { x, y, width, height }
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 }
 
 impl DockLayout {
     /// A version 1 layout.
     pub fn new(root: Option<DockNode>, floating: Vec<DockFloat>) -> Self {
-        Self { version: 1, root, floating }
+        Self {
+            version: 1,
+            root,
+            floating,
+        }
     }
 }
 
@@ -232,8 +261,15 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
 /// A unique node id, `dock-<base36 millis>-<counter>` like the React shell.
 pub fn next_node_id() -> String {
-    let millis = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    format!("dock-{}-{}", base36(millis), NEXT_ID.fetch_add(1, Ordering::Relaxed) + 1)
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    format!(
+        "dock-{}-{}",
+        base36(millis),
+        NEXT_ID.fetch_add(1, Ordering::Relaxed) + 1
+    )
 }
 
 fn base36(mut value: u128) -> String {
@@ -256,11 +292,19 @@ fn finite(value: f64, fallback: f64) -> f64 {
 
 // `Math.min`/`Math.max` semantics: NaN propagates.
 fn js_min(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) }
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        a.min(b)
+    }
 }
 
 fn js_max(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) }
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        a.max(b)
+    }
 }
 
 fn clamp(value: f64, min: f64, max: f64) -> f64 {
@@ -299,7 +343,13 @@ where
 {
     match node {
         DockNode::Tabs(_) => visit(node),
-        DockNode::Split(DockSplit { id, axis, ratio, first, second }) => {
+        DockNode::Split(DockSplit {
+            id,
+            axis,
+            ratio,
+            first,
+            second,
+        }) => {
             let first = map_node(*first, visit);
             let second = map_node(*second, visit);
             match (first, second) {
@@ -326,11 +376,18 @@ where
         .floating
         .into_iter()
         .filter_map(|window| match visit(DockNode::Tabs(window.group)) {
-            Some(DockNode::Tabs(group)) => Some(DockFloat { rect: window.rect, group }),
+            Some(DockNode::Tabs(group)) => Some(DockFloat {
+                rect: window.rect,
+                group,
+            }),
             _ => None,
         })
         .collect();
-    DockLayout { version: layout.version, root, floating }
+    DockLayout {
+        version: layout.version,
+        root,
+        floating,
+    }
 }
 
 /// Removes a panel; empty groups and their splits collapse.
@@ -341,8 +398,16 @@ pub fn remove_panel(layout: &DockLayout, panel_id: &str) -> DockLayout {
             if panels.is_empty() {
                 return None;
             }
-            let active = if tabs.active == panel_id { panels[0].clone() } else { tabs.active };
-            Some(DockNode::Tabs(DockTabs { id: tabs.id, panels, active }))
+            let active = if tabs.active == panel_id {
+                panels[0].clone()
+            } else {
+                tabs.active
+            };
+            Some(DockNode::Tabs(DockTabs {
+                id: tabs.id,
+                panels,
+                active,
+            }))
         }
         node => Some(node),
     })
@@ -371,7 +436,9 @@ pub fn move_panel(
     if target_id == Some(panel_id) || !contains_panel(layout, panel_id) {
         return layout.clone();
     }
-    if placement != DockPlacement::Float && target_id.is_some_and(|target| !contains_panel(layout, target)) {
+    if placement != DockPlacement::Float
+        && target_id.is_some_and(|target| !contains_panel(layout, target))
+    {
         return layout.clone();
     }
     let mut result = remove_panel(layout, panel_id);
@@ -394,7 +461,10 @@ pub fn move_panel(
         });
         return result;
     };
-    let target_floating = result.floating.iter().any(|window| window.group.panels.iter().any(|p| p == target_id));
+    let target_floating = result
+        .floating
+        .iter()
+        .any(|window| window.group.panels.iter().any(|p| p == target_id));
     // Floating subwindows are tab groups; edge docking beside one joins the main tree.
     if target_floating && placement != DockPlacement::Center {
         return move_panel(layout, panel_id, None, placement, None);
@@ -407,11 +477,25 @@ pub fn move_panel(
                 return Some(DockNode::Tabs(tabs));
             }
             let before = matches!(placement, DockPlacement::Left | DockPlacement::Top);
-            let axis = if matches!(placement, DockPlacement::Left | DockPlacement::Right) { Axis::Horizontal } else { Axis::Vertical };
+            let axis = if matches!(placement, DockPlacement::Left | DockPlacement::Right) {
+                Axis::Horizontal
+            } else {
+                Axis::Vertical
+            };
             let new_group = Box::new(DockNode::Tabs(group.clone()));
             let existing = Box::new(DockNode::Tabs(tabs));
-            let (first, second) = if before { (new_group, existing) } else { (existing, new_group) };
-            Some(DockNode::Split(DockSplit { id: next_node_id(), axis, ratio: 0.5, first, second }))
+            let (first, second) = if before {
+                (new_group, existing)
+            } else {
+                (existing, new_group)
+            };
+            Some(DockNode::Split(DockSplit {
+                id: next_node_id(),
+                axis,
+                ratio: 0.5,
+                first,
+                second,
+            }))
         }
         node => Some(node),
     })
@@ -468,8 +552,16 @@ pub fn update_float(layout: &DockLayout, group_id: &str, rect: DockRect) -> Dock
 pub fn clamp_rect(rect: DockRect, bounds: DockSize, minimum: DockSize) -> DockRect {
     let max_width = js_max(1.0, finite(bounds.width, 800.0));
     let max_height = js_max(1.0, finite(bounds.height, 600.0));
-    let width = clamp(finite(rect.width, 360.0), js_min(minimum.width, max_width), max_width);
-    let height = clamp(finite(rect.height, 240.0), js_min(minimum.height, max_height), max_height);
+    let width = clamp(
+        finite(rect.width, 360.0),
+        js_min(minimum.width, max_width),
+        max_width,
+    );
+    let height = clamp(
+        finite(rect.height, 240.0),
+        js_min(minimum.height, max_height),
+        max_height,
+    );
     DockRect {
         x: clamp(finite(rect.x, 0.0), 0.0, max_width - width),
         y: clamp(finite(rect.y, 0.0), 0.0, max_height - height),
@@ -486,7 +578,12 @@ fn number(value: Option<&Value>) -> Option<f64> {
 
 fn unique_registered<S: AsRef<str>>(registered: &[S]) -> Vec<String> {
     let mut seen = HashSet::new();
-    registered.iter().map(AsRef::as_ref).filter(|id| seen.insert(*id)).map(str::to_owned).collect()
+    registered
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|id| seen.insert(*id))
+        .map(str::to_owned)
+        .collect()
 }
 
 struct LayoutParser<'a> {
@@ -508,7 +605,11 @@ impl LayoutParser<'_> {
         if depth > MAX_DEPTH || self.count > MAX_NODES {
             return Err("Invalid layout tree");
         }
-        let id = node.get("id").and_then(Value::as_str).filter(|id| !id.is_empty()).ok_or("Duplicate layout node")?;
+        let id = node
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .ok_or("Duplicate layout node")?;
         if !self.node_ids.insert(id.to_owned()) {
             return Err("Duplicate layout node");
         }
@@ -537,7 +638,11 @@ impl LayoutParser<'_> {
                 .and_then(Value::as_str)
                 .filter(|active| ids.iter().any(|id| id == active))
                 .map_or_else(|| ids[0].clone(), str::to_owned);
-            return Ok(Some(DockNode::Tabs(DockTabs { id: id.to_owned(), panels: ids, active })));
+            return Ok(Some(DockNode::Tabs(DockTabs {
+                id: id.to_owned(),
+                panels: ids,
+                active,
+            })));
         }
         let axis = match node.get("axis").and_then(Value::as_str) {
             Some("horizontal") => Axis::Horizontal,
@@ -566,7 +671,12 @@ impl LayoutParser<'_> {
 
 fn parse_layout(value: &Value, registered: &[String]) -> ParseResult<DockLayout> {
     let allowed: HashSet<&str> = registered.iter().map(String::as_str).collect();
-    let mut parser = LayoutParser { allowed: &allowed, node_ids: HashSet::new(), panels: HashSet::new(), count: 0 };
+    let mut parser = LayoutParser {
+        allowed: &allowed,
+        node_ids: HashSet::new(),
+        panels: HashSet::new(),
+        count: 0,
+    };
     let layout = value.as_object().ok_or("Invalid layout")?;
     let floating = layout
         .get("floating")
@@ -585,15 +695,31 @@ fn parse_layout(value: &Value, registered: &[String]) -> ParseResult<DockLayout>
             Some(DockNode::Tabs(group)) => group,
             Some(DockNode::Split(_)) => return Err("Invalid floating group"),
         };
-        let (Some(x), Some(y), Some(width), Some(height)) =
-            (number(window.get("x")), number(window.get("y")), number(window.get("width")), number(window.get("height")))
-        else {
+        let (Some(x), Some(y), Some(width), Some(height)) = (
+            number(window.get("x")),
+            number(window.get("y")),
+            number(window.get("width")),
+            number(window.get("height")),
+        ) else {
             return Err("Invalid window rectangle");
         };
-        let rect = clamp_rect(DockRect { x, y, width, height }, FLOAT_BOUNDS, DEFAULT_RECT_MINIMUM);
+        let rect = clamp_rect(
+            DockRect {
+                x,
+                y,
+                width,
+                height,
+            },
+            FLOAT_BOUNDS,
+            DEFAULT_RECT_MINIMUM,
+        );
         floating.push(DockFloat { rect, group });
     }
-    let missing: Vec<String> = registered.iter().filter(|id| !parser.panels.contains(id.as_str())).cloned().collect();
+    let missing: Vec<String> = registered
+        .iter()
+        .filter(|id| !parser.panels.contains(id.as_str()))
+        .cloned()
+        .collect();
     if !missing.is_empty() {
         root = match root {
             None => Some(DockNode::Tabs(DockTabs::new(missing))),
@@ -618,41 +744,81 @@ fn parse_layout(value: &Value, registered: &[String]) -> ParseResult<DockLayout>
 /// Invalid input (bad structure, duplicate node or panel ids, depth over 40,
 /// more than 1000 nodes, 500 panels per group or 100 floating windows) yields
 /// the normalized `fallback`, or else one tab group of all registered panels.
-pub fn normalize_layout<S: AsRef<str>>(input: &Value, registered: &[S], fallback: Option<&DockLayout>) -> DockLayout {
+pub fn normalize_layout<S: AsRef<str>>(
+    input: &Value,
+    registered: &[S],
+    fallback: Option<&DockLayout>,
+) -> DockLayout {
     let registered = unique_registered(registered);
     if let Ok(layout) = parse_layout(input, &registered) {
         return layout;
     }
     // A malformed fallback also degrades to registered tabs.
-    if let Some(Ok(layout)) = fallback.and_then(|fallback| serde_json::to_value(fallback).ok()).map(|value| parse_layout(&value, &registered)) {
+    if let Some(Ok(layout)) = fallback
+        .and_then(|fallback| serde_json::to_value(fallback).ok())
+        .map(|value| parse_layout(&value, &registered))
+    {
         return layout;
     }
-    let root = (!registered.is_empty()).then(|| DockNode::Tabs(DockTabs::with_id("default-tabs", registered)));
+    let root = (!registered.is_empty())
+        .then(|| DockNode::Tabs(DockTabs::with_id("default-tabs", registered)));
     DockLayout::new(root, Vec::new())
 }
 
 /// Places every group, panel and separator. Floating windows are clamped to
 /// `bounds` and stacked above the docked tree (`z_index` 10 and up).
-pub fn compute_geometry(layout: &DockLayout, registrations: &[PanelMinimum], bounds: DockSize) -> DockGeometry {
-    let registry: std::collections::HashMap<&str, &PanelMinimum> = registrations.iter().map(|panel| (panel.id.as_str(), panel)).collect();
+pub fn compute_geometry(
+    layout: &DockLayout,
+    registrations: &[PanelMinimum],
+    bounds: DockSize,
+) -> DockGeometry {
+    let registry: std::collections::HashMap<&str, &PanelMinimum> = registrations
+        .iter()
+        .map(|panel| (panel.id.as_str(), panel))
+        .collect();
     let minimum = |node: &DockNode| -> DockSize {
-        fn walk(node: &DockNode, registry: &std::collections::HashMap<&str, &PanelMinimum>) -> DockSize {
+        fn walk(
+            node: &DockNode,
+            registry: &std::collections::HashMap<&str, &PanelMinimum>,
+        ) -> DockSize {
             match node {
                 DockNode::Tabs(tabs) => {
-                    let lookup = |id: &String, get: fn(&PanelMinimum) -> Option<f64>, default: f64| {
-                        finite(registry.get(id.as_str()).copied().and_then(get).unwrap_or(default), default)
-                    };
+                    let lookup =
+                        |id: &String, get: fn(&PanelMinimum) -> Option<f64>, default: f64| {
+                            finite(
+                                registry
+                                    .get(id.as_str())
+                                    .copied()
+                                    .and_then(get)
+                                    .unwrap_or(default),
+                                default,
+                            )
+                        };
                     DockSize {
-                        width: tabs.panels.iter().map(|id| lookup(id, |p| p.min_width, 180.0)).fold(80.0, js_max),
-                        height: tabs.panels.iter().map(|id| lookup(id, |p| p.min_height, 100.0)).fold(60.0, js_max),
+                        width: tabs
+                            .panels
+                            .iter()
+                            .map(|id| lookup(id, |p| p.min_width, 180.0))
+                            .fold(80.0, js_max),
+                        height: tabs
+                            .panels
+                            .iter()
+                            .map(|id| lookup(id, |p| p.min_height, 100.0))
+                            .fold(60.0, js_max),
                     }
                 }
                 DockNode::Split(split) => {
                     let a = walk(&split.first, registry);
                     let b = walk(&split.second, registry);
                     match split.axis {
-                        Axis::Horizontal => DockSize { width: a.width + b.width + DOCK_GAP, height: js_max(a.height, b.height) },
-                        Axis::Vertical => DockSize { width: js_max(a.width, b.width), height: a.height + b.height + DOCK_GAP },
+                        Axis::Horizontal => DockSize {
+                            width: a.width + b.width + DOCK_GAP,
+                            height: js_max(a.height, b.height),
+                        },
+                        Axis::Vertical => DockSize {
+                            width: js_max(a.width, b.width),
+                            height: a.height + b.height + DOCK_GAP,
+                        },
                     }
                 }
             }
@@ -678,9 +844,19 @@ pub fn compute_geometry(layout: &DockLayout, registrations: &[PanelMinimum], bou
     ) {
         let split = match node {
             DockNode::Tabs(tabs) => {
-                result.groups.push(DockGroupGeometry { rect, group: tabs.clone(), floating });
+                result.groups.push(DockGroupGeometry {
+                    rect,
+                    group: tabs.clone(),
+                    floating,
+                });
                 for panel in &tabs.panels {
-                    let geometry = DockPanelGeometry { rect, group: tabs.clone(), visible: tabs.active == *panel, floating, z_index };
+                    let geometry = DockPanelGeometry {
+                        rect,
+                        group: tabs.clone(),
+                        visible: tabs.active == *panel,
+                        floating,
+                        z_index,
+                    };
                     result.panels.insert(panel.clone(), geometry);
                 }
                 return;
@@ -696,19 +872,47 @@ pub fn compute_geometry(layout: &DockLayout, registrations: &[PanelMinimum], bou
         let size = clamp(span * split.ratio, span * min_ratio, span * max_ratio);
         let (first, separator, second) = if horizontal {
             (
-                DockRect { width: size, ..rect },
-                DockRect { x: rect.x + size, width: DOCK_GAP, ..rect },
-                DockRect { x: rect.x + size + DOCK_GAP, width: span - size, ..rect },
+                DockRect {
+                    width: size,
+                    ..rect
+                },
+                DockRect {
+                    x: rect.x + size,
+                    width: DOCK_GAP,
+                    ..rect
+                },
+                DockRect {
+                    x: rect.x + size + DOCK_GAP,
+                    width: span - size,
+                    ..rect
+                },
             )
         } else {
             (
-                DockRect { height: size, ..rect },
-                DockRect { y: rect.y + size, height: DOCK_GAP, ..rect },
-                DockRect { y: rect.y + size + DOCK_GAP, height: span - size, ..rect },
+                DockRect {
+                    height: size,
+                    ..rect
+                },
+                DockRect {
+                    y: rect.y + size,
+                    height: DOCK_GAP,
+                    ..rect
+                },
+                DockRect {
+                    y: rect.y + size + DOCK_GAP,
+                    height: span - size,
+                    ..rect
+                },
             )
         };
         place(&split.first, first, floating, z_index, minimum, result);
-        result.separators.push(DockSeparator { rect: separator, node: split.clone(), span, min_ratio, max_ratio });
+        result.separators.push(DockSeparator {
+            rect: separator,
+            node: split.clone(),
+            span,
+            min_ratio,
+            max_ratio,
+        });
         place(&split.second, second, floating, z_index, minimum, result);
     }
 
@@ -728,7 +932,13 @@ pub fn compute_geometry(layout: &DockLayout, registrations: &[PanelMinimum], bou
 /// bottom dock, with named node ids.
 pub fn create_named_slot_layout(widths: NamedSlotWidths) -> DockLayout {
     fn split(id: &str, axis: Axis, ratio: f64, first: DockNode, second: DockNode) -> DockNode {
-        DockNode::Split(DockSplit { id: id.to_owned(), axis, ratio, first: Box::new(first), second: Box::new(second) })
+        DockNode::Split(DockSplit {
+            id: id.to_owned(),
+            axis,
+            ratio,
+            first: Box::new(first),
+            second: Box::new(second),
+        })
     }
     fn tabs(panel: &str, id: &str) -> DockNode {
         DockNode::Tabs(DockTabs::with_id(id, vec![panel.to_owned()]))
@@ -746,8 +956,20 @@ pub fn create_named_slot_layout(widths: NamedSlotWidths) -> DockLayout {
                 "properties-split",
                 Axis::Horizontal,
                 1.0 - widths.right_dock_width / 1000.0,
-                split("views-split", Axis::Horizontal, 0.5, tabs("view-3d", "view-3d-tabs"), tabs("view-2d", "view-2d-tabs")),
-                split("inspector-split", Axis::Vertical, 0.38, tabs("objects", "objects-tabs"), tabs("inspector", "inspector-tabs")),
+                split(
+                    "views-split",
+                    Axis::Horizontal,
+                    0.5,
+                    tabs("view-3d", "view-3d-tabs"),
+                    tabs("view-2d", "view-2d-tabs"),
+                ),
+                split(
+                    "inspector-split",
+                    Axis::Vertical,
+                    0.38,
+                    tabs("objects", "objects-tabs"),
+                    tabs("inspector", "inspector-tabs"),
+                ),
             ),
         ),
         tabs("bottom", "bottom-tabs"),
@@ -761,7 +983,11 @@ pub(crate) mod tests {
     use serde_json::json;
 
     pub(crate) fn tabs(id: &str, panels: &[&str], active: &str) -> DockNode {
-        DockNode::Tabs(DockTabs { id: id.into(), panels: panels.iter().map(|p| p.to_string()).collect(), active: active.into() })
+        DockNode::Tabs(DockTabs {
+            id: id.into(),
+            panels: panels.iter().map(|p| p.to_string()).collect(),
+            active: active.into(),
+        })
     }
 
     pub(crate) fn initial() -> DockLayout {
@@ -803,7 +1029,13 @@ pub(crate) mod tests {
         assert_eq!(root.active, "a");
         assert_eq!(layout, before);
 
-        let floating = move_panel(&tabbed, "a", None, DockPlacement::Float, Some(DockRect::new(30.0, 40.0, 300.0, 200.0)));
+        let floating = move_panel(
+            &tabbed,
+            "a",
+            None,
+            DockPlacement::Float,
+            Some(DockRect::new(30.0, 40.0, 300.0, 200.0)),
+        );
         assert_eq!(floating.floating[0].group.panels, ["a"]);
         assert_eq!(floating.floating[0].rect.x, 30.0);
 
@@ -819,7 +1051,14 @@ pub(crate) mod tests {
     fn swaps_viewports_and_keeps_unrelated_tabs() {
         let swapped = swap_panels(&initial(), "a", "b");
         let split = as_split(&swapped.root);
-        assert_eq!(as_tabs(&split.first), &DockTabs { id: "left".into(), panels: vec!["b".into()], active: "b".into() });
+        assert_eq!(
+            as_tabs(&split.first),
+            &DockTabs {
+                id: "left".into(),
+                panels: vec!["b".into()],
+                active: "b".into()
+            }
+        );
         let second = as_tabs(&split.second);
         assert_eq!(second.panels, ["a", "c"]);
         assert_eq!(second.active, "a");
@@ -833,11 +1072,25 @@ pub(crate) mod tests {
         for depth in 0..45 {
             deep = json!({ "kind": "split", "id": format!("s{depth}"), "axis": "horizontal", "ratio": 0.5, "first": deep, "second": null });
         }
-        assert_eq!(normalize_layout(&json!({ "version": 1, "root": deep, "floating": [] }), &ABC, Some(&initial)), initial);
+        assert_eq!(
+            normalize_layout(
+                &json!({ "version": 1, "root": deep, "floating": [] }),
+                &ABC,
+                Some(&initial)
+            ),
+            initial
+        );
         // A reused subtree repeats its node ids.
         let shared = serde_json::to_value(&initial.root).unwrap();
         let repeated = json!({ "kind": "split", "id": "cycle", "axis": "horizontal", "ratio": 0.5, "first": shared, "second": shared });
-        assert_eq!(normalize_layout(&json!({ "version": 1, "root": repeated, "floating": [] }), &ABC, Some(&initial)), initial);
+        assert_eq!(
+            normalize_layout(
+                &json!({ "version": 1, "root": repeated, "floating": [] }),
+                &ABC,
+                Some(&initial)
+            ),
+            initial
+        );
 
         let mut version = serde_json::to_value(&initial).unwrap();
         version["version"] = json!(99);
@@ -848,14 +1101,25 @@ pub(crate) mod tests {
 
         let rect = DockRect::new(f64::INFINITY, -400.0, f64::NAN, 9999.0);
         assert_eq!(
-            clamp_rect(rect, DockSize { width: 500.0, height: 400.0 }, DEFAULT_RECT_MINIMUM),
+            clamp_rect(
+                rect,
+                DockSize {
+                    width: 500.0,
+                    height: 400.0
+                },
+                DEFAULT_RECT_MINIMUM
+            ),
             DockRect::new(0.0, 0.0, 360.0, 400.0)
         );
     }
 
     #[test]
     fn removes_missing_registrations_and_adds_new_panels() {
-        let restored = normalize_layout(&serde_json::to_value(initial()).unwrap(), &["a", "d"], Some(&initial()));
+        let restored = normalize_layout(
+            &serde_json::to_value(initial()).unwrap(),
+            &["a", "d"],
+            Some(&initial()),
+        );
         let root = as_tabs(restored.root.as_ref().unwrap());
         assert_eq!(root.panels, ["a", "d"]);
         assert_eq!(root.active, "a");
@@ -863,11 +1127,33 @@ pub(crate) mod tests {
 
     #[test]
     fn respects_minima_and_provides_a_scrollable_minimum_canvas() {
-        let panel = |id: &str, w: f64, h: f64| PanelMinimum { id: id.into(), min_width: Some(w), min_height: Some(h) };
-        let panels = [panel("a", 200.0, 100.0), panel("b", 300.0, 100.0), panel("c", 100.0, 100.0)];
-        let geometry = compute_geometry(&resize_split(&initial(), "main", 0.01), &panels, DockSize { width: 1000.0, height: 600.0 });
+        let panel = |id: &str, w: f64, h: f64| PanelMinimum {
+            id: id.into(),
+            min_width: Some(w),
+            min_height: Some(h),
+        };
+        let panels = [
+            panel("a", 200.0, 100.0),
+            panel("b", 300.0, 100.0),
+            panel("c", 100.0, 100.0),
+        ];
+        let geometry = compute_geometry(
+            &resize_split(&initial(), "main", 0.01),
+            &panels,
+            DockSize {
+                width: 1000.0,
+                height: 600.0,
+            },
+        );
         assert_eq!(geometry.panels["a"].rect.width, 200.0);
-        let narrow = compute_geometry(&initial(), &panels, DockSize { width: 200.0, height: 80.0 });
+        let narrow = compute_geometry(
+            &initial(),
+            &panels,
+            DockSize {
+                width: 200.0,
+                height: 80.0,
+            },
+        );
         assert_eq!(narrow.width, 506.0);
         assert_eq!(narrow.panels["b"].rect.width, 300.0);
         assert_eq!(narrow.height, 100.0);
@@ -884,14 +1170,20 @@ pub(crate) mod tests {
         });
         let layout: DockLayout = serde_json::from_value(react.clone()).unwrap();
         assert_eq!(layout.root, initial().root);
-        assert_eq!(layout.floating[0].rect, DockRect::new(10.0, 20.0, 300.0, 200.0));
+        assert_eq!(
+            layout.floating[0].rect,
+            DockRect::new(10.0, 20.0, 300.0, 200.0)
+        );
         let saved = serde_json::to_value(&layout).unwrap();
         assert_eq!(saved["root"]["kind"], "split");
         assert_eq!(saved["root"]["first"]["kind"], "tabs");
         assert_eq!(saved["floating"][0]["group"]["kind"], "tabs");
         assert_eq!(saved["floating"][0]["x"], 10.0);
         assert_eq!(serde_json::from_value::<DockLayout>(saved).unwrap(), layout);
-        assert_eq!(normalize_layout(&react, &["a", "b", "c", "d"], None), layout);
+        assert_eq!(
+            normalize_layout(&react, &["a", "b", "c", "d"], None),
+            layout
+        );
     }
 
     #[test]
@@ -907,17 +1199,31 @@ pub(crate) mod tests {
 
         let edge = move_panel(&layout, "c", Some("a"), DockPlacement::Bottom, None);
         let first = as_split(&edge.root).first.as_ref();
-        let DockNode::Split(inner) = first else { panic!("expected split") };
+        let DockNode::Split(inner) = first else {
+            panic!("expected split")
+        };
         assert_eq!(inner.axis, Axis::Vertical);
         assert_eq!(as_tabs(&inner.second).panels, ["c"]);
 
-        assert_eq!(move_panel(&layout, "a", Some("missing"), DockPlacement::Center, None), layout);
-        assert_eq!(move_panel(&layout, "a", Some("a"), DockPlacement::Center, None), layout);
+        assert_eq!(
+            move_panel(&layout, "a", Some("missing"), DockPlacement::Center, None),
+            layout
+        );
+        assert_eq!(
+            move_panel(&layout, "a", Some("a"), DockPlacement::Center, None),
+            layout
+        );
         assert_eq!(resize_split(&layout, "main", f64::NAN), layout);
-        assert_eq!(as_split(&resize_split(&layout, "main", 5.0).root).ratio, 0.99);
+        assert_eq!(
+            as_split(&resize_split(&layout, "main", 5.0).root).ratio,
+            0.99
+        );
 
         let floated = move_panel(&layout, "c", None, DockPlacement::Float, None);
-        assert_eq!(floated.floating[0].rect, DockRect::new(60.0, 60.0, 420.0, 300.0));
+        assert_eq!(
+            floated.floating[0].rect,
+            DockRect::new(60.0, 60.0, 420.0, 300.0)
+        );
         let group = floated.floating[0].group.id.clone();
         let moved = update_float(&floated, &group, DockRect::new(1.0, 2.0, 3.0, 4.0));
         assert_eq!(moved.floating[0].rect, DockRect::new(1.0, 2.0, 3.0, 4.0));
@@ -933,8 +1239,15 @@ pub(crate) mod tests {
     fn falls_back_to_registered_tabs() {
         let layout = normalize_layout(&json!("nonsense"), &["a", "b", "a"], None);
         assert_eq!(layout.root, Some(tabs("default-tabs", &["a", "b"], "a")));
-        assert_eq!(normalize_layout(&Value::Null, &[] as &[&str], None), DockLayout::default());
-        let recovered = normalize_layout(&json!({ "version": 1, "root": null, "floating": [] }), &["x"], None);
+        assert_eq!(
+            normalize_layout(&Value::Null, &[] as &[&str], None),
+            DockLayout::default()
+        );
+        let recovered = normalize_layout(
+            &json!({ "version": 1, "root": null, "floating": [] }),
+            &["x"],
+            None,
+        );
         assert_eq!(as_tabs(recovered.root.as_ref().unwrap()).panels, ["x"]);
     }
 
@@ -943,8 +1256,18 @@ pub(crate) mod tests {
         let input = json!({ "version": 1, "root": { "kind": "tabs", "id": "t", "panels": ["a"], "active": "a" },
             "floating": [{ "x": -5, "y": 0, "width": 99999, "height": 50, "group": { "kind": "tabs", "id": "f", "panels": ["b"], "active": "b" } }] });
         let layout = normalize_layout(&input, &["a", "b"], None);
-        assert_eq!(layout.floating[0].rect, DockRect::new(0.0, 0.0, 16384.0, 100.0));
-        let geometry = compute_geometry(&layout, &[], DockSize { width: 800.0, height: 600.0 });
+        assert_eq!(
+            layout.floating[0].rect,
+            DockRect::new(0.0, 0.0, 16384.0, 100.0)
+        );
+        let geometry = compute_geometry(
+            &layout,
+            &[],
+            DockSize {
+                width: 800.0,
+                height: 600.0,
+            },
+        );
         assert_eq!(geometry.panels["a"].z_index, 1);
         assert!(geometry.panels["b"].floating);
         assert_eq!(geometry.panels["b"].z_index, 10);
@@ -953,14 +1276,34 @@ pub(crate) mod tests {
             "group": { "kind": "split", "id": "s", "axis": "vertical", "ratio": 0.5,
                 "first": { "kind": "tabs", "id": "x", "panels": ["a"], "active": "a" },
                 "second": { "kind": "tabs", "id": "y", "panels": ["b"], "active": "b" } } }] });
-        assert_eq!(normalize_layout(&split_group, &["a", "b"], None).root, Some(tabs("default-tabs", &["a", "b"], "a")));
+        assert_eq!(
+            normalize_layout(&split_group, &["a", "b"], None).root,
+            Some(tabs("default-tabs", &["a", "b"], "a"))
+        );
     }
 
     #[test]
     fn named_slot_layout_has_every_slot() {
         let layout = create_named_slot_layout(NamedSlotWidths::default());
-        assert_eq!(panel_ids(&layout), ["library", "view-3d", "view-2d", "objects", "inspector", "bottom"]);
-        let geometry = compute_geometry(&layout, &[], DockSize { width: 1440.0, height: 900.0 });
+        assert_eq!(
+            panel_ids(&layout),
+            [
+                "library",
+                "view-3d",
+                "view-2d",
+                "objects",
+                "inspector",
+                "bottom"
+            ]
+        );
+        let geometry = compute_geometry(
+            &layout,
+            &[],
+            DockSize {
+                width: 1440.0,
+                height: 900.0,
+            },
+        );
         assert_eq!(geometry.separators.len(), 5);
         assert!(geometry.panels.values().all(|panel| panel.visible));
     }

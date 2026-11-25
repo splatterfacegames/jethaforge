@@ -18,10 +18,19 @@ use slint::{Timer, TimerMode};
 
 use super::camera3d::{OrbitCamera, WheelDeltaMode};
 use super::gizmo::{self, GizmoDrag, GizmoOptions, Transform3D, TransformPhase};
-use super::math2d::{fit_bounds_2d, grid_2d, pan_2d, path_bounds, pick_tolerance, resize_keep_center, screen_to_world, validate_camera_2d, validate_paths, wheel_zoom_2d, world_to_screen, DEFAULT_FIT_PADDING};
-use super::pick::{pick_path, MeshScene};
-use super::render::{ExternalMesh, ExternalPath2D, Frame3D, Renderer2D, Renderer3D, Scene2D, Target};
-use super::types::{Bounds2D, Camera2D, CameraMode, MeshDescriptor, MeshTransform, PathDescriptor, Pick2D, Pick3D, Point2D, Size2D};
+use super::math2d::{
+    DEFAULT_FIT_PADDING, fit_bounds_2d, grid_2d, pan_2d, path_bounds, pick_tolerance,
+    resize_keep_center, screen_to_world, validate_camera_2d, validate_paths, wheel_zoom_2d,
+    world_to_screen,
+};
+use super::pick::{MeshScene, pick_path};
+use super::render::{
+    ExternalMesh, ExternalPath2D, Frame3D, Renderer2D, Renderer3D, Scene2D, Target,
+};
+use super::types::{
+    Bounds2D, Camera2D, CameraMode, MeshDescriptor, MeshTransform, PathDescriptor, Pick2D, Pick3D,
+    Point2D, Size2D,
+};
 use crate::gpu::GpuContext;
 
 /// Modifier keys held during a pointer event.
@@ -36,7 +45,12 @@ pub struct Modifiers {
 impl Modifiers {
     /// Decodes the Slint component's bit set (1 shift, 2 alt, 4 ctrl, 8 meta).
     pub fn from_bits(bits: i32) -> Self {
-        Self { shift: bits & 1 != 0, alt: bits & 2 != 0, ctrl: bits & 4 != 0, meta: bits & 8 != 0 }
+        Self {
+            shift: bits & 1 != 0,
+            alt: bits & 2 != 0,
+            ctrl: bits & 4 != 0,
+            meta: bits & 8 != 0,
+        }
     }
 }
 
@@ -78,11 +92,31 @@ pub enum Tool2D {
 /// the viewport.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ViewportEvent {
-    Resized { id: String, width: f64, height: f64 },
-    Pointer { id: String, kind: PointerKind, button: PointerButton, x: f64, y: f64, modifiers: Modifiers },
+    Resized {
+        id: String,
+        width: f64,
+        height: f64,
+    },
+    Pointer {
+        id: String,
+        kind: PointerKind,
+        button: PointerButton,
+        x: f64,
+        y: f64,
+        modifiers: Modifiers,
+    },
     /// Wheel deltas in pixels, DOM sign (positive scrolls down / zooms out).
-    Wheel { id: String, delta_y: f64, x: f64, y: f64, modifiers: Modifiers },
-    Command { id: String, command: String },
+    Wheel {
+        id: String,
+        delta_y: f64,
+        x: f64,
+        y: f64,
+        modifiers: Modifiers,
+    },
+    Command {
+        id: String,
+        command: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -230,7 +264,11 @@ struct Slot {
 impl Drop for HostState {
     fn drop(&mut self) {
         let address = self as *const HostState as usize;
-        let _ = CALLBACKS.try_with(|registry| registry.borrow_mut().retain(|(host, _), _| *host != address));
+        let _ = CALLBACKS.try_with(|registry| {
+            registry
+                .borrow_mut()
+                .retain(|(host, _), _| *host != address)
+        });
     }
 }
 
@@ -253,7 +291,14 @@ pub struct ViewportHost {
 impl ViewportHost {
     pub fn new(gpu: GpuContext, sink: impl ViewportSink + 'static) -> Self {
         Self {
-            state: Rc::new(RefCell::new(HostState { gpu, slots: BTreeMap::new(), sink: Box::new(sink), dirty: Vec::new(), flush: Timer::default(), last_render: BTreeMap::new() })),
+            state: Rc::new(RefCell::new(HostState {
+                gpu,
+                slots: BTreeMap::new(),
+                sink: Box::new(sink),
+                dirty: Vec::new(),
+                flush: Timer::default(),
+                last_render: BTreeMap::new(),
+            })),
         }
     }
 
@@ -287,9 +332,21 @@ impl ViewportHost {
             renderer,
             paths_dirty: true,
         };
-        self.state.borrow_mut().slots.insert(id.to_owned(), Slot { kind: Kind::Two(Box::new(state)), target: None, image: slint::Image::default() });
+        self.state.borrow_mut().slots.insert(
+            id.to_owned(),
+            Slot {
+                kind: Kind::Two(Box::new(state)),
+                target: None,
+                image: slint::Image::default(),
+            },
+        );
         self.mark(id);
-        Viewport2D { host: Rc::downgrade(&self.state), id: id.to_owned(), callbacks: Callbacks2D::default() }.registered()
+        Viewport2D {
+            host: Rc::downgrade(&self.state),
+            id: id.to_owned(),
+            callbacks: Callbacks2D::default(),
+        }
+        .registered()
     }
 
     /// Registers the 3D viewport `id` (the Slint `Viewport3D { viewport-id }`).
@@ -316,9 +373,20 @@ impl ViewportHost {
             gizmo_drag: None,
             gizmo_hover: None,
         };
-        self.state.borrow_mut().slots.insert(id.to_owned(), Slot { kind: Kind::Three(Box::new(state)), target: None, image: slint::Image::default() });
+        self.state.borrow_mut().slots.insert(
+            id.to_owned(),
+            Slot {
+                kind: Kind::Three(Box::new(state)),
+                target: None,
+                image: slint::Image::default(),
+            },
+        );
         self.mark(id);
-        Viewport3D { host: Rc::downgrade(&self.state), id: id.to_owned(), callbacks: Rc::default() }
+        Viewport3D {
+            host: Rc::downgrade(&self.state),
+            id: id.to_owned(),
+            callbacks: Rc::default(),
+        }
     }
 
     /// How long the last render of `id` took on the CPU side (recording and
@@ -339,14 +407,39 @@ impl ViewportHost {
     /// Handles input from the Slint components.
     pub fn handle(&self, event: ViewportEvent) {
         let id = match &event {
-            ViewportEvent::Resized { id, .. } | ViewportEvent::Pointer { id, .. } | ViewportEvent::Wheel { id, .. } | ViewportEvent::Command { id, .. } => id.clone(),
+            ViewportEvent::Resized { id, .. }
+            | ViewportEvent::Pointer { id, .. }
+            | ViewportEvent::Wheel { id, .. }
+            | ViewportEvent::Command { id, .. } => id.clone(),
         };
-        let callbacks = CALLBACKS.with(|registry| registry.borrow().get(&callback_key(&Rc::downgrade(&self.state), &id)).cloned());
-        let is_3d = matches!(self.state.borrow().slots.get(&id).map(|slot| &slot.kind), Some(Kind::Three(_)));
+        let callbacks = CALLBACKS.with(|registry| {
+            registry
+                .borrow()
+                .get(&callback_key(&Rc::downgrade(&self.state), &id))
+                .cloned()
+        });
+        let is_3d = matches!(
+            self.state.borrow().slots.get(&id).map(|slot| &slot.kind),
+            Some(Kind::Three(_))
+        );
         if is_3d {
-            Viewport3D { host: Rc::downgrade(&self.state), id: id.clone(), callbacks: callbacks.and_then(|callbacks| callbacks.three).unwrap_or_default() }.handle(event);
+            Viewport3D {
+                host: Rc::downgrade(&self.state),
+                id: id.clone(),
+                callbacks: callbacks
+                    .and_then(|callbacks| callbacks.three)
+                    .unwrap_or_default(),
+            }
+            .handle(event);
         } else {
-            Viewport2D { host: Rc::downgrade(&self.state), id: id.clone(), callbacks: callbacks.and_then(|callbacks| callbacks.two).unwrap_or_default() }.handle(event);
+            Viewport2D {
+                host: Rc::downgrade(&self.state),
+                id: id.clone(),
+                callbacks: callbacks
+                    .and_then(|callbacks| callbacks.two)
+                    .unwrap_or_default(),
+            }
+            .handle(event);
         }
     }
 }
@@ -375,11 +468,12 @@ fn mark(state: &Rc<RefCell<HostState>>, id: &str) {
     }
     if !host.flush.running() {
         let weak = Rc::downgrade(state);
-        host.flush.start(TimerMode::SingleShot, Duration::ZERO, move || {
-            if let Some(state) = weak.upgrade() {
-                flush(&state);
-            }
-        });
+        host.flush
+            .start(TimerMode::SingleShot, Duration::ZERO, move || {
+                if let Some(state) = weak.upgrade() {
+                    flush(&state);
+                }
+            });
     }
 }
 
@@ -393,13 +487,22 @@ fn flush(state: &Rc<RefCell<HostState>>) {
     let gpu = host.gpu.clone();
     for id in dirty {
         let started = std::time::Instant::now();
-        let Some(slot) = host.slots.get_mut(&id) else { continue };
+        let Some(slot) = host.slots.get_mut(&id) else {
+            continue;
+        };
         let size = match &slot.kind {
             Kind::Two(view) => view.size,
             Kind::Three(view) => view.size,
         };
-        let (width, height) = (((size.width * f64::from(scale)).round() as u32).max(1), ((size.height * f64::from(scale)).round() as u32).max(1));
-        if slot.target.as_ref().is_none_or(|target| target.width != width || target.height != height) {
+        let (width, height) = (
+            ((size.width * f64::from(scale)).round() as u32).max(1),
+            ((size.height * f64::from(scale)).round() as u32).max(1),
+        );
+        if slot
+            .target
+            .as_ref()
+            .is_none_or(|target| target.width != width || target.height != height)
+        {
             let target = Target::new(&gpu, width, height);
             slot.image = slint::Image::try_from(target.texture.clone()).unwrap_or_default();
             slot.target = Some(target);
@@ -429,9 +532,17 @@ fn flush(state: &Rc<RefCell<HostState>>) {
                     view.renderer.set_meshes(&view.meshes);
                     view.meshes_dirty = false;
                 }
-                view.camera.set_viewport(view.size.width as f32, view.size.height as f32);
+                view.camera
+                    .set_viewport(view.size.width as f32, view.size.height as f32);
                 let overlay = gizmo_overlay(view);
-                let frame = Frame3D { view_proj: view.camera.view_projection(), eye: view.camera.eye(), grid: view.grid, axes: view.axes, external: view.external.clone(), overlay };
+                let frame = Frame3D {
+                    view_proj: view.camera.view_projection(),
+                    eye: view.camera.eye(),
+                    grid: view.grid,
+                    axes: view.axes,
+                    external: view.external.clone(),
+                    overlay,
+                };
                 view.renderer.render(target, &view.scene, &frame);
             }
         }
@@ -445,20 +556,41 @@ fn flush(state: &Rc<RefCell<HostState>>) {
 /// The target mesh's local transform, if the gizmo has a published target.
 fn gizmo_target(view: &State3D) -> Option<(&GizmoOptions, MeshTransform)> {
     let options = view.gizmo.as_ref()?;
-    let mesh = view.meshes.iter().find(|mesh| mesh.entity_id == options.target)?;
+    let mesh = view
+        .meshes
+        .iter()
+        .find(|mesh| mesh.entity_id == options.target)?;
     Some((options, mesh.transform.unwrap_or_default()))
 }
 
 fn gizmo_overlay(view: &State3D) -> Vec<([f32; 4], Vec<[f32; 4]>)> {
-    let Some((options, transform)) = gizmo_target(view) else { return Vec::new() };
+    let Some((options, transform)) = gizmo_target(view) else {
+        return Vec::new();
+    };
     let origin = transform.position.unwrap_or(glam::Vec3::ZERO);
     let length = gizmo::handle_length(&view.camera, origin);
-    let active = view.gizmo_drag.as_ref().map(|drag| drag.axis).or(view.gizmo_hover);
+    let active = view
+        .gizmo_drag
+        .as_ref()
+        .map(|drag| drag.axis)
+        .or(view.gizmo_hover);
     (0..3)
         .map(|axis| {
-            let rgb = if active == Some(axis) { gizmo::ACTIVE_COLOR } else { gizmo::AXIS_COLORS[axis] };
-            let color = [((rgb >> 16) & 0xff) as f32 / 255.0, ((rgb >> 8) & 0xff) as f32 / 255.0, (rgb & 0xff) as f32 / 255.0, 1.0];
-            let vertices = gizmo::handle_segments(options.mode, axis, origin, length).iter().flat_map(|[a, b]| [a.extend(1.0).to_array(), b.extend(1.0).to_array()]).collect();
+            let rgb = if active == Some(axis) {
+                gizmo::ACTIVE_COLOR
+            } else {
+                gizmo::AXIS_COLORS[axis]
+            };
+            let color = [
+                ((rgb >> 16) & 0xff) as f32 / 255.0,
+                ((rgb >> 8) & 0xff) as f32 / 255.0,
+                (rgb & 0xff) as f32 / 255.0,
+                1.0,
+            ];
+            let vertices = gizmo::handle_segments(options.mode, axis, origin, length)
+                .iter()
+                .flat_map(|[a, b]| [a.extend(1.0).to_array(), b.extend(1.0).to_array()])
+                .collect();
             (color, vertices)
         })
         .collect()
@@ -511,7 +643,14 @@ struct Callbacks2D {
 
 impl Callbacks2D {
     fn new_slots() -> Self {
-        Self { pick: callback(), point: callback(), pointer_move: callback(), drag: callback(), camera: callback(), error: callback() }
+        Self {
+            pick: callback(),
+            point: callback(),
+            pointer_move: callback(),
+            drag: callback(),
+            camera: callback(),
+            error: callback(),
+        }
     }
 }
 
@@ -527,7 +666,13 @@ impl Viewport2D {
     fn registered(mut self) -> Self {
         self.callbacks = Callbacks2D::new_slots();
         let callbacks = self.callbacks.clone();
-        CALLBACKS.with(|registry| registry.borrow_mut().entry(callback_key(&self.host, &self.id)).or_default().two = Some(callbacks));
+        CALLBACKS.with(|registry| {
+            registry
+                .borrow_mut()
+                .entry(callback_key(&self.host, &self.id))
+                .or_default()
+                .two = Some(callbacks)
+        });
         self
     }
 
@@ -602,7 +747,11 @@ impl Viewport2D {
     /// (world in mm shown in cm: 10). The grid spacing given to `set_grid`
     /// and the help line are then in display units.
     pub fn set_display_units(&self, label: &str, world_per_unit: f64) {
-        let scale = if world_per_unit.is_finite() && world_per_unit > 0.0 { world_per_unit } else { 1.0 };
+        let scale = if world_per_unit.is_finite() && world_per_unit > 0.0 {
+            world_per_unit
+        } else {
+            1.0
+        };
         self.with(|state| {
             if let Some(spacing) = state.grid_spacing {
                 state.grid_spacing = Some(spacing / state.units_scale * scale);
@@ -656,14 +805,21 @@ impl Viewport2D {
     }
 
     pub fn fit_all(&self) {
-        let fit = self.with(|state| path_bounds(&state.paths).and_then(|bounds| fit_bounds_2d(&bounds, state.size, DEFAULT_FIT_PADDING).ok())).flatten();
+        let fit = self
+            .with(|state| {
+                path_bounds(&state.paths)
+                    .and_then(|bounds| fit_bounds_2d(&bounds, state.size, DEFAULT_FIT_PADDING).ok())
+            })
+            .flatten();
         if let Some(camera) = fit {
             self.apply_camera(camera);
         }
     }
 
     pub fn fit_bounds(&self, bounds: Bounds2D) {
-        if let Some(Ok(camera)) = self.with(|state| fit_bounds_2d(&bounds, state.size, DEFAULT_FIT_PADDING)) {
+        if let Some(Ok(camera)) =
+            self.with(|state| fit_bounds_2d(&bounds, state.size, DEFAULT_FIT_PADDING))
+        {
             self.apply_camera(camera);
         }
     }
@@ -708,7 +864,12 @@ impl Viewport2D {
             let screen = Point2D::new(x, y);
             let point = screen_to_world(screen, &state.camera).unwrap_or(screen);
             let hit = pick_path(&state.paths, point, pick_tolerance(state.camera.zoom));
-            Pointer2D { point, screen, hit, modifiers }
+            Pointer2D {
+                point,
+                screen,
+                hit,
+                modifiers,
+            }
         })
     }
 
@@ -732,7 +893,15 @@ impl Viewport2D {
                 self.redraw();
             }
             ViewportEvent::Wheel { delta_y, x, y, .. } => {
-                if let Some(Ok(camera)) = self.with(|state| wheel_zoom_2d(&state.camera, Point2D::new(x, y), delta_y, WheelDeltaMode::Pixel, state.size.height)) {
+                if let Some(Ok(camera)) = self.with(|state| {
+                    wheel_zoom_2d(
+                        &state.camera,
+                        Point2D::new(x, y),
+                        delta_y,
+                        WheelDeltaMode::Pixel,
+                        state.size.height,
+                    )
+                }) {
                     self.apply_camera(camera);
                 }
             }
@@ -741,8 +910,17 @@ impl Viewport2D {
                     self.fit_all();
                 }
             }
-            ViewportEvent::Pointer { kind, button, x, y, modifiers, .. } => {
-                let Some(data) = self.pointer(x, y, modifiers) else { return };
+            ViewportEvent::Pointer {
+                kind,
+                button,
+                x,
+                y,
+                modifiers,
+                ..
+            } => {
+                let Some(data) = self.pointer(x, y, modifiers) else {
+                    return;
+                };
                 match kind {
                     PointerKind::Down => {
                         let started = self.with(|state| {
@@ -750,38 +928,90 @@ impl Viewport2D {
                                 return None;
                             }
                             let pan = state.tool == Tool2D::Pan || button != PointerButton::Left;
-                            state.gesture = Some(Gesture2D { start_screen: data.screen, start_world: data.point, camera: state.camera, pan, moved: false, hit: data.hit.clone() });
+                            state.gesture = Some(Gesture2D {
+                                start_screen: data.screen,
+                                start_world: data.point,
+                                camera: state.camera,
+                                pan,
+                                moved: false,
+                                hit: data.hit.clone(),
+                            });
                             Some((pan, state.pick_on_press && state.tool == Tool2D::Select))
                         });
                         if let Some(Some((false, pick_now))) = started {
                             if pick_now {
                                 call(&self.callbacks.pick, &data.hit);
                             }
-                            call(&self.callbacks.drag, &Drag2D { pointer: data.clone(), start: data.point, phase: DragPhase::Start });
+                            call(
+                                &self.callbacks.drag,
+                                &Drag2D {
+                                    pointer: data.clone(),
+                                    start: data.point,
+                                    phase: DragPhase::Start,
+                                },
+                            );
                         }
                     }
                     PointerKind::Move => {
                         call(&self.callbacks.pointer_move, &data);
                         let update = self.with(|state| {
                             let gesture = state.gesture.as_mut()?;
-                            let (dx, dy) = (data.screen.x - gesture.start_screen.x, data.screen.y - gesture.start_screen.y);
+                            let (dx, dy) = (
+                                data.screen.x - gesture.start_screen.x,
+                                data.screen.y - gesture.start_screen.y,
+                            );
                             gesture.moved |= dx.hypot(dy) > 3.0;
-                            Some(if gesture.pan { Err(pan_2d(&gesture.camera, dx, dy)) } else { Ok((gesture.start_world, gesture.hit.clone())) })
+                            Some(if gesture.pan {
+                                Err(pan_2d(&gesture.camera, dx, dy))
+                            } else {
+                                Ok((gesture.start_world, gesture.hit.clone()))
+                            })
                         });
                         match update.flatten() {
                             Some(Err(camera)) => self.apply_camera(camera),
-                            Some(Ok((start, hit))) => call(&self.callbacks.drag, &Drag2D { pointer: Pointer2D { hit, ..data }, start, phase: DragPhase::Move }),
+                            Some(Ok((start, hit))) => call(
+                                &self.callbacks.drag,
+                                &Drag2D {
+                                    pointer: Pointer2D { hit, ..data },
+                                    start,
+                                    phase: DragPhase::Move,
+                                },
+                            ),
                             None => {}
                         }
                     }
                     PointerKind::Up | PointerKind::Cancel => {
-                        let Some(Some((gesture, tool, picked))) = self.with(|state| state.gesture.take().map(|gesture| (gesture, state.tool, state.pick_on_press))) else { return };
+                        let Some(Some((gesture, tool, picked))) = self.with(|state| {
+                            state
+                                .gesture
+                                .take()
+                                .map(|gesture| (gesture, state.tool, state.pick_on_press))
+                        }) else {
+                            return;
+                        };
                         if gesture.pan {
                             return;
                         }
                         let cancelled = kind == PointerKind::Cancel;
-                        call(&self.callbacks.drag, &Drag2D { pointer: Pointer2D { hit: gesture.hit.clone(), ..data.clone() }, start: gesture.start_world, phase: if cancelled { DragPhase::Cancel } else { DragPhase::End } });
-                        let moved = gesture.moved || (data.screen.x - gesture.start_screen.x).hypot(data.screen.y - gesture.start_screen.y) > 3.0;
+                        call(
+                            &self.callbacks.drag,
+                            &Drag2D {
+                                pointer: Pointer2D {
+                                    hit: gesture.hit.clone(),
+                                    ..data.clone()
+                                },
+                                start: gesture.start_world,
+                                phase: if cancelled {
+                                    DragPhase::Cancel
+                                } else {
+                                    DragPhase::End
+                                },
+                            },
+                        );
+                        let moved = gesture.moved
+                            || (data.screen.x - gesture.start_screen.x)
+                                .hypot(data.screen.y - gesture.start_screen.y)
+                                > 3.0;
                         if !cancelled && !moved {
                             if tool == Tool2D::Draw {
                                 call(&self.callbacks.point, &data);
@@ -833,7 +1063,13 @@ impl Viewport3D {
 
     fn register(&self) {
         let callbacks = self.callbacks.clone();
-        CALLBACKS.with(|registry| registry.borrow_mut().entry(callback_key(&self.host, &self.id)).or_default().three = Some(callbacks));
+        CALLBACKS.with(|registry| {
+            registry
+                .borrow_mut()
+                .entry(callback_key(&self.host, &self.id))
+                .or_default()
+                .three = Some(callbacks)
+        });
     }
 
     /// Replaces the meshes. Invalid meshes show the error banner.
@@ -962,20 +1198,32 @@ impl Viewport3D {
             Event(String, TransformPhase, MeshTransform),
         }
         let outcome = self.with(|state| {
-            let Some((options, transform)) = gizmo_target(state).map(|(options, transform)| (options.clone(), transform)) else { return Outcome::Ignored };
+            let Some((options, transform)) =
+                gizmo_target(state).map(|(options, transform)| (options.clone(), transform))
+            else {
+                return Outcome::Ignored;
+            };
             let origin = transform.position.unwrap_or(glam::Vec3::ZERO);
             match kind {
-                PointerKind::Down if button == PointerButton::Left && state.gizmo_drag.is_none() => match gizmo::hit(&state.camera, options.mode, origin, point) {
-                    Some(axis) => {
-                        state.gizmo_drag = Some(GizmoDrag::new(axis, point, transform));
-                        Outcome::Event(options.target.clone(), TransformPhase::Start, transform)
+                PointerKind::Down
+                    if button == PointerButton::Left && state.gizmo_drag.is_none() =>
+                {
+                    match gizmo::hit(&state.camera, options.mode, origin, point) {
+                        Some(axis) => {
+                            state.gizmo_drag = Some(GizmoDrag::new(axis, point, transform));
+                            Outcome::Event(options.target.clone(), TransformPhase::Start, transform)
+                        }
+                        None => Outcome::Ignored,
                     }
-                    None => Outcome::Ignored,
-                },
+                }
                 PointerKind::Move => match &mut state.gizmo_drag {
                     Some(drag) => {
                         let next = gizmo::dragged(&state.camera, &options, drag, point);
-                        if let Some(mesh) = state.meshes.iter_mut().find(|mesh| mesh.entity_id == options.target) {
+                        if let Some(mesh) = state
+                            .meshes
+                            .iter_mut()
+                            .find(|mesh| mesh.entity_id == options.target)
+                        {
                             mesh.transform = Some(next);
                         }
                         state.scene.set_transform(&options.target, &next);
@@ -992,7 +1240,9 @@ impl Viewport3D {
                     }
                 },
                 PointerKind::Up | PointerKind::Cancel => match state.gizmo_drag.take() {
-                    Some(_) => Outcome::Event(options.target.clone(), TransformPhase::End, transform),
+                    Some(_) => {
+                        Outcome::Event(options.target.clone(), TransformPhase::End, transform)
+                    }
                     None => Outcome::Ignored,
                 },
                 _ => Outcome::Ignored,
@@ -1021,21 +1271,27 @@ impl Viewport3D {
             if state.settle.running() {
                 return;
             }
-            state.settle.start(TimerMode::Repeated, Duration::from_millis(16), move || {
-                let view = Viewport3D { host: host.clone(), id: id.clone(), callbacks: callbacks.clone() };
-                let settling = view.with(|state| {
-                    state.camera.update();
-                    let settling = state.camera.is_settling();
-                    if !settling {
-                        state.settle.stop();
+            state
+                .settle
+                .start(TimerMode::Repeated, Duration::from_millis(16), move || {
+                    let view = Viewport3D {
+                        host: host.clone(),
+                        id: id.clone(),
+                        callbacks: callbacks.clone(),
+                    };
+                    let settling = view.with(|state| {
+                        state.camera.update();
+                        let settling = state.camera.is_settling();
+                        if !settling {
+                            state.settle.stop();
+                        }
+                        settling
+                    });
+                    view.redraw();
+                    if settling != Some(true) {
+                        view.with(|state| state.settle.stop());
                     }
-                    settling
                 });
-                view.redraw();
-                if settling != Some(true) {
-                    view.with(|state| state.settle.stop());
-                }
-            });
         });
     }
 
@@ -1044,7 +1300,9 @@ impl Viewport3D {
             ViewportEvent::Resized { width, height, .. } => {
                 let first = self.with(|state| {
                     state.size = Size2D::new(width.max(1.0), height.max(1.0));
-                    state.camera.set_viewport(state.size.width as f32, state.size.height as f32);
+                    state
+                        .camera
+                        .set_viewport(state.size.width as f32, state.size.height as f32);
                     let first = !state.sized;
                     state.sized = true;
                     first
@@ -1054,8 +1312,14 @@ impl Viewport3D {
                 }
                 self.redraw();
             }
-            ViewportEvent::Wheel { delta_y, modifiers, .. } => {
-                self.with(|state| state.camera.wheel(delta_y as f32, WheelDeltaMode::Pixel, modifiers.ctrl));
+            ViewportEvent::Wheel {
+                delta_y, modifiers, ..
+            } => {
+                self.with(|state| {
+                    state
+                        .camera
+                        .wheel(delta_y as f32, WheelDeltaMode::Pixel, modifiers.ctrl)
+                });
                 self.animate();
                 self.redraw();
             }
@@ -1064,7 +1328,9 @@ impl Viewport3D {
                 "fit-selection" => self.fit_selection(),
                 _ => {}
             },
-            ViewportEvent::Pointer { kind, button, x, y, .. } => {
+            ViewportEvent::Pointer {
+                kind, button, x, y, ..
+            } => {
                 let point = Vec2::new(x as f32, y as f32);
                 if self.gizmo_pointer(kind, button, point) {
                     return;
@@ -1087,7 +1353,12 @@ impl Viewport3D {
                                 PointerButton::Middle => state.camera.dolly_drag(delta.y),
                                 PointerButton::Other => false,
                             };
-                            state.gesture = Some((start, point, button, !super::camera3d::is_click(start, point)));
+                            state.gesture = Some((
+                                start,
+                                point,
+                                button,
+                                !super::camera3d::is_click(start, point),
+                            ));
                             Some(changed)
                         });
                         if moved == Some(Some(true)) {
@@ -1098,7 +1369,11 @@ impl Viewport3D {
                     PointerKind::Up | PointerKind::Cancel => {
                         let pick = self.with(|state| {
                             let (start, _, button, moved) = state.gesture.take()?;
-                            (kind == PointerKind::Up && button == PointerButton::Left && !moved && super::camera3d::is_click(start, point)).then(|| state.camera.pick(&state.scene, point))
+                            (kind == PointerKind::Up
+                                && button == PointerButton::Left
+                                && !moved
+                                && super::camera3d::is_click(start, point))
+                            .then(|| state.camera.pick(&state.scene, point))
                         });
                         if let Some(Some(hit)) = pick
                             && let Some(callback) = self.callbacks.pick.borrow().as_ref()

@@ -15,7 +15,7 @@ use super::math2d::grid_2d;
 use super::pick::MeshScene;
 use super::triangulate::triangulate_path;
 use super::types::{Camera2D, MeshColor, MeshDescriptor, MeshIndices, PathDescriptor, Point2D};
-use crate::gpu::{wgpu, GpuContext};
+use crate::gpu::{GpuContext, wgpu};
 
 /// The format Slint imports and the viewports render to.
 pub const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -25,7 +25,12 @@ const SAMPLES: u32 = 4;
 const DRAW_STRIDE: u64 = 256;
 
 /// The viewport background (`#161c23`).
-pub const BACKGROUND: [f32; 4] = [0x16 as f32 / 255.0, 0x1c as f32 / 255.0, 0x23 as f32 / 255.0, 1.0];
+pub const BACKGROUND: [f32; 4] = [
+    0x16 as f32 / 255.0,
+    0x1c as f32 / 255.0,
+    0x23 as f32 / 255.0,
+    1.0,
+];
 
 /// Parses `#rgb`, `#rrggbb`, `#rrggbbaa` and `rgb()/rgba()` into sRGB-encoded RGBA.
 pub fn css_color(text: &str) -> Option<[f32; 4]> {
@@ -36,16 +41,38 @@ pub fn css_color(text: &str) -> Option<[f32; 4]> {
         }
         let digit = |i: usize, len: usize| u8::from_str_radix(&hex[i..i + len], 16).ok();
         return match hex.len() {
-            3 => Some([digit(0, 1)? as f32 * 17.0 / 255.0, digit(1, 1)? as f32 * 17.0 / 255.0, digit(2, 1)? as f32 * 17.0 / 255.0, 1.0]),
+            3 => Some([
+                digit(0, 1)? as f32 * 17.0 / 255.0,
+                digit(1, 1)? as f32 * 17.0 / 255.0,
+                digit(2, 1)? as f32 * 17.0 / 255.0,
+                1.0,
+            ]),
             6 | 8 => {
-                let alpha = if hex.len() == 8 { digit(6, 2)? as f32 / 255.0 } else { 1.0 };
-                Some([digit(0, 2)? as f32 / 255.0, digit(2, 2)? as f32 / 255.0, digit(4, 2)? as f32 / 255.0, alpha])
+                let alpha = if hex.len() == 8 {
+                    digit(6, 2)? as f32 / 255.0
+                } else {
+                    1.0
+                };
+                Some([
+                    digit(0, 2)? as f32 / 255.0,
+                    digit(2, 2)? as f32 / 255.0,
+                    digit(4, 2)? as f32 / 255.0,
+                    alpha,
+                ])
             }
             _ => None,
         };
     }
-    let inner = text.strip_prefix("rgba(").or_else(|| text.strip_prefix("rgb("))?.strip_suffix(')')?;
-    let parts: Vec<f32> = inner.split([',', ' ', '/']).filter(|part| !part.is_empty()).map(|part| part.trim().parse::<f32>()).collect::<Result<_, _>>().ok()?;
+    let inner = text
+        .strip_prefix("rgba(")
+        .or_else(|| text.strip_prefix("rgb("))?
+        .strip_suffix(')')?;
+    let parts: Vec<f32> = inner
+        .split([',', ' ', '/'])
+        .filter(|part| !part.is_empty())
+        .map(|part| part.trim().parse::<f32>())
+        .collect::<Result<_, _>>()
+        .ok()?;
     match parts.as_slice() {
         [r, g, b] => Some([r / 255.0, g / 255.0, b / 255.0, 1.0]),
         [r, g, b, a] => Some([r / 255.0, g / 255.0, b / 255.0, *a]),
@@ -54,16 +81,30 @@ pub fn css_color(text: &str) -> Option<[f32; 4]> {
 }
 
 fn srgb_to_linear(value: f32) -> f32 {
-    if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 /// An sRGB colour as linear RGB (three.js `Color` from hex).
 pub fn linear(color: [f32; 4]) -> [f32; 4] {
-    [srgb_to_linear(color[0]), srgb_to_linear(color[1]), srgb_to_linear(color[2]), color[3]]
+    [
+        srgb_to_linear(color[0]),
+        srgb_to_linear(color[1]),
+        srgb_to_linear(color[2]),
+        color[3],
+    ]
 }
 
 fn hex(rgb: u32) -> [f32; 4] {
-    [((rgb >> 16) & 0xff) as f32 / 255.0, ((rgb >> 8) & 0xff) as f32 / 255.0, (rgb & 0xff) as f32 / 255.0, 1.0]
+    [
+        ((rgb >> 16) & 0xff) as f32 / 255.0,
+        ((rgb >> 8) & 0xff) as f32 / 255.0,
+        (rgb & 0xff) as f32 / 255.0,
+        1.0,
+    ]
 }
 
 /// The texture a viewport renders into, and its MSAA and depth attachments.
@@ -79,7 +120,11 @@ pub struct Target {
 impl Target {
     pub fn new(gpu: &GpuContext, width: u32, height: u32) -> Self {
         let (width, height) = (width.max(1), height.max(1));
-        let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
+        let size = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("viewport"),
             size,
@@ -89,7 +134,9 @@ impl Target {
             format: TARGET_FORMAT,
             // Slint requires TEXTURE_BINDING and RENDER_ATTACHMENT; COPY_SRC
             // allows read-back in tests and parity renders.
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         let attachment = |format, label| {
@@ -116,7 +163,11 @@ impl Target {
         }
     }
 
-    fn pass<'a>(&'a self, encoder: &'a mut wgpu::CommandEncoder, depth: bool) -> wgpu::RenderPass<'a> {
+    fn pass<'a>(
+        &'a self,
+        encoder: &'a mut wgpu::CommandEncoder,
+        depth: bool,
+    ) -> wgpu::RenderPass<'a> {
         encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("viewport"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -124,13 +175,21 @@ impl Target {
                 depth_slice: None,
                 resolve_target: Some(&self.view),
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color { r: BACKGROUND[0] as f64, g: BACKGROUND[1] as f64, b: BACKGROUND[2] as f64, a: 1.0 }),
+                    load: wgpu::LoadOp::Clear(wgpu::Color {
+                        r: BACKGROUND[0] as f64,
+                        g: BACKGROUND[1] as f64,
+                        b: BACKGROUND[2] as f64,
+                        a: 1.0,
+                    }),
                     store: wgpu::StoreOp::Discard,
                 },
             })],
             depth_stencil_attachment: depth.then_some(wgpu::RenderPassDepthStencilAttachment {
                 view: &self.depth,
-                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
                 stencil_ops: None,
             }),
             timestamp_writes: None,
@@ -148,11 +207,31 @@ impl Target {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("readback") });
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("readback"),
+            });
         encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo { texture: &self.texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-            wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: Some(self.height) } },
-            wgpu::Extent3d { width: self.width, height: self.height, depth_or_array_layers: 1 },
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: Some(self.height),
+                },
+            },
+            wgpu::Extent3d {
+                width: self.width,
+                height: self.height,
+                depth_or_array_layers: 1,
+            },
         );
         gpu.queue.submit([encoder.finish()]);
         let slice = buffer.slice(..);
@@ -176,23 +255,41 @@ fn uniform_layout(device: &wgpu::Device, dynamic: bool, label: &str) -> wgpu::Bi
         entries: &[wgpu::BindGroupLayoutEntry {
             binding: 0,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: dynamic, min_binding_size: None },
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: dynamic,
+                min_binding_size: None,
+            },
             count: None,
         }],
     })
 }
 
 fn uniform_buffer(device: &wgpu::Device, size: u64, label: &str) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
 }
 
-fn bind(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, buffer: &wgpu::Buffer, size: Option<u64>) -> wgpu::BindGroup {
+fn bind(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    buffer: &wgpu::Buffer,
+    size: Option<u64>,
+) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout,
         entries: &[wgpu::BindGroupEntry {
             binding: 0,
-            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer, offset: 0, size: size.and_then(std::num::NonZeroU64::new) }),
+            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer,
+                offset: 0,
+                size: size.and_then(std::num::NonZeroU64::new),
+            }),
         }],
     })
 }
@@ -202,7 +299,9 @@ fn vertex_buffer(gpu: &GpuContext, data: &[u8], label: &str) -> wgpu::Buffer {
     let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some(label),
         size,
-        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+        usage: wgpu::BufferUsages::VERTEX
+            | wgpu::BufferUsages::INDEX
+            | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
     let mut padded = data.to_vec();
@@ -218,7 +317,11 @@ fn bytes<T: bytemuck::Pod>(values: &[T]) -> &[u8] {
 const POSITION_LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
     array_stride: 16,
     step_mode: wgpu::VertexStepMode::Vertex,
-    attributes: &[wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 0, shader_location: 0 }],
+    attributes: &[wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x4,
+        offset: 0,
+        shader_location: 0,
+    }],
 };
 
 fn blend_state() -> Option<wgpu::BlendState> {
@@ -242,21 +345,42 @@ fn pipeline(device: &wgpu::Device, spec: PipelineSpec<'_>) -> wgpu::RenderPipeli
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(spec.label),
         layout: Some(spec.layout),
-        vertex: wgpu::VertexState { module: spec.module, entry_point: Some(spec.vertex), compilation_options: Default::default(), buffers: spec.buffers },
-        primitive: wgpu::PrimitiveState { topology: spec.topology, cull_mode: None, ..Default::default() },
+        vertex: wgpu::VertexState {
+            module: spec.module,
+            entry_point: Some(spec.vertex),
+            compilation_options: Default::default(),
+            buffers: spec.buffers,
+        },
+        primitive: wgpu::PrimitiveState {
+            topology: spec.topology,
+            cull_mode: None,
+            ..Default::default()
+        },
         depth_stencil: spec.depth.map(|write| wgpu::DepthStencilState {
             format: DEPTH_FORMAT,
             depth_write_enabled: Some(write),
-            depth_compare: Some(if spec.always { wgpu::CompareFunction::Always } else { wgpu::CompareFunction::LessEqual }),
+            depth_compare: Some(if spec.always {
+                wgpu::CompareFunction::Always
+            } else {
+                wgpu::CompareFunction::LessEqual
+            }),
             stencil: Default::default(),
             bias: Default::default(),
         }),
-        multisample: wgpu::MultisampleState { count: SAMPLES, mask: !0, alpha_to_coverage_enabled: false },
+        multisample: wgpu::MultisampleState {
+            count: SAMPLES,
+            mask: !0,
+            alpha_to_coverage_enabled: false,
+        },
         fragment: Some(wgpu::FragmentState {
             module: spec.module,
             entry_point: Some(spec.fragment),
             compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState { format: TARGET_FORMAT, blend: blend_state(), write_mask: wgpu::ColorWrites::ALL })],
+            targets: &[Some(wgpu::ColorTargetState {
+                format: TARGET_FORMAT,
+                blend: blend_state(),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
         }),
         multiview_mask: None,
         cache: None,
@@ -264,7 +388,10 @@ fn pipeline(device: &wgpu::Device, spec: PipelineSpec<'_>) -> wgpu::RenderPipeli
 }
 
 fn shader(device: &wgpu::Device) -> wgpu::ShaderModule {
-    device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("viewport shaders"), source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(include_str!("shaders.wgsl"))) })
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("viewport shaders"),
+        source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(include_str!("shaders.wgsl"))),
+    })
 }
 
 // ---- 2D -------------------------------------------------------------------
@@ -362,26 +489,102 @@ impl Renderer2D {
         let module = shader(device);
         let view_layout = uniform_layout(device, false, "view2d");
         let draw_layout = uniform_layout(device, true, "draw2d");
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("2d"), bind_group_layouts: &[Some(&view_layout), Some(&draw_layout)], immediate_size: 0 });
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("2d"),
+            bind_group_layouts: &[Some(&view_layout), Some(&draw_layout)],
+            immediate_size: 0,
+        });
         let instance_layout = |stride: u64| wgpu::VertexBufferLayout {
             array_stride: stride,
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &[
-                wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 0, shader_location: 0 },
-                wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 16, shader_location: 1 },
-                wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 32, shader_location: 2 },
+                wgpu::VertexAttribute {
+                    format: wgpu::VertexFormat::Float32x4,
+                    offset: 0,
+                    shader_location: 0,
+                },
+                wgpu::VertexAttribute {
+                    format: wgpu::VertexFormat::Float32x4,
+                    offset: 16,
+                    shader_location: 1,
+                },
+                wgpu::VertexAttribute {
+                    format: wgpu::VertexFormat::Float32x4,
+                    offset: 32,
+                    shader_location: 2,
+                },
             ],
         };
         let positions = [Some(POSITION_LAYOUT)];
         let instances = [Some(instance_layout(48))];
-        let spec = |label, vertex, fragment, buffers, topology| PipelineSpec { label, layout: &layout, module: &module, vertex, fragment, buffers, topology, depth: None, always: false };
-        let fill = pipeline(device, spec("2d fill", "fill_vs", "fill_fs", &positions, wgpu::PrimitiveTopology::TriangleList));
-        let lines = pipeline(device, spec("2d lines", "fill_vs", "fill_fs", &positions, wgpu::PrimitiveTopology::LineList));
-        let segments = pipeline(device, spec("2d segments", "segment_vs", "segment_fs", &instances, wgpu::PrimitiveTopology::TriangleList));
-        let discs = pipeline(device, spec("2d discs", "disc_vs", "disc_fs", &instances, wgpu::PrimitiveTopology::TriangleList));
-        let view_buffer = uniform_buffer(device, std::mem::size_of::<View2DUniform>() as u64, "view2d");
+        let spec = |label, vertex, fragment, buffers, topology| PipelineSpec {
+            label,
+            layout: &layout,
+            module: &module,
+            vertex,
+            fragment,
+            buffers,
+            topology,
+            depth: None,
+            always: false,
+        };
+        let fill = pipeline(
+            device,
+            spec(
+                "2d fill",
+                "fill_vs",
+                "fill_fs",
+                &positions,
+                wgpu::PrimitiveTopology::TriangleList,
+            ),
+        );
+        let lines = pipeline(
+            device,
+            spec(
+                "2d lines",
+                "fill_vs",
+                "fill_fs",
+                &positions,
+                wgpu::PrimitiveTopology::LineList,
+            ),
+        );
+        let segments = pipeline(
+            device,
+            spec(
+                "2d segments",
+                "segment_vs",
+                "segment_fs",
+                &instances,
+                wgpu::PrimitiveTopology::TriangleList,
+            ),
+        );
+        let discs = pipeline(
+            device,
+            spec(
+                "2d discs",
+                "disc_vs",
+                "disc_fs",
+                &instances,
+                wgpu::PrimitiveTopology::TriangleList,
+            ),
+        );
+        let view_buffer = uniform_buffer(
+            device,
+            std::mem::size_of::<View2DUniform>() as u64,
+            "view2d",
+        );
         let view_group = bind(device, &view_layout, &view_buffer, None);
-        Self { gpu: gpu.clone(), fill, lines, segments, discs, view_buffer, view_group, draw_layout, paths: Vec::new() }
+        Self {
+            gpu: gpu.clone(),
+            fill,
+            lines,
+            segments,
+            discs,
+            view_buffer,
+            view_group,
+            draw_layout,
+            paths: Vec::new(),
+        }
     }
 
     /// Rebuilds the GPU geometry of the paths. Call when they change; camera
@@ -391,36 +594,76 @@ impl Renderer2D {
             .iter()
             .filter(|path| path.visible)
             .map(|path| {
-                let filled = path.closed && !path.fill.as_deref().is_some_and(|fill| fill.trim() == "none");
-                let fills = filled.then(|| triangulate_path(path).ok()).flatten().and_then(|mesh| {
-                    let indices: Vec<u32> = mesh.indices.as_ref().map(|indices| indices.iter().collect()).unwrap_or_else(|| (0..(mesh.positions.len() / 3) as u32).collect());
-                    let vertices: Vec<[f32; 4]> = indices
-                        .iter()
-                        .map(|index| {
-                            let i = *index as usize * 3;
-                            [mesh.positions[i], mesh.positions[i + 1], 0.0, 1.0]
+                let filled = path.closed
+                    && !path
+                        .fill
+                        .as_deref()
+                        .is_some_and(|fill| fill.trim() == "none");
+                let fills = filled
+                    .then(|| triangulate_path(path).ok())
+                    .flatten()
+                    .and_then(|mesh| {
+                        let indices: Vec<u32> = mesh
+                            .indices
+                            .as_ref()
+                            .map(|indices| indices.iter().collect())
+                            .unwrap_or_else(|| (0..(mesh.positions.len() / 3) as u32).collect());
+                        let vertices: Vec<[f32; 4]> = indices
+                            .iter()
+                            .map(|index| {
+                                let i = *index as usize * 3;
+                                [mesh.positions[i], mesh.positions[i + 1], 0.0, 1.0]
+                            })
+                            .collect();
+                        (!vertices.is_empty()).then(|| {
+                            (
+                                vertex_buffer(&self.gpu, bytes(&vertices), "path fill"),
+                                vertices.len() as u32,
+                            )
                         })
-                        .collect();
-                    (!vertices.is_empty()).then(|| (vertex_buffer(&self.gpu, bytes(&vertices), "path fill"), vertices.len() as u32))
-                });
+                    });
                 let mut outline = Vec::new();
                 for ring in std::iter::once(&path.points).chain(path.holes.iter()) {
                     for pair in ring.windows(2) {
-                        outline.push([pair[0].x as f32, pair[0].y as f32, pair[1].x as f32, pair[1].y as f32]);
+                        outline.push([
+                            pair[0].x as f32,
+                            pair[0].y as f32,
+                            pair[1].x as f32,
+                            pair[1].y as f32,
+                        ]);
                     }
                     if path.closed && ring.len() > 2 {
                         let (last, first) = (ring[ring.len() - 1], ring[0]);
-                        outline.push([last.x as f32, last.y as f32, first.x as f32, first.y as f32]);
+                        outline.push([
+                            last.x as f32,
+                            last.y as f32,
+                            first.x as f32,
+                            first.y as f32,
+                        ]);
                     }
                 }
                 PathGeometry {
                     fills,
-                    stroked: !path.stroke.as_deref().is_some_and(|stroke| stroke.trim() == "none"),
-                    fill_color: path.fill.as_deref().and_then(css_color).unwrap_or(hex(0x263d4c)),
+                    stroked: !path
+                        .stroke
+                        .as_deref()
+                        .is_some_and(|stroke| stroke.trim() == "none"),
+                    fill_color: path
+                        .fill
+                        .as_deref()
+                        .and_then(css_color)
+                        .unwrap_or(hex(0x263d4c)),
                     outline,
-                    stroke: path.stroke.as_deref().and_then(css_color).unwrap_or(hex(0xbdcbd8)),
+                    stroke: path
+                        .stroke
+                        .as_deref()
+                        .and_then(css_color)
+                        .unwrap_or(hex(0xbdcbd8)),
                     entity_id: path.entity_id.clone(),
-                    points: path.control_points.clone().unwrap_or_else(|| path.points.clone()),
+                    points: path
+                        .control_points
+                        .clone()
+                        .unwrap_or_else(|| path.points.clone()),
                 }
             })
             .collect();
@@ -438,24 +681,41 @@ impl Renderer2D {
             size: [target.width as f32, target.height as f32],
             pad: [0.0; 2],
         };
-        self.gpu.queue.write_buffer(&self.view_buffer, 0, bytes(&[view]));
+        self.gpu
+            .queue
+            .write_buffer(&self.view_buffer, 0, bytes(&[view]));
 
         // Instances: grid lines (screen space), then each path's outline.
         let mut screen_segments = Vec::new();
         if scene.grid {
             let grid = grid_2d(camera, scene.grid_spacing);
-            let color = scene.grid_color.as_deref().and_then(css_color).unwrap_or(hex(0x303943));
-            let (width, height) = (target.width as f64 / f64::from(pixel_ratio), target.height as f64 / f64::from(pixel_ratio));
+            let color = scene
+                .grid_color
+                .as_deref()
+                .and_then(css_color)
+                .unwrap_or(hex(0x303943));
+            let (width, height) = (
+                target.width as f64 / f64::from(pixel_ratio),
+                target.height as f64 / f64::from(pixel_ratio),
+            );
             if grid.step.is_finite() && grid.step > 0.5 {
                 // The SVG pattern tile draws its top and left edges.
                 let mut x = grid.offset.x.rem_euclid(grid.step);
                 while x <= width + grid.step {
-                    screen_segments.push(Segment { ends: [x as f32, 0.0, x as f32, height as f32], color, style: [1.0, 0.0, 0.0, 0.0] });
+                    screen_segments.push(Segment {
+                        ends: [x as f32, 0.0, x as f32, height as f32],
+                        color,
+                        style: [1.0, 0.0, 0.0, 0.0],
+                    });
                     x += grid.step;
                 }
                 let mut y = grid.offset.y.rem_euclid(grid.step);
                 while y <= height + grid.step {
-                    screen_segments.push(Segment { ends: [0.0, y as f32, width as f32, y as f32], color, style: [1.0, 0.0, 0.0, 0.0] });
+                    screen_segments.push(Segment {
+                        ends: [0.0, y as f32, width as f32, y as f32],
+                        color,
+                        style: [1.0, 0.0, 0.0, 0.0],
+                    });
                     y += grid.step;
                 }
             }
@@ -467,16 +727,31 @@ impl Renderer2D {
         let mut ranges: Vec<(std::ops::Range<u32>, std::ops::Range<u32>)> = Vec::new();
         for path in &self.paths {
             let selected = scene.selected.contains(&path.entity_id);
-            let (color, width) = if selected { (hex(0x6fc8ff), 2.5) } else { (path.stroke, 1.5) };
+            let (color, width) = if selected {
+                (hex(0x6fc8ff), 2.5)
+            } else {
+                (path.stroke, 1.5)
+            };
             let segment_start = world_segments.len() as u32;
             if path.stroked || selected {
-                world_segments.extend(path.outline.iter().map(|ends| Segment { ends: *ends, color, style: [width, 1.0, 0.0, 0.0] }));
+                world_segments.extend(path.outline.iter().map(|ends| Segment {
+                    ends: *ends,
+                    color,
+                    style: [width, 1.0, 0.0, 0.0],
+                }));
             }
             let disc_start = discs.len() as u32;
             if scene.show_control_points {
-                discs.extend(path.points.iter().map(|point| Disc { center: [point.x as f32, point.y as f32, 3.0, 1.0], fill: hex(0xd9e7f1), outline: hex(0x16232d) }));
+                discs.extend(path.points.iter().map(|point| Disc {
+                    center: [point.x as f32, point.y as f32, 3.0, 1.0],
+                    fill: hex(0xd9e7f1),
+                    outline: hex(0x16232d),
+                }));
             }
-            ranges.push((segment_start..world_segments.len() as u32, disc_start..discs.len() as u32));
+            ranges.push((
+                segment_start..world_segments.len() as u32,
+                disc_start..discs.len() as u32,
+            ));
         }
         let path_segments = world_segments.len() as u32;
         let path_discs = discs.len() as u32;
@@ -484,37 +759,95 @@ impl Renderer2D {
         // segment (6px dashes, 4px gaps on screen).
         let accent = hex(0x6fc8ff);
         for pair in scene.overlay.windows(2) {
-            world_segments.push(Segment { ends: [pair[0].x as f32, pair[0].y as f32, pair[1].x as f32, pair[1].y as f32], color: accent, style: [1.5, 1.0, 0.0, 0.0] });
+            world_segments.push(Segment {
+                ends: [
+                    pair[0].x as f32,
+                    pair[0].y as f32,
+                    pair[1].x as f32,
+                    pair[1].y as f32,
+                ],
+                color: accent,
+                style: [1.5, 1.0, 0.0, 0.0],
+            });
         }
-        discs.extend(scene.overlay.iter().map(|point| Disc { center: [point.x as f32, point.y as f32, 3.0, 1.0], fill: accent, outline: hex(0x16232d) }));
+        discs.extend(scene.overlay.iter().map(|point| Disc {
+            center: [point.x as f32, point.y as f32, 3.0, 1.0],
+            fill: accent,
+            outline: hex(0x16232d),
+        }));
         if scene.overlay_closing && scene.overlay.len() > 2 && camera.zoom > 0.0 {
             let (last, first) = (scene.overlay[scene.overlay.len() - 1], scene.overlay[0]);
-            let (width, height) = (target.width as f64 / f64::from(pixel_ratio), target.height as f64 / f64::from(pixel_ratio));
-            let visible = (Point2D::new(-camera.x / camera.zoom, -camera.y / camera.zoom), Point2D::new((width - camera.x) / camera.zoom, (height - camera.y) / camera.zoom));
-            world_segments.extend(closing_dashes(last, first, camera.zoom, visible).into_iter().map(|ends| Segment { ends, color: accent, style: [1.5, 0.0, 0.0, 0.0] }));
+            let (width, height) = (
+                target.width as f64 / f64::from(pixel_ratio),
+                target.height as f64 / f64::from(pixel_ratio),
+            );
+            let visible = (
+                Point2D::new(-camera.x / camera.zoom, -camera.y / camera.zoom),
+                Point2D::new(
+                    (width - camera.x) / camera.zoom,
+                    (height - camera.y) / camera.zoom,
+                ),
+            );
+            world_segments.extend(
+                closing_dashes(last, first, camera.zoom, visible)
+                    .into_iter()
+                    .map(|ends| Segment {
+                        ends,
+                        color: accent,
+                        style: [1.5, 0.0, 0.0, 0.0],
+                    }),
+            );
         }
 
         // Per-draw uniforms: 0 screen space, 1 world space, then one per fill
         // colour and one per external primitive.
         let mut draws = vec![
-            Draw2DUniform { color: [0.0; 4], world: 0, pad: [0; 3] },
-            Draw2DUniform { color: [0.0; 4], world: 1, pad: [0; 3] },
+            Draw2DUniform {
+                color: [0.0; 4],
+                world: 0,
+                pad: [0; 3],
+            },
+            Draw2DUniform {
+                color: [0.0; 4],
+                world: 1,
+                pad: [0; 3],
+            },
         ];
         let fill_base = draws.len();
-        draws.extend(self.paths.iter().map(|path| Draw2DUniform { color: path.fill_color, world: 1, pad: [0; 3] }));
+        draws.extend(self.paths.iter().map(|path| Draw2DUniform {
+            color: path.fill_color,
+            world: 1,
+            pad: [0; 3],
+        }));
         let external_base = draws.len();
-        draws.extend(scene.external.iter().map(|external| Draw2DUniform { color: external.color, world: 1, pad: [0; 3] }));
+        draws.extend(scene.external.iter().map(|external| Draw2DUniform {
+            color: external.color,
+            world: 1,
+            pad: [0; 3],
+        }));
         let draw_buffer = uniform_buffer(device, DRAW_STRIDE * draws.len() as u64, "draw2d");
         for (index, draw) in draws.iter().enumerate() {
-            self.gpu.queue.write_buffer(&draw_buffer, DRAW_STRIDE * index as u64, bytes(&[*draw]));
+            self.gpu
+                .queue
+                .write_buffer(&draw_buffer, DRAW_STRIDE * index as u64, bytes(&[*draw]));
         }
-        let draw_group = bind(device, &self.draw_layout, &draw_buffer, Some(std::mem::size_of::<Draw2DUniform>() as u64));
+        let draw_group = bind(
+            device,
+            &self.draw_layout,
+            &draw_buffer,
+            Some(std::mem::size_of::<Draw2DUniform>() as u64),
+        );
         let offset = |index: usize| (DRAW_STRIDE * index as u64) as u32;
-        let screen_buffer = (!screen_segments.is_empty()).then(|| vertex_buffer(gpu_ref, bytes(&screen_segments), "grid"));
-        let world_buffer = (!world_segments.is_empty()).then(|| vertex_buffer(gpu_ref, bytes(&world_segments), "strokes"));
-        let disc_buffer = (!discs.is_empty()).then(|| vertex_buffer(gpu_ref, bytes(&discs), "control points"));
+        let screen_buffer = (!screen_segments.is_empty())
+            .then(|| vertex_buffer(gpu_ref, bytes(&screen_segments), "grid"));
+        let world_buffer = (!world_segments.is_empty())
+            .then(|| vertex_buffer(gpu_ref, bytes(&world_segments), "strokes"));
+        let disc_buffer =
+            (!discs.is_empty()).then(|| vertex_buffer(gpu_ref, bytes(&discs), "control points"));
 
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("viewport 2d") });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("viewport 2d"),
+        });
         {
             let mut pass = target.pass(&mut encoder, false);
             pass.set_bind_group(0, &self.view_group, &[]);
@@ -546,19 +879,29 @@ impl Renderer2D {
                 }
             }
             for (index, external) in scene.external.iter().enumerate() {
-                pass.set_pipeline(if external.topology == wgpu::PrimitiveTopology::LineList { &self.lines } else { &self.fill });
+                pass.set_pipeline(if external.topology == wgpu::PrimitiveTopology::LineList {
+                    &self.lines
+                } else {
+                    &self.fill
+                });
                 pass.set_bind_group(1, &draw_group, &[offset(external_base + index)]);
                 pass.set_vertex_buffer(0, external.vertices.slice(..));
                 pass.draw(0..external.vertex_count, 0..1);
             }
             // Anything after the paths (the overlay): its segments, then its points.
-            if let Some(buffer) = world_buffer.as_ref().filter(|_| world_segments.len() as u32 > path_segments) {
+            if let Some(buffer) = world_buffer
+                .as_ref()
+                .filter(|_| world_segments.len() as u32 > path_segments)
+            {
                 pass.set_pipeline(&self.segments);
                 pass.set_bind_group(1, &draw_group, &[offset(1)]);
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..6, path_segments..world_segments.len() as u32);
             }
-            if let Some(buffer) = disc_buffer.as_ref().filter(|_| discs.len() as u32 > path_discs) {
+            if let Some(buffer) = disc_buffer
+                .as_ref()
+                .filter(|_| discs.len() as u32 > path_discs)
+            {
                 pass.set_pipeline(&self.discs);
                 pass.set_bind_group(1, &draw_group, &[offset(1)]);
                 pass.set_vertex_buffer(0, buffer.slice(..));
@@ -595,7 +938,12 @@ struct Draw3DUniform {
 /// where the segment crosses the `visible` world rectangle (plus a dash of
 /// margin), keeping the pattern's phase from `from`. The count is bounded by
 /// the viewport, not by the segment's length on screen.
-pub(crate) fn closing_dashes(from: Point2D, to: Point2D, zoom: f64, visible: (Point2D, Point2D)) -> Vec<[f32; 4]> {
+pub(crate) fn closing_dashes(
+    from: Point2D,
+    to: Point2D,
+    zoom: f64,
+    visible: (Point2D, Point2D),
+) -> Vec<[f32; 4]> {
     let (dx, dy) = (to.x - from.x, to.y - from.y);
     let length = dx.hypot(dy);
     if !(length > 0.0 && length.is_finite() && zoom > 0.0) {
@@ -604,7 +952,20 @@ pub(crate) fn closing_dashes(from: Point2D, to: Point2D, zoom: f64, visible: (Po
     let (dash, period) = (6.0 / zoom, 10.0 / zoom);
     // The distance range along the segment inside the rectangle (Liang-Barsky).
     let (mut low, mut high) = (0.0f64, length);
-    for (start, delta, min, max) in [(from.x, dx / length, visible.0.x - period, visible.1.x + period), (from.y, dy / length, visible.0.y - period, visible.1.y + period)] {
+    for (start, delta, min, max) in [
+        (
+            from.x,
+            dx / length,
+            visible.0.x - period,
+            visible.1.x + period,
+        ),
+        (
+            from.y,
+            dy / length,
+            visible.0.y - period,
+            visible.1.y + period,
+        ),
+    ] {
         if delta.abs() < 1e-12 {
             if start < min || start > max {
                 return Vec::new();
@@ -619,7 +980,12 @@ pub(crate) fn closing_dashes(from: Point2D, to: Point2D, zoom: f64, visible: (Po
     if low >= high {
         return dashes;
     }
-    let at = |d: f64| [(from.x + dx * d / length) as f32, (from.y + dy * d / length) as f32];
+    let at = |d: f64| {
+        [
+            (from.x + dx * d / length) as f32,
+            (from.y + dy * d / length) as f32,
+        ]
+    };
     let mut t = (low / period).floor() * period;
     while t < high {
         let (a, b) = (at(t), at((t + dash).min(length)));
@@ -661,7 +1027,13 @@ pub struct ExternalMesh {
 
 impl ExternalMesh {
     /// A lit triangle mesh over `vertex_count` positions at byte `offset`.
-    pub fn new(id: impl Into<String>, positions: wgpu::Buffer, offset: u64, vertex_count: u32, generation: u64) -> Self {
+    pub fn new(
+        id: impl Into<String>,
+        positions: wgpu::Buffer,
+        offset: u64,
+        vertex_count: u32,
+        generation: u64,
+    ) -> Self {
         Self {
             id: id.into(),
             positions,
@@ -692,17 +1064,36 @@ struct StorageRange {
 type StorageKey = (u64, StorageRange, StorageRange);
 
 impl StorageRange {
-    fn new(buffer: &wgpu::Buffer, offset: u64, vertex_count: u32, limits: &wgpu::Limits) -> Option<Self> {
+    fn new(
+        buffer: &wgpu::Buffer,
+        offset: u64,
+        vertex_count: u32,
+        limits: &wgpu::Limits,
+    ) -> Option<Self> {
         let align = u64::from(limits.min_storage_buffer_offset_alignment.max(1));
         let base = offset / align * align;
-        let end = offset.checked_add(u64::from(vertex_count) * 16)?.min(buffer.size());
-        let size = end.checked_sub(base).filter(|size| *size > 0 && size % 4 == 0)?;
-        let fits = vertex_count > 0 && offset < buffer.size() && size <= limits.max_storage_buffer_binding_size;
-        fits.then_some(Self { base, size, first: ((offset - base) / 16) as u32 })
+        let end = offset
+            .checked_add(u64::from(vertex_count) * 16)?
+            .min(buffer.size());
+        let size = end
+            .checked_sub(base)
+            .filter(|size| *size > 0 && size % 4 == 0)?;
+        let fits = vertex_count > 0
+            && offset < buffer.size()
+            && size <= limits.max_storage_buffer_binding_size;
+        fits.then_some(Self {
+            base,
+            size,
+            first: ((offset - base) / 16) as u32,
+        })
     }
 
     fn binding<'a>(&self, buffer: &'a wgpu::Buffer) -> wgpu::BindingResource<'a> {
-        wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer, offset: self.base, size: std::num::NonZeroU64::new(self.size) })
+        wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+            buffer,
+            offset: self.base,
+            size: std::num::NonZeroU64::new(self.size),
+        })
     }
 }
 
@@ -719,7 +1110,12 @@ struct MeshGeometry {
 }
 
 fn to_vec4(values: &[f32]) -> Vec<[f32; 4]> {
-    values.as_chunks::<3>().0.iter().map(|v| [v[0], v[1], v[2], 1.0]).collect()
+    values
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|v| [v[0], v[1], v[2], 1.0])
+        .collect()
 }
 
 /// Area-weighted vertex normals (three.js `computeVertexNormals`).
@@ -728,8 +1124,17 @@ fn vertex_normals(positions: &[f32], indices: Option<&MeshIndices>) -> Vec<f32> 
     let mut normals = vec![0.0f32; positions.len()];
     let vertex = |i: usize| Vec3::new(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]);
     let triangles: Vec<[usize; 3]> = match indices {
-        Some(indices) => indices.iter().collect::<Vec<_>>().as_chunks::<3>().0.iter().map(|t| [t[0] as usize, t[1] as usize, t[2] as usize]).collect(),
-        None => (0..count / 3).map(|t| [t * 3, t * 3 + 1, t * 3 + 2]).collect(),
+        Some(indices) => indices
+            .iter()
+            .collect::<Vec<_>>()
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|t| [t[0] as usize, t[1] as usize, t[2] as usize])
+            .collect(),
+        None => (0..count / 3)
+            .map(|t| [t * 3, t * 3 + 1, t * 3 + 2])
+            .collect(),
     };
     for [a, b, c] in triangles {
         if a >= count || b >= count || c >= count {
@@ -775,7 +1180,8 @@ pub struct Renderer3D {
     external_lines: wgpu::RenderPipeline,
     storage_layout: wgpu::BindGroupLayout,
     /// Storage bind groups by external mesh id, with their generation.
-    storage_groups: std::cell::RefCell<std::collections::HashMap<String, (StorageKey, wgpu::BindGroup)>>,
+    storage_groups:
+        std::cell::RefCell<std::collections::HashMap<String, (StorageKey, wgpu::BindGroup)>>,
 }
 
 /// A colour and the vertex range drawn with it.
@@ -804,9 +1210,21 @@ fn helper_lines() -> (Vec<[f32; 4]>, Vec<LineRun>) {
     }
     push(&grid, hex(0x303943), &mut vertices);
     push(&center, hex(0x53616f), &mut vertices);
-    push(&[[0.0, 0.0, 0.0, 2.0, 0.0, 0.0]], hex(0xff0000), &mut vertices);
-    push(&[[0.0, 0.0, 0.0, 0.0, 2.0, 0.0]], hex(0x00ff00), &mut vertices);
-    push(&[[0.0, 0.0, 0.0, 0.0, 0.0, 2.0]], hex(0x0000ff), &mut vertices);
+    push(
+        &[[0.0, 0.0, 0.0, 2.0, 0.0, 0.0]],
+        hex(0xff0000),
+        &mut vertices,
+    );
+    push(
+        &[[0.0, 0.0, 0.0, 0.0, 2.0, 0.0]],
+        hex(0x00ff00),
+        &mut vertices,
+    );
+    push(
+        &[[0.0, 0.0, 0.0, 0.0, 0.0, 2.0]],
+        hex(0x0000ff),
+        &mut vertices,
+    );
     (vertices, runs)
 }
 
@@ -829,39 +1247,118 @@ impl Renderer3D {
         let module = shader(device);
         let camera_layout = uniform_layout(device, false, "camera3d");
         let draw_layout = uniform_layout(device, true, "draw3d");
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("3d"), bind_group_layouts: &[Some(&camera_layout), Some(&draw_layout)], immediate_size: 0 });
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("3d"),
+            bind_group_layouts: &[Some(&camera_layout), Some(&draw_layout)],
+            immediate_size: 0,
+        });
         let normal_layout = wgpu::VertexBufferLayout {
             array_stride: 16,
             step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &[wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 0, shader_location: 1 }],
+            attributes: &[wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 0,
+                shader_location: 1,
+            }],
         };
         let buffers = [Some(POSITION_LAYOUT), Some(normal_layout)];
-        let spec = |label, topology, depth| PipelineSpec { label, layout: &layout, module: &module, vertex: "mesh_vs", fragment: "mesh_fs", buffers: &buffers, topology, depth: Some(depth), always: false };
-        let lit = pipeline(device, spec("3d meshes", wgpu::PrimitiveTopology::TriangleList, true));
-        let translucent = pipeline(device, spec("3d translucent", wgpu::PrimitiveTopology::TriangleList, false));
-        let lines = pipeline(device, spec("3d lines", wgpu::PrimitiveTopology::LineList, true));
-        let overlay = pipeline(device, PipelineSpec { always: true, ..spec("3d overlay", wgpu::PrimitiveTopology::LineList, false) });
+        let spec = |label, topology, depth| PipelineSpec {
+            label,
+            layout: &layout,
+            module: &module,
+            vertex: "mesh_vs",
+            fragment: "mesh_fs",
+            buffers: &buffers,
+            topology,
+            depth: Some(depth),
+            always: false,
+        };
+        let lit = pipeline(
+            device,
+            spec("3d meshes", wgpu::PrimitiveTopology::TriangleList, true),
+        );
+        let translucent = pipeline(
+            device,
+            spec(
+                "3d translucent",
+                wgpu::PrimitiveTopology::TriangleList,
+                false,
+            ),
+        );
+        let lines = pipeline(
+            device,
+            spec("3d lines", wgpu::PrimitiveTopology::LineList, true),
+        );
+        let overlay = pipeline(
+            device,
+            PipelineSpec {
+                always: true,
+                ..spec("3d overlay", wgpu::PrimitiveTopology::LineList, false)
+            },
+        );
         let storage_entry = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::VERTEX,
-            ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None },
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
             count: None,
         };
-        let storage_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("external storage"), entries: &[storage_entry(0), storage_entry(1)] });
+        let storage_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("external storage"),
+            entries: &[storage_entry(0), storage_entry(1)],
+        });
         let external_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("3d external"),
-            bind_group_layouts: &[Some(&camera_layout), Some(&draw_layout), Some(&storage_layout)],
+            bind_group_layouts: &[
+                Some(&camera_layout),
+                Some(&draw_layout),
+                Some(&storage_layout),
+            ],
             immediate_size: 0,
         });
-        let external_spec = |label, topology, depth| PipelineSpec { label, layout: &external_layout, module: &module, vertex: "external_vs", fragment: "mesh_fs", buffers: &[], topology, depth: Some(depth), always: false };
-        let external_lit = pipeline(device, external_spec("3d external", wgpu::PrimitiveTopology::TriangleList, true));
-        let external_translucent = pipeline(device, external_spec("3d external translucent", wgpu::PrimitiveTopology::TriangleList, false));
-        let external_lines = pipeline(device, external_spec("3d external lines", wgpu::PrimitiveTopology::LineList, true));
-        let camera_buffer = uniform_buffer(device, std::mem::size_of::<Camera3DUniform>() as u64, "camera3d");
+        let external_spec = |label, topology, depth| PipelineSpec {
+            label,
+            layout: &external_layout,
+            module: &module,
+            vertex: "external_vs",
+            fragment: "mesh_fs",
+            buffers: &[],
+            topology,
+            depth: Some(depth),
+            always: false,
+        };
+        let external_lit = pipeline(
+            device,
+            external_spec("3d external", wgpu::PrimitiveTopology::TriangleList, true),
+        );
+        let external_translucent = pipeline(
+            device,
+            external_spec(
+                "3d external translucent",
+                wgpu::PrimitiveTopology::TriangleList,
+                false,
+            ),
+        );
+        let external_lines = pipeline(
+            device,
+            external_spec("3d external lines", wgpu::PrimitiveTopology::LineList, true),
+        );
+        let camera_buffer = uniform_buffer(
+            device,
+            std::mem::size_of::<Camera3DUniform>() as u64,
+            "camera3d",
+        );
         let camera_group = bind(device, &camera_layout, &camera_buffer, None);
         let (vertices, _) = helper_lines();
         let helper_buffer = vertex_buffer(gpu_ref, bytes(&vertices), "helpers");
-        let zero_normals = vertex_buffer(gpu_ref, bytes(&vec![[0.0f32; 4]; vertices.len()]), "helper normals");
+        let zero_normals = vertex_buffer(
+            gpu_ref,
+            bytes(&vec![[0.0f32; 4]; vertices.len()]),
+            "helper normals",
+        );
         Self {
             gpu: gpu.clone(),
             lit,
@@ -889,21 +1386,43 @@ impl Renderer3D {
             .iter()
             .filter(|mesh| mesh.visible && mesh.positions.len() >= 9)
             .map(|mesh| {
-                let normals = mesh.normals.clone().unwrap_or_else(|| vertex_normals(&mesh.positions, mesh.indices.as_ref()));
+                let normals = mesh
+                    .normals
+                    .clone()
+                    .unwrap_or_else(|| vertex_normals(&mesh.positions, mesh.indices.as_ref()));
                 let indices = mesh.indices.as_ref().map(|indices| {
                     let values: Vec<u32> = indices.iter().collect();
-                    (vertex_buffer(gpu_ref, bytes(&values), "mesh indices"), values.len() as u32)
+                    (
+                        vertex_buffer(gpu_ref, bytes(&values), "mesh indices"),
+                        values.len() as u32,
+                    )
                 });
                 let edges = mesh.wireframe.then(|| {
-                    let triangles: Vec<u32> = mesh.indices.as_ref().map(|indices| indices.iter().collect()).unwrap_or_else(|| (0..(mesh.positions.len() / 3) as u32).collect());
-                    let lines: Vec<u32> = triangles.as_chunks::<3>().0.iter().flat_map(|t| [t[0], t[1], t[1], t[2], t[2], t[0]]).collect();
-                    (vertex_buffer(gpu_ref, bytes(&lines), "mesh edges"), lines.len() as u32)
+                    let triangles: Vec<u32> = mesh
+                        .indices
+                        .as_ref()
+                        .map(|indices| indices.iter().collect())
+                        .unwrap_or_else(|| (0..(mesh.positions.len() / 3) as u32).collect());
+                    let lines: Vec<u32> = triangles
+                        .as_chunks::<3>()
+                        .0
+                        .iter()
+                        .flat_map(|t| [t[0], t[1], t[1], t[2], t[2], t[0]])
+                        .collect();
+                    (
+                        vertex_buffer(gpu_ref, bytes(&lines), "mesh edges"),
+                        lines.len() as u32,
+                    )
                 });
                 let mut color = mesh_color(mesh.color.as_ref());
                 color[3] = mesh.opacity.unwrap_or(1.0);
                 MeshGeometry {
                     entity_id: mesh.entity_id.clone(),
-                    positions: vertex_buffer(gpu_ref, bytes(&to_vec4(&mesh.positions)), "mesh positions"),
+                    positions: vertex_buffer(
+                        gpu_ref,
+                        bytes(&to_vec4(&mesh.positions)),
+                        "mesh positions",
+                    ),
                     normals: vertex_buffer(gpu_ref, bytes(&to_vec4(&normals)), "mesh normals"),
                     vertex_count: (mesh.positions.len() / 3) as u32,
                     indices,
@@ -918,8 +1437,13 @@ impl Renderer3D {
 
     pub fn render(&self, target: &Target, scene: &MeshScene, frame: &Frame3D) {
         let device = &self.gpu.device;
-        let camera = Camera3DUniform { view_proj: frame.view_proj.to_cols_array_2d(), eye: frame.eye.extend(1.0).to_array() };
-        self.gpu.queue.write_buffer(&self.camera_buffer, 0, bytes(&[camera]));
+        let camera = Camera3DUniform {
+            view_proj: frame.view_proj.to_cols_array_2d(),
+            eye: frame.eye.extend(1.0).to_array(),
+        };
+        self.gpu
+            .queue
+            .write_buffer(&self.camera_buffer, 0, bytes(&[camera]));
 
         struct Draw<'a> {
             uniform: Draw3DUniform,
@@ -943,13 +1467,24 @@ impl Renderer3D {
         let (_, runs) = helper_lines();
         for (index, (color, range)) in runs.into_iter().enumerate() {
             if (index < 2 && frame.grid) || (index >= 2 && frame.axes) {
-                draws.push(Draw { uniform: unlit(color), positions: &self.helpers.0, normals: &self.helpers.2, range, indices: None, kind: 2, storage: None });
+                draws.push(Draw {
+                    uniform: unlit(color),
+                    positions: &self.helpers.0,
+                    normals: &self.helpers.2,
+                    range,
+                    indices: None,
+                    kind: 2,
+                    storage: None,
+                });
             }
         }
         let emissive = linear(hex(0x225588)).map(|c| c * 0.7);
         for mesh in &self.meshes {
             let selected = scene.is_selected(&mesh.entity_id);
-            for model in scene.world_matrices(&mesh.entity_id).unwrap_or_else(|| vec![Mat4::IDENTITY]) {
+            for model in scene
+                .world_matrices(&mesh.entity_id)
+                .unwrap_or_else(|| vec![Mat4::IDENTITY])
+            {
                 let uniform = Draw3DUniform {
                     model: model.to_cols_array_2d(),
                     normal_matrix: model.inverse().transpose().to_cols_array_2d(),
@@ -961,14 +1496,38 @@ impl Renderer3D {
                 };
                 if mesh.wireframe {
                     if let Some((edges, count)) = &mesh.edges {
-                        draws.push(Draw { uniform, positions: &mesh.positions, normals: &mesh.normals, range: 0..*count, indices: Some((edges, wgpu::IndexFormat::Uint32)), kind: 2, storage: None });
+                        draws.push(Draw {
+                            uniform,
+                            positions: &mesh.positions,
+                            normals: &mesh.normals,
+                            range: 0..*count,
+                            indices: Some((edges, wgpu::IndexFormat::Uint32)),
+                            kind: 2,
+                            storage: None,
+                        });
                     }
                     continue;
                 }
                 let kind = if mesh.color[3] < 1.0 { 1 } else { 0 };
                 match &mesh.indices {
-                    Some((buffer, count)) => draws.push(Draw { uniform, positions: &mesh.positions, normals: &mesh.normals, range: 0..*count, indices: Some((buffer, wgpu::IndexFormat::Uint32)), kind, storage: None }),
-                    None => draws.push(Draw { uniform, positions: &mesh.positions, normals: &mesh.normals, range: 0..mesh.vertex_count, indices: None, kind, storage: None }),
+                    Some((buffer, count)) => draws.push(Draw {
+                        uniform,
+                        positions: &mesh.positions,
+                        normals: &mesh.normals,
+                        range: 0..*count,
+                        indices: Some((buffer, wgpu::IndexFormat::Uint32)),
+                        kind,
+                        storage: None,
+                    }),
+                    None => draws.push(Draw {
+                        uniform,
+                        positions: &mesh.positions,
+                        normals: &mesh.normals,
+                        range: 0..mesh.vertex_count,
+                        indices: None,
+                        kind,
+                        storage: None,
+                    }),
                 }
             }
         }
@@ -979,26 +1538,45 @@ impl Renderer3D {
             for external in &frame.external {
                 let lit = external.topology != wgpu::PrimitiveTopology::LineList;
                 // Bind just the selected ranges, from an aligned base.
-                let positions = StorageRange::new(&external.positions, external.offset, external.vertex_count, &limits);
+                let positions = StorageRange::new(
+                    &external.positions,
+                    external.offset,
+                    external.vertex_count,
+                    &limits,
+                );
                 let normals = match &external.normals {
-                    Some((buffer, offset)) => StorageRange::new(buffer, *offset, external.vertex_count, &limits),
+                    Some((buffer, offset)) => {
+                        StorageRange::new(buffer, *offset, external.vertex_count, &limits)
+                    }
                     None => positions,
                 };
                 let (Some(positions), Some(normals)) = (positions, normals) else {
-                    eprintln!("external mesh {}: its range is empty, outside its buffer or larger than max_storage_buffer_binding_size", external.id);
+                    eprintln!(
+                        "external mesh {}: its range is empty, outside its buffer or larger than max_storage_buffer_binding_size",
+                        external.id
+                    );
                     continue;
                 };
                 let key = (external.generation, positions, normals);
                 let group = match cache.get(&external.id) {
                     Some((cached, group)) if *cached == key => group.clone(),
                     _ => {
-                        let normal_buffer = external.normals.as_ref().map_or(&external.positions, |(buffer, _)| buffer);
+                        let normal_buffer = external
+                            .normals
+                            .as_ref()
+                            .map_or(&external.positions, |(buffer, _)| buffer);
                         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                             label: Some("external mesh"),
                             layout: &self.storage_layout,
                             entries: &[
-                                wgpu::BindGroupEntry { binding: 0, resource: positions.binding(&external.positions) },
-                                wgpu::BindGroupEntry { binding: 1, resource: normals.binding(normal_buffer) },
+                                wgpu::BindGroupEntry {
+                                    binding: 0,
+                                    resource: positions.binding(&external.positions),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 1,
+                                    resource: normals.binding(normal_buffer),
+                                },
                             ],
                         });
                         cache.insert(external.id.clone(), (key, group.clone()));
@@ -1010,7 +1588,12 @@ impl Renderer3D {
                     normal_matrix: external.transform.inverse().transpose().to_cols_array_2d(),
                     color: linear(external.color),
                     emissive: [0.0; 4],
-                    flags: [if lit { 1.0 } else { 0.0 }, if external.normals.is_some() { 1.0 } else { 0.0 }, 0.0, 0.0],
+                    flags: [
+                        if lit { 1.0 } else { 0.0 },
+                        if external.normals.is_some() { 1.0 } else { 0.0 },
+                        0.0,
+                        0.0,
+                    ],
                     extra: [
                         positions.first,
                         normals.first,
@@ -1018,23 +1601,56 @@ impl Renderer3D {
                         u32::from(external.preview),
                     ],
                 };
-                let kind = if !lit { 2 } else if external.color[3] < 1.0 { 1 } else { 0 };
+                let kind = if !lit {
+                    2
+                } else if external.color[3] < 1.0 {
+                    1
+                } else {
+                    0
+                };
                 let (range, indices) = match &external.indices {
                     Some((buffer, format, count)) => (0..*count, Some((buffer, *format))),
                     None => (0..external.vertex_count, None),
                 };
-                draws.push(Draw { uniform, positions: &external.positions, normals: &external.positions, range, indices, kind, storage: Some(group) });
+                draws.push(Draw {
+                    uniform,
+                    positions: &external.positions,
+                    normals: &external.positions,
+                    range,
+                    indices,
+                    kind,
+                    storage: Some(group),
+                });
             }
         }
         // Overlay lines (the gizmo) go last, over everything.
-        let overlay_vertices: Vec<[f32; 4]> = frame.overlay.iter().flat_map(|(_, vertices)| vertices.iter().copied()).collect();
-        let overlay_buffer = (!overlay_vertices.is_empty()).then(|| vertex_buffer(&self.gpu, bytes(&overlay_vertices), "overlay"));
-        let overlay_normals = (!overlay_vertices.is_empty()).then(|| vertex_buffer(&self.gpu, bytes(&vec![[0.0f32; 4]; overlay_vertices.len()]), "overlay normals"));
+        let overlay_vertices: Vec<[f32; 4]> = frame
+            .overlay
+            .iter()
+            .flat_map(|(_, vertices)| vertices.iter().copied())
+            .collect();
+        let overlay_buffer = (!overlay_vertices.is_empty())
+            .then(|| vertex_buffer(&self.gpu, bytes(&overlay_vertices), "overlay"));
+        let overlay_normals = (!overlay_vertices.is_empty()).then(|| {
+            vertex_buffer(
+                &self.gpu,
+                bytes(&vec![[0.0f32; 4]; overlay_vertices.len()]),
+                "overlay normals",
+            )
+        });
         if let (Some(buffer), Some(normals)) = (&overlay_buffer, &overlay_normals) {
             let mut start = 0u32;
             for (color, vertices) in &frame.overlay {
                 let end = start + vertices.len() as u32;
-                draws.push(Draw { uniform: unlit(*color), positions: buffer, normals, range: start..end, indices: None, kind: 3, storage: None });
+                draws.push(Draw {
+                    uniform: unlit(*color),
+                    positions: buffer,
+                    normals,
+                    range: start..end,
+                    indices: None,
+                    kind: 3,
+                    storage: None,
+                });
                 start = end;
             }
         }
@@ -1042,7 +1658,11 @@ impl Renderer3D {
         // transparent objects last), then the overlay.
         // Translucent surfaces back to front (by distance of their origin).
         let distance = |draw: &Draw<'_>| {
-            let origin = Vec3::new(draw.uniform.model[3][0], draw.uniform.model[3][1], draw.uniform.model[3][2]);
+            let origin = Vec3::new(
+                draw.uniform.model[3][0],
+                draw.uniform.model[3][1],
+                draw.uniform.model[3][2],
+            );
             -origin.distance(frame.eye)
         };
         draws.sort_by(|a, b| {
@@ -1052,15 +1672,32 @@ impl Renderer3D {
                 1 => 2,
                 _ => 3,
             };
-            rank(a.kind).cmp(&rank(b.kind)).then_with(|| if a.kind == 1 && b.kind == 1 { distance(a).total_cmp(&distance(b)) } else { std::cmp::Ordering::Equal })
+            rank(a.kind).cmp(&rank(b.kind)).then_with(|| {
+                if a.kind == 1 && b.kind == 1 {
+                    distance(a).total_cmp(&distance(b))
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            })
         });
         let draw_buffer = uniform_buffer(device, DRAW_STRIDE * draws.len().max(1) as u64, "draw3d");
         for (index, draw) in draws.iter().enumerate() {
-            self.gpu.queue.write_buffer(&draw_buffer, DRAW_STRIDE * index as u64, bytes(&[draw.uniform]));
+            self.gpu.queue.write_buffer(
+                &draw_buffer,
+                DRAW_STRIDE * index as u64,
+                bytes(&[draw.uniform]),
+            );
         }
-        let draw_group = bind(device, &self.draw_layout, &draw_buffer, Some(std::mem::size_of::<Draw3DUniform>() as u64));
+        let draw_group = bind(
+            device,
+            &self.draw_layout,
+            &draw_buffer,
+            Some(std::mem::size_of::<Draw3DUniform>() as u64),
+        );
 
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("viewport 3d") });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("viewport 3d"),
+        });
         {
             let mut pass = target.pass(&mut encoder, true);
             pass.set_bind_group(0, &self.camera_group, &[]);
@@ -1107,8 +1744,19 @@ mod tests {
     #[test]
     fn parses_css_colours() {
         assert_eq!(css_color("#fff"), Some([1.0, 1.0, 1.0, 1.0]));
-        assert_eq!(css_color("#263d4c"), Some([0x26 as f32 / 255.0, 0x3d as f32 / 255.0, 0x4c as f32 / 255.0, 1.0]));
-        assert_eq!(css_color("rgba(255, 0, 0, 0.5)"), Some([1.0, 0.0, 0.0, 0.5]));
+        assert_eq!(
+            css_color("#263d4c"),
+            Some([
+                0x26 as f32 / 255.0,
+                0x3d as f32 / 255.0,
+                0x4c as f32 / 255.0,
+                1.0
+            ])
+        );
+        assert_eq!(
+            css_color("rgba(255, 0, 0, 0.5)"),
+            Some([1.0, 0.0, 0.0, 0.5])
+        );
         assert_eq!(css_color("tomato"), None);
     }
 

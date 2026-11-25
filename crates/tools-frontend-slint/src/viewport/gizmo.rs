@@ -32,7 +32,12 @@ pub struct GizmoOptions {
 
 impl GizmoOptions {
     pub fn new(target: impl Into<String>, mode: GizmoMode) -> Self {
-        Self { target: target.into(), mode, snap_translation: None, snap_rotation_degrees: None }
+        Self {
+            target: target.into(),
+            mode,
+            snap_translation: None,
+            snap_rotation_degrees: None,
+        }
     }
 }
 
@@ -62,13 +67,27 @@ pub(crate) const ACTIVE_COLOR: u32 = 0xffff00;
 
 /// World length of a handle at `origin` (constant size on screen).
 pub(crate) fn handle_length(camera: &OrbitCamera, origin: Vec3) -> f32 {
-    let (Some(a), Some(b)) = (camera.world_to_screen(origin), camera.world_to_screen(origin + camera.right())) else { return 1.0 };
+    let (Some(a), Some(b)) = (
+        camera.world_to_screen(origin),
+        camera.world_to_screen(origin + camera.right()),
+    ) else {
+        return 1.0;
+    };
     let per_unit = a.distance(b);
-    if per_unit > 1e-6 { HANDLE_PX / per_unit } else { 1.0 }
+    if per_unit > 1e-6 {
+        HANDLE_PX / per_unit
+    } else {
+        1.0
+    }
 }
 
 /// World-space line segments of the handle for `axis`.
-pub(crate) fn handle_segments(mode: GizmoMode, axis: usize, origin: Vec3, length: f32) -> Vec<[Vec3; 2]> {
+pub(crate) fn handle_segments(
+    mode: GizmoMode,
+    axis: usize,
+    origin: Vec3,
+    length: f32,
+) -> Vec<[Vec3; 2]> {
     let direction = AXES[axis];
     match mode {
         GizmoMode::Translate => {
@@ -92,18 +111,33 @@ pub(crate) fn handle_segments(mode: GizmoMode, axis: usize, origin: Vec3, length
 
 fn distance_to_segment(point: Vec2, a: Vec2, b: Vec2) -> f32 {
     let ab = b - a;
-    let t = if ab.length_squared() > 0.0 { ((point - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if ab.length_squared() > 0.0 {
+        ((point - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     point.distance(a + ab * t)
 }
 
 /// The handle under `pointer`, if any.
-pub(crate) fn hit(camera: &OrbitCamera, mode: GizmoMode, origin: Vec3, pointer: Vec2) -> Option<usize> {
+pub(crate) fn hit(
+    camera: &OrbitCamera,
+    mode: GizmoMode,
+    origin: Vec3,
+    pointer: Vec2,
+) -> Option<usize> {
     let length = handle_length(camera, origin);
     (0..3)
         .filter_map(|axis| {
             let distance = handle_segments(mode, axis, origin, length)
                 .iter()
-                .filter_map(|[a, b]| Some(distance_to_segment(pointer, camera.world_to_screen(*a)?, camera.world_to_screen(*b)?)))
+                .filter_map(|[a, b]| {
+                    Some(distance_to_segment(
+                        pointer,
+                        camera.world_to_screen(*a)?,
+                        camera.world_to_screen(*b)?,
+                    ))
+                })
                 .fold(f32::INFINITY, f32::min);
             (distance <= GRAB_PX).then_some((axis, distance))
         })
@@ -126,7 +160,13 @@ pub(crate) struct GizmoDrag {
 
 impl GizmoDrag {
     pub fn new(axis: usize, pointer: Vec2, start: MeshTransform) -> Self {
-        Self { axis, start_pointer: pointer, start, last_pointer: pointer, turned: 0.0 }
+        Self {
+            axis,
+            start_pointer: pointer,
+            start,
+            last_pointer: pointer,
+            turned: 0.0,
+        }
     }
 }
 
@@ -134,7 +174,11 @@ impl GizmoDrag {
 fn wrap_angle(angle: f32) -> f32 {
     use std::f32::consts::{PI, TAU};
     let wrapped = (angle + PI).rem_euclid(TAU) - PI;
-    if wrapped <= -PI { wrapped + TAU } else { wrapped }
+    if wrapped <= -PI {
+        wrapped + TAU
+    } else {
+        wrapped
+    }
 }
 
 fn snap(value: f32, step: Option<f32>) -> f32 {
@@ -145,20 +189,36 @@ fn snap(value: f32, step: Option<f32>) -> f32 {
 }
 
 /// The transform for the pointer at `pointer` during `drag`.
-pub(crate) fn dragged(camera: &OrbitCamera, options: &GizmoOptions, drag: &mut GizmoDrag, pointer: Vec2) -> MeshTransform {
+pub(crate) fn dragged(
+    camera: &OrbitCamera,
+    options: &GizmoOptions,
+    drag: &mut GizmoDrag,
+    pointer: Vec2,
+) -> MeshTransform {
     let position = drag.start.position.unwrap_or(Vec3::ZERO);
     let rotation = drag.start.rotation.unwrap_or(Vec3::ZERO);
     let axis = AXES[drag.axis];
-    let mut result = MeshTransform { position: Some(position), rotation: Some(rotation), scale: Some(drag.start.scale.unwrap_or(Vec3::ONE)) };
+    let mut result = MeshTransform {
+        position: Some(position),
+        rotation: Some(rotation),
+        scale: Some(drag.start.scale.unwrap_or(Vec3::ONE)),
+    };
     let length = handle_length(camera, position);
-    let (Some(center), Some(tip)) = (camera.world_to_screen(position), camera.world_to_screen(position + axis * length)) else { return result };
+    let (Some(center), Some(tip)) = (
+        camera.world_to_screen(position),
+        camera.world_to_screen(position + axis * length),
+    ) else {
+        return result;
+    };
     match options.mode {
         GizmoMode::Translate => {
             let screen_axis = tip - center;
             if screen_axis.length_squared() < 1e-6 {
                 return result;
             }
-            let along = (pointer - drag.start_pointer).dot(screen_axis) / screen_axis.length_squared() * length;
+            let along = (pointer - drag.start_pointer).dot(screen_axis)
+                / screen_axis.length_squared()
+                * length;
             let mut moved = position + axis * along;
             moved[drag.axis] = snap(moved[drag.axis], options.snap_translation);
             result.position = Some(moved);
@@ -188,10 +248,14 @@ pub(crate) fn dragged(camera: &OrbitCamera, options: &GizmoOptions, drag: &mut G
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::viewport::types::{quat_from_euler_xyz, CameraMode};
+    use crate::viewport::types::{CameraMode, quat_from_euler_xyz};
 
     fn camera() -> OrbitCamera {
-        let mut camera = OrbitCamera::looking_at(CameraMode::Perspective, Vec3::new(0.0, 0.0, 10.0), Vec3::ZERO);
+        let mut camera = OrbitCamera::looking_at(
+            CameraMode::Perspective,
+            Vec3::new(0.0, 0.0, 10.0),
+            Vec3::ZERO,
+        );
         camera.set_viewport(400.0, 300.0);
         camera
     }
@@ -200,7 +264,10 @@ mod tests {
     fn euler_order_round_trips_with_the_mesh_convention() {
         let rotation = Vec3::new(0.3, -0.7, 1.1);
         let (x, y, z) = quat_from_euler_xyz(rotation).to_euler(EulerRot::XYZ);
-        assert!((Vec3::new(x, y, z) - rotation).length() < 1e-5, "{x} {y} {z}");
+        assert!(
+            (Vec3::new(x, y, z) - rotation).length() < 1e-5,
+            "{x} {y} {z}"
+        );
     }
 
     #[test]
@@ -211,8 +278,24 @@ mod tests {
         let center = camera.world_to_screen(Vec3::ZERO).unwrap();
         assert!((tip.distance(center) - HANDLE_PX).abs() < 0.5);
         // Halfway along the X arrow grabs X; empty space grabs nothing.
-        assert_eq!(hit(&camera, GizmoMode::Translate, Vec3::ZERO, center.lerp(tip, 0.5)), Some(0));
-        assert_eq!(hit(&camera, GizmoMode::Translate, Vec3::ZERO, center + Vec2::new(-60.0, 60.0)), None);
+        assert_eq!(
+            hit(
+                &camera,
+                GizmoMode::Translate,
+                Vec3::ZERO,
+                center.lerp(tip, 0.5)
+            ),
+            Some(0)
+        );
+        assert_eq!(
+            hit(
+                &camera,
+                GizmoMode::Translate,
+                Vec3::ZERO,
+                center + Vec2::new(-60.0, 60.0)
+            ),
+            None
+        );
     }
 
     #[test]
@@ -223,10 +306,27 @@ mod tests {
         let mut options = GizmoOptions::new("box", GizmoMode::Translate);
         // Moving the pointer a full handle length moves one handle length in X.
         let length = handle_length(&camera, Vec3::ZERO);
-        let moved = dragged(&camera, &options, &mut drag, center + Vec2::new(HANDLE_PX, 7.0)).position.unwrap();
-        assert!((moved.x - length).abs() < 1e-3 && moved.y.abs() < 1e-6 && moved.z.abs() < 1e-6, "{moved}");
+        let moved = dragged(
+            &camera,
+            &options,
+            &mut drag,
+            center + Vec2::new(HANDLE_PX, 7.0),
+        )
+        .position
+        .unwrap();
+        assert!(
+            (moved.x - length).abs() < 1e-3 && moved.y.abs() < 1e-6 && moved.z.abs() < 1e-6,
+            "{moved}"
+        );
         options.snap_translation = Some(0.5);
-        let snapped = dragged(&camera, &options, &mut drag, center + Vec2::new(HANDLE_PX, 0.0)).position.unwrap();
+        let snapped = dragged(
+            &camera,
+            &options,
+            &mut drag,
+            center + Vec2::new(HANDLE_PX, 0.0),
+        )
+        .position
+        .unwrap();
         assert!((snapped.x / 0.5).fract().abs() < 1e-6);
     }
 
@@ -238,8 +338,13 @@ mod tests {
         let mut options = GizmoOptions::new("box", GizmoMode::Rotate);
         options.snap_rotation_degrees = Some(15.0);
         // A quarter turn counter-clockwise on screen, about +Z (which faces the camera).
-        let rotation = dragged(&camera, &options, &mut drag, center + Vec2::new(0.0, -60.0)).rotation.unwrap();
-        assert!((rotation.z - std::f32::consts::FRAC_PI_2).abs() < 1e-4, "{rotation}");
+        let rotation = dragged(&camera, &options, &mut drag, center + Vec2::new(0.0, -60.0))
+            .rotation
+            .unwrap();
+        assert!(
+            (rotation.z - std::f32::consts::FRAC_PI_2).abs() < 1e-4,
+            "{rotation}"
+        );
         assert!(rotation.x.abs() < 1e-5 && rotation.y.abs() < 1e-5);
     }
 
@@ -251,15 +356,25 @@ mod tests {
         options.snap_rotation_degrees = Some(25.0);
         // About 2 degrees across the -x ray: snaps to no rotation, not 10 degrees.
         let mut drag = GizmoDrag::new(2, center + Vec2::new(-60.0, -1.0), MeshTransform::default());
-        let rotation = dragged(&camera, &options, &mut drag, center + Vec2::new(-60.0, 1.0)).rotation.unwrap();
+        let rotation = dragged(&camera, &options, &mut drag, center + Vec2::new(-60.0, 1.0))
+            .rotation
+            .unwrap();
         assert!(rotation.length() < 1e-5, "{rotation}");
         // Past half a turn keeps turning: three quarters counter-clockwise
         // is 270 degrees about +Z.
         options.snap_rotation_degrees = None;
         let mut drag = GizmoDrag::new(2, center + Vec2::new(60.0, 0.0), MeshTransform::default());
-        for step in [Vec2::new(0.0, -60.0), Vec2::new(-60.0, 0.0), Vec2::new(0.0, 60.0)] {
+        for step in [
+            Vec2::new(0.0, -60.0),
+            Vec2::new(-60.0, 0.0),
+            Vec2::new(0.0, 60.0),
+        ] {
             dragged(&camera, &options, &mut drag, center + step);
         }
-        assert!((drag.turned + 1.5 * std::f32::consts::PI).abs() < 1e-4, "{}", drag.turned);
+        assert!(
+            (drag.turned + 1.5 * std::f32::consts::PI).abs() < 1e-4,
+            "{}",
+            drag.turned
+        );
     }
 }

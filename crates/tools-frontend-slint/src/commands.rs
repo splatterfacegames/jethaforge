@@ -55,7 +55,20 @@ impl fmt::Debug for Action {
 
 impl Action {
     pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
-        Self { id: id.into(), label: label.into(), aliases: Vec::new(), shortcut: None, group: None, disabled: false, disabled_reason: None, on_invoke: None, availability: None, pressed: false, checkable: false, pressed_check: None }
+        Self {
+            id: id.into(),
+            label: label.into(),
+            aliases: Vec::new(),
+            shortcut: None,
+            group: None,
+            disabled: false,
+            disabled_reason: None,
+            on_invoke: None,
+            availability: None,
+            pressed: false,
+            checkable: false,
+            pressed_check: None,
+        }
     }
 
     pub fn aliases<I: IntoIterator<Item = S>, S: Into<String>>(mut self, aliases: I) -> Self {
@@ -107,12 +120,18 @@ impl Action {
     }
 
     pub fn is_pressed(&self) -> bool {
-        self.pressed_check.as_ref().map_or(self.pressed, |check| check())
+        self.pressed_check
+            .as_ref()
+            .map_or(self.pressed, |check| check())
     }
 
     /// Disabled now: statically, or by its availability check.
     pub fn is_disabled(&self) -> bool {
-        self.disabled || self.availability.as_ref().is_some_and(|check| check().is_some())
+        self.disabled
+            || self
+                .availability
+                .as_ref()
+                .is_some_and(|check| check().is_some())
     }
 
     /// Why the action is disabled now, if it says.
@@ -141,34 +160,60 @@ impl Action {
 }
 
 /// The palette filter: trimmed, case-insensitive substring of the label or any alias.
-pub fn action_matches<'a>(label: &'a str, aliases: impl IntoIterator<Item = &'a str>, query: &str) -> bool {
+pub fn action_matches<'a>(
+    label: &'a str,
+    aliases: impl IntoIterator<Item = &'a str>,
+    query: &str,
+) -> bool {
     let needle = query.trim().to_lowercase();
-    needle.is_empty() || std::iter::once(label).chain(aliases).any(|term| term.to_lowercase().contains(&needle))
+    needle.is_empty()
+        || std::iter::once(label)
+            .chain(aliases)
+            .any(|term| term.to_lowercase().contains(&needle))
 }
 
 /// A menu item. React allows submenus at any depth; the Slint menus nest one
 /// level, so the items of deeper submenus are listed inline in their parent.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MenuItem {
-    Action { id: String, action_id: String },
-    Separator { id: String },
-    Submenu { id: String, label: String, items: Vec<MenuItem> },
+    Action {
+        id: String,
+        action_id: String,
+    },
+    Separator {
+        id: String,
+    },
+    Submenu {
+        id: String,
+        label: String,
+        items: Vec<MenuItem>,
+    },
 }
 
 impl MenuItem {
     pub fn action(id: impl Into<String>, action_id: impl Into<String>) -> Self {
-        Self::Action { id: id.into(), action_id: action_id.into() }
+        Self::Action {
+            id: id.into(),
+            action_id: action_id.into(),
+        }
     }
     /// An action item whose id is the action id.
     pub fn of(action_id: impl Into<String>) -> Self {
         let action_id = action_id.into();
-        Self::Action { id: action_id.clone(), action_id }
+        Self::Action {
+            id: action_id.clone(),
+            action_id,
+        }
     }
     pub fn separator(id: impl Into<String>) -> Self {
         Self::Separator { id: id.into() }
     }
     pub fn submenu(id: impl Into<String>, label: impl Into<String>, items: Vec<MenuItem>) -> Self {
-        Self::Submenu { id: id.into(), label: label.into(), items }
+        Self::Submenu {
+            id: id.into(),
+            label: label.into(),
+            items,
+        }
     }
 }
 
@@ -181,7 +226,11 @@ pub struct Menu {
 
 impl Menu {
     pub fn new(id: impl Into<String>, label: impl Into<String>, items: Vec<MenuItem>) -> Self {
-        Self { id: id.into(), label: label.into(), items }
+        Self {
+            id: id.into(),
+            label: label.into(),
+            items,
+        }
     }
 }
 
@@ -199,8 +248,13 @@ impl Commands {
 
     /// Adds WorkspaceShell's "Settings" action ([`SETTINGS_ACTION_ID`]), which
     /// opens the settings screen, replacing an action with the same id.
-    pub fn with_settings_action(mut self, label: impl Into<String>, shortcut: Option<&str>) -> Self {
-        self.actions.retain(|action| action.id != SETTINGS_ACTION_ID);
+    pub fn with_settings_action(
+        mut self,
+        label: impl Into<String>,
+        shortcut: Option<&str>,
+    ) -> Self {
+        self.actions
+            .retain(|action| action.id != SETTINGS_ACTION_ID);
         let mut action = Action::new(SETTINGS_ACTION_ID, label);
         action.shortcut = shortcut.map(str::to_owned);
         self.actions.push(action);
@@ -249,9 +303,15 @@ impl Commands {
                             let key = format!("{}/{id}", menu.id);
                             let mut children = Vec::new();
                             self.flatten_entries(&key, items, &mut children);
-                            Some(MenuNodeView { entry: EntryView::submenu(key, label), children })
+                            Some(MenuNodeView {
+                                entry: EntryView::submenu(key, label),
+                                children,
+                            })
                         }
-                        _ => self.entry_view(&menu.id, item).map(|entry| MenuNodeView { entry, children: Vec::new() }),
+                        _ => self.entry_view(&menu.id, item).map(|entry| MenuNodeView {
+                            entry,
+                            children: Vec::new(),
+                        }),
                     })
                     .collect(),
             })
@@ -268,7 +328,9 @@ impl Commands {
     fn flatten_entries(&self, prefix: &str, items: &[MenuItem], out: &mut Vec<EntryView>) {
         for item in items {
             match item {
-                MenuItem::Submenu { id, items, .. } => self.flatten_entries(&format!("{prefix}/{id}"), items, out),
+                MenuItem::Submenu { id, items, .. } => {
+                    self.flatten_entries(&format!("{prefix}/{id}"), items, out)
+                }
                 _ => out.extend(self.entry_view(prefix, item)),
             }
         }
@@ -276,7 +338,11 @@ impl Commands {
 
     fn entry_view(&self, prefix: &str, item: &MenuItem) -> Option<EntryView> {
         match item {
-            MenuItem::Separator { id } => Some(EntryView { kind: MenuKind::Separator, key: format!("{prefix}/{id}"), ..EntryView::default() }),
+            MenuItem::Separator { id } => Some(EntryView {
+                kind: MenuKind::Separator,
+                key: format!("{prefix}/{id}"),
+                ..EntryView::default()
+            }),
             MenuItem::Action { id, action_id } => self.action(action_id).map(|action| EntryView {
                 kind: MenuKind::Action,
                 key: format!("{prefix}/{id}"),
@@ -332,7 +398,13 @@ pub struct EntryView {
 
 impl EntryView {
     fn submenu(key: String, label: &str) -> Self {
-        Self { kind: MenuKind::Submenu, key, label: label.to_owned(), enabled: true, ..Self::default() }
+        Self {
+            kind: MenuKind::Submenu,
+            key,
+            label: label.to_owned(),
+            enabled: true,
+            ..Self::default()
+        }
     }
 }
 
@@ -362,7 +434,10 @@ mod tests {
     fn catalogue(count: Rc<Cell<u32>>) -> Commands {
         Commands::new(
             vec![
-                Action::new("file.new", "New project").shortcut("Ctrl N").aliases(["create"]).on_invoke(move || count.set(count.get() + 1)),
+                Action::new("file.new", "New project")
+                    .shortcut("Ctrl N")
+                    .aliases(["create"])
+                    .on_invoke(move || count.set(count.get() + 1)),
                 Action::new("file.open", "Open…"),
                 Action::new("file.export", "Export").disabled(Some("Nothing to export")),
             ],
@@ -372,7 +447,14 @@ mod tests {
                 vec![
                     MenuItem::of("file.new"),
                     MenuItem::separator("sep"),
-                    MenuItem::submenu("recent", "Open recent", vec![MenuItem::of("file.open"), MenuItem::submenu("more", "More", vec![MenuItem::of("file.export")])]),
+                    MenuItem::submenu(
+                        "recent",
+                        "Open recent",
+                        vec![
+                            MenuItem::of("file.open"),
+                            MenuItem::submenu("more", "More", vec![MenuItem::of("file.export")]),
+                        ],
+                    ),
                     MenuItem::of("missing"),
                 ],
             )],
@@ -409,14 +491,25 @@ mod tests {
         assert_eq!(items[0].entry.label, "New project");
         assert_eq!(items[0].entry.shortcut, "Ctrl N");
         assert_eq!(items[2].entry.kind, MenuKind::Submenu);
-        let children: Vec<_> = items[2].children.iter().map(|entry| (entry.key.as_str(), entry.enabled)).collect();
-        assert_eq!(children, [("file/recent/file.open", true), ("file/recent/more/file.export", false)]);
+        let children: Vec<_> = items[2]
+            .children
+            .iter()
+            .map(|entry| (entry.key.as_str(), entry.enabled))
+            .collect();
+        assert_eq!(
+            children,
+            [
+                ("file/recent/file.open", true),
+                ("file/recent/more/file.export", false)
+            ]
+        );
         assert_eq!(items[2].children[1].disabled_reason, "Nothing to export");
     }
 
     #[test]
     fn settings_action_replaces_an_existing_one() {
-        let commands = Commands::new(vec![Action::new(SETTINGS_ACTION_ID, "Old")], Vec::new()).with_settings_action("Settings", Some("Ctrl ,"));
+        let commands = Commands::new(vec![Action::new(SETTINGS_ACTION_ID, "Old")], Vec::new())
+            .with_settings_action("Settings", Some("Ctrl ,"));
         assert_eq!(commands.actions.len(), 1);
         assert_eq!(commands.actions[0].label, "Settings");
         assert_eq!(commands.actions[0].shortcut.as_deref(), Some("Ctrl ,"));

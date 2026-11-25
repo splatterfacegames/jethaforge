@@ -47,7 +47,10 @@ pub struct WindowIdentity {
 impl WindowIdentity {
     /// The docking persistence scope (`persistenceScope` in session.ts).
     pub fn persistence_scope(&self) -> crate::docking::PersistenceScope {
-        crate::docking::PersistenceScope { workspace_id: format!("{}:{}", self.app_id, self.project_id), window_id: self.window_id.clone() }
+        crate::docking::PersistenceScope {
+            workspace_id: format!("{}:{}", self.app_id, self.project_id),
+            window_id: self.window_id.clone(),
+        }
     }
 }
 
@@ -68,7 +71,8 @@ pub trait HostedWindow {
 /// starts with). The factory installs the runtime, the dock and its commands,
 /// and registers the window's close request with
 /// [`WindowHost::window_close_requested`] (see [`ShellHostedWindow::new`]).
-pub type WindowFactory = Rc<dyn Fn(&WindowHost, &WindowIdentity, &[String]) -> Result<Rc<dyn HostedWindow>, String>>;
+pub type WindowFactory =
+    Rc<dyn Fn(&WindowHost, &WindowIdentity, &[String]) -> Result<Rc<dyn HostedWindow>, String>>;
 
 /// Called with a window id and the panels it now owns.
 pub type OwnershipListener = Rc<dyn Fn(&str, &[String])>;
@@ -110,7 +114,10 @@ pub struct WindowHost {
 impl fmt::Debug for WindowHost {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let state = self.state.borrow();
-        f.debug_struct("WindowHost").field("windows", &state.windows.keys().collect::<Vec<_>>()).field("revision", &state.revision).finish()
+        f.debug_struct("WindowHost")
+            .field("windows", &state.windows.keys().collect::<Vec<_>>())
+            .field("revision", &state.revision)
+            .finish()
     }
 }
 
@@ -144,7 +151,12 @@ impl std::error::Error for WindowError {}
 impl WindowHost {
     /// Creates the session's host. `panel_ids` are every registered panel;
     /// [`open_main`](Self::open_main) gives them all to the main window.
-    pub fn new(app_id: impl Into<String>, project_id: impl Into<String>, panel_ids: Vec<String>, factory: WindowFactory) -> Self {
+    pub fn new(
+        app_id: impl Into<String>,
+        project_id: impl Into<String>,
+        panel_ids: Vec<String>,
+        factory: WindowFactory,
+    ) -> Self {
         let state = HostState {
             app_id: app_id.into(),
             project_id: project_id.into(),
@@ -157,7 +169,9 @@ impl WindowHost {
             listeners: Vec::new(),
             ended: false,
         };
-        Self { state: Rc::new(RefCell::new(state)) }
+        Self {
+            state: Rc::new(RefCell::new(state)),
+        }
     }
 
     /// Opens the main window with every panel.
@@ -183,7 +197,15 @@ impl WindowHost {
         let window = factory(self, &identity, &panels).map_err(WindowError::Factory)?;
         {
             let mut state = self.state.borrow_mut();
-            state.windows.insert("main".into(), Record { identity, source: None, panels: panels.iter().cloned().collect(), window: Some(window.clone()) });
+            state.windows.insert(
+                "main".into(),
+                Record {
+                    identity,
+                    source: None,
+                    panels: panels.iter().cloned().collect(),
+                    window: Some(window.clone()),
+                },
+            );
             state.revision += 1;
         }
         window.set_owned_panels(&panels);
@@ -201,7 +223,11 @@ impl WindowHost {
     }
 
     pub fn identity(&self, window_id: &str) -> Option<WindowIdentity> {
-        self.state.borrow().windows.get(window_id).map(|record| record.identity.clone())
+        self.state
+            .borrow()
+            .windows
+            .get(window_id)
+            .map(|record| record.identity.clone())
     }
 
     /// The window ids, main first.
@@ -215,13 +241,25 @@ impl WindowHost {
     /// The panels a window shows (`ownedPanelIds`).
     pub fn owned_panels(&self, window_id: &str) -> Vec<String> {
         let state = self.state.borrow();
-        let Some(record) = state.windows.get(window_id) else { return Vec::new() };
-        state.panel_ids.iter().filter(|id| record.panels.contains(*id)).cloned().collect()
+        let Some(record) = state.windows.get(window_id) else {
+            return Vec::new();
+        };
+        state
+            .panel_ids
+            .iter()
+            .filter(|id| record.panels.contains(*id))
+            .cloned()
+            .collect()
     }
 
     /// The window that shows `panel_id`.
     pub fn owner_of(&self, panel_id: &str) -> Option<String> {
-        self.state.borrow().windows.iter().find(|(_, record)| record.panels.contains(panel_id)).map(|(id, _)| id.clone())
+        self.state
+            .borrow()
+            .windows
+            .iter()
+            .find(|(_, record)| record.panels.contains(panel_id))
+            .map(|(id, _)| id.clone())
     }
 
     /// Bumped on every ownership change (`ownership_revision`).
@@ -239,7 +277,10 @@ impl WindowHost {
         if state.ended {
             return Err(WindowError::Ended);
         }
-        let record = state.windows.get(window_id).ok_or(WindowError::UnknownWindow)?;
+        let record = state
+            .windows
+            .get(window_id)
+            .ok_or(WindowError::UnknownWindow)?;
         if !record.panels.contains(panel_id) {
             return Err(WindowError::NotOwned);
         }
@@ -257,7 +298,12 @@ impl WindowHost {
     /// Opens a new window for `panel_id` (owned by `window_id`) and moves the
     /// panel there. `at` is a point in the source window where the panel was
     /// dropped; the new window opens there. Returns the new window's id.
-    pub fn detach(&self, window_id: &str, panel_id: &str, at: Option<(f64, f64)>) -> Result<String, WindowError> {
+    pub fn detach(
+        &self,
+        window_id: &str,
+        panel_id: &str,
+        at: Option<(f64, f64)>,
+    ) -> Result<String, WindowError> {
         self.detach_placed(window_id, panel_id, at.map(Placement::Dropped))
     }
 
@@ -265,18 +311,33 @@ impl WindowHost {
     /// `screen`, a point of the desktop in logical coordinates: what
     /// [`monitors`] reports, so a panel can be sent to another monitor from a
     /// command (`point_on_other_monitor`).
-    pub fn detach_to(&self, window_id: &str, panel_id: &str, screen: (f64, f64)) -> Result<String, WindowError> {
+    pub fn detach_to(
+        &self,
+        window_id: &str,
+        panel_id: &str,
+        screen: (f64, f64),
+    ) -> Result<String, WindowError> {
         self.detach_placed(window_id, panel_id, Some(Placement::Screen(screen)))
     }
 
-    fn detach_placed(&self, window_id: &str, panel_id: &str, placement: Option<Placement>) -> Result<String, WindowError> {
+    fn detach_placed(
+        &self,
+        window_id: &str,
+        panel_id: &str,
+        placement: Option<Placement>,
+    ) -> Result<String, WindowError> {
         self.check_detach(window_id, panel_id)?;
         let (identity, factory, source_position) = {
             let mut state = self.state.borrow_mut();
             let number = state.next_window;
             state.next_window += 1;
             let source = &state.windows[window_id];
-            let identity = WindowIdentity { window_id: format!("host-{number}"), generation: 1, secondary: true, ..source.identity.clone() };
+            let identity = WindowIdentity {
+                window_id: format!("host-{number}"),
+                generation: 1,
+                secondary: true,
+                ..source.identity.clone()
+            };
             let position = source.window.as_ref().map(|window| window.position());
             (identity, state.factory.clone(), position)
         };
@@ -285,7 +346,9 @@ impl WindowHost {
         // leaves the panel where it was (the registry's ready handshake).
         let window = factory(self, &identity, &panels).map_err(WindowError::Factory)?;
         match (placement, source_position) {
-            (Some(Placement::Dropped((at_x, at_y))), Some((x, y))) => window.set_position(x + at_x - 40.0, y + at_y - 20.0),
+            (Some(Placement::Dropped((at_x, at_y))), Some((x, y))) => {
+                window.set_position(x + at_x - 40.0, y + at_y - 20.0)
+            }
             (Some(Placement::Screen((x, y))), _) => window.set_position(x, y),
             _ => {}
         }
@@ -300,7 +363,15 @@ impl WindowHost {
             if let Some(source) = state.windows.get_mut(window_id) {
                 source.panels.remove(panel_id);
             }
-            state.windows.insert(id.clone(), Record { identity, source: Some(window_id.to_owned()), panels: panels.iter().cloned().collect(), window: Some(window) });
+            state.windows.insert(
+                id.clone(),
+                Record {
+                    identity,
+                    source: Some(window_id.to_owned()),
+                    panels: panels.iter().cloned().collect(),
+                    window: Some(window),
+                },
+            );
             state.revision += 1;
         }
         self.publish(&[window_id, &id]);
@@ -312,7 +383,10 @@ impl WindowHost {
     pub fn return_to_main(&self, window_id: &str) -> Result<(), WindowError> {
         {
             let state = self.state.borrow();
-            let record = state.windows.get(window_id).ok_or(WindowError::UnknownWindow)?;
+            let record = state
+                .windows
+                .get(window_id)
+                .ok_or(WindowError::UnknownWindow)?;
             if !record.identity.secondary {
                 return Err(WindowError::MainCannotReturn);
             }
@@ -325,7 +399,9 @@ impl WindowHost {
     /// secondary window's panels return; closing main ends the session and
     /// closes every window.
     pub fn window_close_requested(&self, window_id: &str) {
-        let is_main = self.identity(window_id).is_some_and(|identity| !identity.secondary);
+        let is_main = self
+            .identity(window_id)
+            .is_some_and(|identity| !identity.secondary);
         if is_main {
             self.end_session();
         } else {
@@ -341,7 +417,10 @@ impl WindowHost {
             state.revision += 1;
             let mut ids: Vec<String> = state.windows.keys().cloned().collect();
             ids.sort_by_key(|id| id == "main");
-            ids.iter().filter_map(|id| state.windows.remove(id)).filter_map(|record| record.window).collect()
+            ids.iter()
+                .filter_map(|id| state.windows.remove(id))
+                .filter_map(|record| record.window)
+                .collect()
         };
         for window in windows {
             window.close();
@@ -353,13 +432,20 @@ impl WindowHost {
     pub fn close(&self, window_id: &str) {
         let (closed, target) = {
             let mut state = self.state.borrow_mut();
-            let Some(record) = state.windows.remove(window_id) else { return };
+            let Some(record) = state.windows.remove(window_id) else {
+                return;
+            };
             state.revision += 1;
             let target = record
                 .source
                 .clone()
                 .filter(|source| state.windows.contains_key(source))
-                .or_else(|| state.windows.contains_key("main").then(|| "main".to_owned()))
+                .or_else(|| {
+                    state
+                        .windows
+                        .contains_key("main")
+                        .then(|| "main".to_owned())
+                })
                 .or_else(|| state.windows.keys().next().cloned());
             // Windows opened from the closed one now return to its target.
             for other in state.windows.values_mut() {
@@ -368,7 +454,12 @@ impl WindowHost {
                 }
             }
             if let Some(target) = &target {
-                state.windows.get_mut(target).expect("target exists").panels.extend(record.panels.iter().cloned());
+                state
+                    .windows
+                    .get_mut(target)
+                    .expect("target exists")
+                    .panels
+                    .extend(record.panels.iter().cloned());
             }
             (record.window, target)
         };
@@ -385,7 +476,20 @@ impl WindowHost {
             let state = self.state.borrow();
             let updates: Vec<OwnershipUpdate> = window_ids
                 .iter()
-                .filter_map(|id| state.windows.get(*id).map(|record| ((*id).to_owned(), state.panel_ids.iter().filter(|panel| record.panels.contains(*panel)).cloned().collect(), record.window.clone())))
+                .filter_map(|id| {
+                    state.windows.get(*id).map(|record| {
+                        (
+                            (*id).to_owned(),
+                            state
+                                .panel_ids
+                                .iter()
+                                .filter(|panel| record.panels.contains(*panel))
+                                .cloned()
+                                .collect(),
+                            record.window.clone(),
+                        )
+                    })
+                })
                 .collect();
             (updates, state.listeners.clone())
         };
@@ -417,7 +521,10 @@ impl WindowHost {
                     .group("Window")
                     // Re-checked whenever the action is shown or run.
                     .availability(move || match host(&check) {
-                        Some(host) => host.check_detach(&window, &panel).err().map(|error| error.to_string()),
+                        Some(host) => host
+                            .check_detach(&window, &panel)
+                            .err()
+                            .map(|error| error.to_string()),
                         None => Some("Window host is unavailable".to_owned()),
                     })
                     .on_invoke(move || {
@@ -434,11 +541,13 @@ impl WindowHost {
         actions.push(
             Action::new("window.return-to-main", "Return to main window")
                 .group("Window")
-                .availability(move || match host(&check).and_then(|host| host.identity(&window)) {
-                    Some(identity) if identity.secondary => None,
-                    Some(_) => Some(WindowError::MainCannotReturn.to_string()),
-                    None => Some(WindowError::UnknownWindow.to_string()),
-                })
+                .availability(
+                    move || match host(&check).and_then(|host| host.identity(&window)) {
+                        Some(identity) if identity.secondary => None,
+                        Some(_) => Some(WindowError::MainCannotReturn.to_string()),
+                        None => Some(WindowError::UnknownWindow.to_string()),
+                    },
+                )
                 .on_invoke(move || {
                     if let Some(host) = host(&run) {
                         let _ = host.return_to_main(&run_window);
@@ -460,7 +569,12 @@ pub struct ShellHostedWindow<W: crate::ShellWindow> {
 
 impl<W: crate::ShellWindow> ShellHostedWindow<W> {
     /// Wraps a window and routes its close button to `host`.
-    pub fn new(host: &WindowHost, identity: &WindowIdentity, window: W, dock: DockController) -> Rc<Self> {
+    pub fn new(
+        host: &WindowHost,
+        identity: &WindowIdentity,
+        window: W,
+        dock: DockController,
+    ) -> Rc<Self> {
         let weak = Rc::downgrade(&host.state);
         let window_id = identity.window_id.clone();
         window.window().on_close_requested(move || {
@@ -469,7 +583,11 @@ impl<W: crate::ShellWindow> ShellHostedWindow<W> {
             }
             slint::CloseRequestResponse::HideWindow
         });
-        Rc::new(Self { window, dock, commands: RefCell::new(None) })
+        Rc::new(Self {
+            window,
+            dock,
+            commands: RefCell::new(None),
+        })
     }
 
     /// Sets the window's commands (`ShellWindow::set_commands`) and keeps
@@ -500,7 +618,9 @@ impl<W: crate::ShellWindow> HostedWindow for ShellHostedWindow<W> {
         (f64::from(position.x), f64::from(position.y))
     }
     fn set_position(&self, x: f64, y: f64) {
-        self.window.window().set_position(slint::LogicalPosition::new(x as f32, y as f32));
+        self.window
+            .window()
+            .set_position(slint::LogicalPosition::new(x as f32, y as f32));
     }
 }
 
@@ -538,7 +658,9 @@ pub struct OwnerSession<S, I> {
 
 impl<S, I> Clone for OwnerSession<S, I> {
     fn clone(&self) -> Self {
-        Self { state: self.state.clone() }
+        Self {
+            state: self.state.clone(),
+        }
     }
 }
 
@@ -550,7 +672,14 @@ impl<S: Clone + PartialEq + 'static, I: 'static> Default for OwnerSession<S, I> 
 
 impl<S: Clone + PartialEq + 'static, I: 'static> OwnerSession<S, I> {
     pub fn new() -> Self {
-        Self { state: Rc::new(RefCell::new(OwnerState { participants: Vec::new(), current: None, sequence: 0, listeners: Vec::new() })) }
+        Self {
+            state: Rc::new(RefCell::new(OwnerState {
+                participants: Vec::new(),
+                current: None,
+                sequence: 0,
+                listeners: Vec::new(),
+            })),
+        }
     }
 
     pub fn join(&self, participant: OwnerParticipant<S, I>) {
@@ -558,7 +687,10 @@ impl<S: Clone + PartialEq + 'static, I: 'static> OwnerSession<S, I> {
     }
 
     pub fn leave(&self, window_id: &str) {
-        self.state.borrow_mut().participants.retain(|participant| participant.window_id != window_id);
+        self.state
+            .borrow_mut()
+            .participants
+            .retain(|participant| participant.window_id != window_id);
     }
 
     pub fn subscribe(&self, listener: impl Fn(&OwnerSelection<S>) + 'static) {
@@ -566,7 +698,11 @@ impl<S: Clone + PartialEq + 'static, I: 'static> OwnerSession<S, I> {
     }
 
     fn owner(&self) -> Option<usize> {
-        self.state.borrow().participants.iter().position(|participant| (participant.ready)() && (participant.owns_workspace)())
+        self.state
+            .borrow()
+            .participants
+            .iter()
+            .position(|participant| (participant.ready)() && (participant.owns_workspace)())
     }
 
     /// The owner's current selection, numbered: the number grows when it changes.
@@ -578,10 +714,17 @@ impl<S: Clone + PartialEq + 'static, I: 'static> OwnerSession<S, I> {
             ((participant.get_selection)(), participant.window_id.clone())
         };
         let mut state = self.state.borrow_mut();
-        let unchanged = state.current.as_ref().is_some_and(|current| current.owner == owner && current.selection == selection);
+        let unchanged = state
+            .current
+            .as_ref()
+            .is_some_and(|current| current.owner == owner && current.selection == selection);
         if !unchanged {
             state.sequence += 1;
-            state.current = Some(OwnerSelection { selection, sequence: state.sequence, owner });
+            state.current = Some(OwnerSelection {
+                selection,
+                sequence: state.sequence,
+                owner,
+            });
         }
         state.current.clone()
     }
@@ -598,19 +741,24 @@ impl<S: Clone + PartialEq + 'static, I: 'static> OwnerSession<S, I> {
 
     /// The selection as the owner has it now (`requestSelection`).
     pub fn request_selection(&self) -> Result<OwnerSelection<S>, String> {
-        self.snapshot().ok_or_else(|| "Session owner is unavailable or changed".to_owned())
+        self.snapshot()
+            .ok_or_else(|| "Session owner is unavailable or changed".to_owned())
     }
 
     /// Runs `intent` at the owner, provided the selection is still `expected`.
     pub fn dispatch_intent(&self, intent: &I, expected: &OwnerSelection<S>) -> Result<(), String> {
-        let current = self.snapshot().ok_or_else(|| "Session owner is unavailable or changed".to_owned())?;
+        let current = self
+            .snapshot()
+            .ok_or_else(|| "Session owner is unavailable or changed".to_owned())?;
         if current.owner != expected.owner {
             return Err("Session owner is unavailable or changed".into());
         }
         if current.sequence != expected.sequence || current.selection != expected.selection {
             return Err("Stale selection; resync selection".into());
         }
-        let index = self.owner().ok_or_else(|| "Session owner is unavailable or changed".to_owned())?;
+        let index = self
+            .owner()
+            .ok_or_else(|| "Session owner is unavailable or changed".to_owned())?;
         // No borrow is held while the app's code runs: it may publish its
         // new selection or dispatch again.
         let execute = self.state.borrow().participants[index].execute.clone();
@@ -677,8 +825,15 @@ pub fn monitors(window: &slint::Window) -> Vec<Monitor> {
 /// A point to put a window on a monitor other than the one `at` is on: the
 /// top left of the first such monitor, inset by `inset` pixels. None with a
 /// single monitor.
-pub fn point_on_other_monitor(monitors: &[Monitor], at: (f64, f64), inset: f64) -> Option<(f64, f64)> {
-    monitors.iter().find(|monitor| !monitor.contains(at.0, at.1)).map(|monitor| (monitor.x + inset, monitor.y + inset))
+pub fn point_on_other_monitor(
+    monitors: &[Monitor],
+    at: (f64, f64),
+    inset: f64,
+) -> Option<(f64, f64)> {
+    monitors
+        .iter()
+        .find(|monitor| !monitor.contains(at.0, at.1))
+        .map(|monitor| (monitor.x + inset, monitor.y + inset))
 }
 
 #[cfg(test)]

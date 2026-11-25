@@ -17,7 +17,9 @@ fn window() -> TestWindow {
 }
 
 fn by_label(window: &TestWindow, label: &str) -> ElementHandle {
-    ElementHandle::find_by_accessible_label(window, label).next().unwrap_or_else(|| panic!("no element labelled {label:?}"))
+    ElementHandle::find_by_accessible_label(window, label)
+        .next()
+        .unwrap_or_else(|| panic!("no element labelled {label:?}"))
 }
 
 #[test]
@@ -26,9 +28,15 @@ fn theme_switches_palette() {
     assert_eq!(window.theme(), ThemeName::Light);
     window.set_theme(ThemeName::Dark);
     assert_eq!(window.theme(), ThemeName::Dark);
-    assert_eq!(window.global::<Theme>().get_color().canvas, ThemeName::Dark.palette().canvas.to_slint());
+    assert_eq!(
+        window.global::<Theme>().get_color().canvas,
+        ThemeName::Dark.palette().canvas.to_slint()
+    );
     window.set_theme(ThemeName::Light);
-    assert_eq!(window.global::<Theme>().get_color().accent, ThemeName::Light.palette().accent.to_slint());
+    assert_eq!(
+        window.global::<Theme>().get_color().accent,
+        ThemeName::Light.palette().accent.to_slint()
+    );
 }
 
 #[test]
@@ -56,7 +64,9 @@ fn text_field_and_select_expose_their_values() {
     window.set_name("Atelier".into());
     window.set_fabric("cotton".into());
     let combobox = ElementHandle::find_by_accessible_label(&window, "Fabric")
-        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Combobox))
+        .find(|element| {
+            element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Combobox)
+        })
         .expect("the select is a combobox labelled by its field label");
     assert_eq!(combobox.accessible_value().as_deref(), Some("cotton"));
 }
@@ -64,7 +74,11 @@ fn text_field_and_select_expose_their_values() {
 #[test]
 fn runtime_filter_is_installed() {
     let window = window();
-    assert!(window.global::<ShellRuntime>().invoke_contains_text("Open Project".into(), "proj".into()));
+    assert!(
+        window
+            .global::<ShellRuntime>()
+            .invoke_contains_text("Open Project".into(), "proj".into())
+    );
 }
 
 #[test]
@@ -82,7 +96,9 @@ fn select_options_can_be_chosen_from_the_keyboard() {
     window.show().unwrap();
     window.set_fabric("cotton".into());
     let combobox = ElementHandle::find_by_accessible_label(&window, "Fabric")
-        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Combobox))
+        .find(|element| {
+            element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Combobox)
+        })
         .unwrap();
     combobox.invoke_accessible_default_action();
     // The list opens on the selected Cotton; Down skips the disabled Silk.
@@ -97,7 +113,10 @@ use std::rc::Rc;
 
 use slint::platform::{Key, WindowEvent};
 
-use crate::settings::{SettingField, SettingKind as FieldKind, SettingScope, SettingsCategory, SettingsDraft, SettingsRegistration};
+use crate::settings::{
+    SettingField, SettingKind as FieldKind, SettingScope, SettingsCategory, SettingsDraft,
+    SettingsRegistration,
+};
 use crate::{Action, Commands, Menu, MenuItem};
 
 crate::shell_window!(ShellTestWindow);
@@ -120,8 +139,12 @@ fn settle() {
 
 fn press(window: &impl ComponentHandle, text: impl Into<slint::SharedString>) {
     let text = text.into();
-    window.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-    window.window().dispatch_event(WindowEvent::KeyReleased { text });
+    window
+        .window()
+        .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+    window
+        .window()
+        .dispatch_event(WindowEvent::KeyReleased { text });
     settle();
 }
 
@@ -132,9 +155,13 @@ fn type_text(window: &impl ComponentHandle, text: &str) {
 }
 
 fn ctrl(window: &impl ComponentHandle, text: &str) {
-    window.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Control.into() });
+    window.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Control.into(),
+    });
     press(window, text.to_string());
-    window.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Control.into() });
+    window.window().dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Control.into(),
+    });
     settle();
 }
 
@@ -152,7 +179,16 @@ fn commands(log: Rc<RefCell<Vec<String>>>) -> Rc<Commands> {
             action("file.export", "Export SVG").aliases(["vector"]),
             action("file.print", "Print").disabled(Some("No printer")),
         ],
-        vec![Menu::new("file", "File", vec![MenuItem::of("file.new"), MenuItem::separator("sep"), MenuItem::of("file.export"), MenuItem::of("file.print")])],
+        vec![Menu::new(
+            "file",
+            "File",
+            vec![
+                MenuItem::of("file.new"),
+                MenuItem::separator("sep"),
+                MenuItem::of("file.export"),
+                MenuItem::of("file.print"),
+            ],
+        )],
     ))
 }
 
@@ -226,10 +262,17 @@ fn menu_bar_opens_and_runs_items_from_the_keyboard() {
 fn toasts_publish_to_the_layer() {
     let window = shell();
     let toasts = crate::install_toasts(&window);
-    toasts.show("Saved", crate::toasts::ToastOptions::kind(crate::toasts::ToastKind::Success).title("Project"));
+    toasts.show(
+        "Saved",
+        crate::toasts::ToastOptions::kind(crate::toasts::ToastKind::Success).title("Project"),
+    );
     settle();
     assert_eq!(window.global::<ShellToasts>().get_toasts().row_count(), 1);
-    assert!(ElementHandle::find_by_accessible_label(&window, "Project: Saved").next().is_some());
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Project: Saved")
+            .next()
+            .is_some()
+    );
     by_label_in(&window, "Dismiss").invoke_accessible_default_action();
     i_slint_backend_testing::mock_elapsed_time(250);
     assert_eq!(window.global::<ShellToasts>().get_toasts().row_count(), 0);
@@ -245,7 +288,12 @@ fn settings_button_opens_the_screen_and_cancel_closes_it() {
             id: "general".into(),
             label: "General".into(),
             description: None,
-            fields: vec![SettingField::new("autosave", "Autosave", SettingScope::Operator, FieldKind::Boolean { default: true })],
+            fields: vec![SettingField::new(
+                "autosave",
+                "Autosave",
+                SettingScope::Operator,
+                FieldKind::Boolean { default: true },
+            )],
         }],
     );
     let opened = Rc::new(Cell::new(false));
@@ -257,7 +305,10 @@ fn settings_button_opens_the_screen_and_cancel_closes_it() {
     assert!(opened.get());
     assert!(window.global::<ShellSettings>().get_open());
     by_label_in(&window, "Autosave").invoke_accessible_default_action();
-    assert_eq!(controller.draft()["autosave"], crate::settings::DraftValue::Bool(false));
+    assert_eq!(
+        controller.draft()["autosave"],
+        crate::settings::DraftValue::Bool(false)
+    );
     press(&window, Key::Escape);
     assert!(!controller.is_open());
     assert!(!window.global::<ShellSettings>().get_open());
@@ -271,15 +322,19 @@ fn by_label_in(window: &ShellTestWindow, label: &str) -> ElementHandle {
         .match_accessible_label(label)
         .find_all()
         .into_iter()
-        .find(|element| matches!(element.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::Checkbox | AccessibleRole::ListItem)))
+        .find(|element| {
+            matches!(
+                element.accessible_role(),
+                Some(AccessibleRole::Button | AccessibleRole::Checkbox | AccessibleRole::ListItem)
+            )
+        })
         .unwrap_or_else(|| panic!("no control labelled {label:?}"))
 }
-
 
 crate::shell_window!(DockTestWindow);
 
 fn dock_window() -> (DockTestWindow, crate::docking::DockController) {
-    use crate::docking::{create_named_slot_layout, DockPanelSpec, NamedSlotWidths};
+    use crate::docking::{DockPanelSpec, NamedSlotWidths, create_named_slot_layout};
     i_slint_backend_testing::init_no_event_loop();
     let window = DockTestWindow::new().unwrap();
     window.install_runtime();
@@ -307,15 +362,24 @@ fn control(window: &DockTestWindow, label: &str) -> ElementHandle {
         .match_accessible_label(label)
         .find_all()
         .into_iter()
-        .find(|element| matches!(element.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::Tab)))
+        .find(|element| {
+            matches!(
+                element.accessible_role(),
+                Some(AccessibleRole::Button | AccessibleRole::Tab)
+            )
+        })
         .unwrap_or_else(|| panic!("no control labelled {label:?}"))
 }
 
 #[test]
 fn dock_slots_follow_the_controller_layout() {
     let (window, _dock) = dock_window();
-    let library = ElementHandle::find_by_accessible_label(&window, "Library content").next().unwrap();
-    let objects = ElementHandle::find_by_accessible_label(&window, "Objects content").next().unwrap();
+    let library = ElementHandle::find_by_accessible_label(&window, "Library content")
+        .next()
+        .unwrap();
+    let objects = ElementHandle::find_by_accessible_label(&window, "Objects content")
+        .next()
+        .unwrap();
     // Library is the left column; objects sits in the right dock.
     assert!(library.absolute_position().x < 100.0);
     assert!(objects.absolute_position().x > 600.0);
@@ -330,8 +394,15 @@ fn the_move_dialog_floats_a_panel_from_the_window() {
     assert_eq!(window.global::<ShellDock>().get_moving_title(), "Objects");
     control(&window, "Float in workspace").invoke_accessible_default_action();
     settle();
-    assert!(dock.layout().floating.iter().any(|window| window.group.panels.contains(&"objects".to_owned())));
-    let objects = window.global::<ShellDock>().invoke_panel(window.global::<ShellDock>().get_panels(), "objects".into());
+    assert!(
+        dock.layout()
+            .floating
+            .iter()
+            .any(|window| window.group.panels.contains(&"objects".to_owned()))
+    );
+    let objects = window
+        .global::<ShellDock>()
+        .invoke_panel(window.global::<ShellDock>().get_panels(), "objects".into());
     assert!(objects.floating);
     assert_eq!((objects.x, objects.y), (60.0, 60.0));
 }
@@ -351,32 +422,56 @@ fn the_maximise_button_fills_the_surface_with_a_viewport() {
 /// and closing that window gives the panel back.
 #[test]
 fn dragging_a_panel_out_opens_a_window_and_closing_it_returns_the_panel() {
-    use crate::docking::{create_named_slot_layout, DockEvent, DockPanelSpec, NamedSlotWidths};
-    use crate::windows::{HostedWindow, ShellHostedWindow, WindowFactory, WindowHost, WindowIdentity};
+    use crate::docking::{DockEvent, DockPanelSpec, NamedSlotWidths, create_named_slot_layout};
+    use crate::windows::{
+        HostedWindow, ShellHostedWindow, WindowFactory, WindowHost, WindowIdentity,
+    };
     i_slint_backend_testing::init_no_event_loop();
     let windows: Rc<RefCell<Vec<Rc<ShellHostedWindow<DockTestWindow>>>>> = Rc::default();
     let created = windows.clone();
-    let factory: WindowFactory = Rc::new(move |host: &WindowHost, identity: &WindowIdentity, _panels: &[String]| {
-        let window = DockTestWindow::new().map_err(|error| error.to_string())?;
-        window.install_runtime();
-        let detach_host = host.clone();
-        let window_id = identity.window_id.clone();
-        let hooks = crate::DockHooks {
-            detach: Some(Rc::new(move |panel_id: &str, at: (f64, f64)| detach_host.detach(&window_id, panel_id, Some(at)).map(|_| ()).map_err(|error| error.to_string()))),
-            ..Default::default()
-        };
-        let dock = crate::install_dock(
-            &window,
-            vec![DockPanelSpec::new("library", "Library"), DockPanelSpec::new("view-3d", "3D view").viewport(), DockPanelSpec::new("objects", "Objects"), DockPanelSpec::new("inspector", "Inspector")],
-            create_named_slot_layout(NamedSlotWidths::default()),
-            None,
-            hooks,
-        );
-        let hosted = ShellHostedWindow::new(host, identity, window, dock);
-        created.borrow_mut().push(hosted.clone());
-        Ok(hosted as Rc<dyn HostedWindow>)
-    });
-    let host = WindowHost::new("test", "project", vec!["library".into(), "view-3d".into(), "objects".into(), "inspector".into()], factory);
+    let factory: WindowFactory = Rc::new(
+        move |host: &WindowHost, identity: &WindowIdentity, _panels: &[String]| {
+            let window = DockTestWindow::new().map_err(|error| error.to_string())?;
+            window.install_runtime();
+            let detach_host = host.clone();
+            let window_id = identity.window_id.clone();
+            let hooks = crate::DockHooks {
+                detach: Some(Rc::new(move |panel_id: &str, at: (f64, f64)| {
+                    detach_host
+                        .detach(&window_id, panel_id, Some(at))
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                })),
+                ..Default::default()
+            };
+            let dock = crate::install_dock(
+                &window,
+                vec![
+                    DockPanelSpec::new("library", "Library"),
+                    DockPanelSpec::new("view-3d", "3D view").viewport(),
+                    DockPanelSpec::new("objects", "Objects"),
+                    DockPanelSpec::new("inspector", "Inspector"),
+                ],
+                create_named_slot_layout(NamedSlotWidths::default()),
+                None,
+                hooks,
+            );
+            let hosted = ShellHostedWindow::new(host, identity, window, dock);
+            created.borrow_mut().push(hosted.clone());
+            Ok(hosted as Rc<dyn HostedWindow>)
+        },
+    );
+    let host = WindowHost::new(
+        "test",
+        "project",
+        vec![
+            "library".into(),
+            "view-3d".into(),
+            "objects".into(),
+            "inspector".into(),
+        ],
+        factory,
+    );
     host.open_main().unwrap();
     settle();
     let main = windows.borrow()[0].clone();
@@ -384,29 +479,56 @@ fn dragging_a_panel_out_opens_a_window_and_closing_it_returns_the_panel() {
     main.dock.handle(DockEvent::OpenMove("objects".into()));
     assert!(main.window.global::<ShellDock>().get_can_detach());
     // Drag the Objects header out past the right edge of the window.
-    let objects = main.dock.view().panels.into_iter().find(|panel| panel.id == "objects").unwrap();
+    let objects = main
+        .dock
+        .view()
+        .panels
+        .into_iter()
+        .find(|panel| panel.id == "objects")
+        .unwrap();
     let (x, y) = (objects.rect.x + 20.0, objects.rect.y + 10.0);
     main.dock.handle(DockEvent::CancelMove);
-    main.dock.handle(DockEvent::HeaderPressed { panel_id: "objects".into(), x, y });
+    main.dock.handle(DockEvent::HeaderPressed {
+        panel_id: "objects".into(),
+        x,
+        y,
+    });
     main.dock.handle(DockEvent::PointerMoved { x: 1200.0, y });
-    main.dock.handle(DockEvent::PointerReleased { x: 1200.0, y });
+    main.dock
+        .handle(DockEvent::PointerReleased { x: 1200.0, y });
     settle();
     assert_eq!(windows.borrow().len(), 2);
     let child_id = host.owner_of("objects").unwrap();
     assert_ne!(child_id, "main");
     let child = windows.borrow()[1].clone();
-    let visible = |window: &ShellHostedWindow<DockTestWindow>, id: &str| window.dock.view().panels.into_iter().find(|panel| panel.id == id).unwrap().visible;
+    let visible = |window: &ShellHostedWindow<DockTestWindow>, id: &str| {
+        window
+            .dock
+            .view()
+            .panels
+            .into_iter()
+            .find(|panel| panel.id == id)
+            .unwrap()
+            .visible
+    };
     assert!(visible(&child, "objects") && !visible(&child, "library"));
     assert!(!visible(&main, "objects") && visible(&main, "library"));
     // The window's own close button returns the panel.
-    child.window.window().dispatch_event(slint::platform::WindowEvent::CloseRequested);
+    child
+        .window
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::CloseRequested);
     settle();
     assert_eq!(host.owner_of("objects").as_deref(), Some("main"));
     assert!(visible(&main, "objects"));
     assert_eq!(host.window_ids(), ["main"]);
 }
 
-fn find(window: &ShellTestWindow, label: &str, role: i_slint_backend_testing::AccessibleRole) -> ElementHandle {
+fn find(
+    window: &ShellTestWindow,
+    label: &str,
+    role: i_slint_backend_testing::AccessibleRole,
+) -> ElementHandle {
     i_slint_backend_testing::ElementQuery::from_root(window)
         .match_descendants()
         .match_accessible_label(label)
@@ -429,7 +551,12 @@ fn dialogs_follow_the_accessibility_conventions() {
     assert!(!window.get_modal_open());
     window.global::<ShellCommands>().set_palette_open(true);
     settle();
-    assert_eq!(find(&window, "Command palette", AccessibleRole::Groupbox).accessible_description().as_deref(), Some("dialog"));
+    assert_eq!(
+        find(&window, "Command palette", AccessibleRole::Groupbox)
+            .accessible_description()
+            .as_deref(),
+        Some("dialog")
+    );
 }
 
 #[test]
@@ -441,7 +568,10 @@ fn toolbar_actions_show_disabled_reasons_and_pressed_state() {
     settle();
     let print = find(&window, "Print", AccessibleRole::Button);
     assert_eq!(print.accessible_enabled(), Some(false));
-    assert_eq!(print.accessible_description().as_deref(), Some("No printer"));
+    assert_eq!(
+        print.accessible_description().as_deref(),
+        Some("No printer")
+    );
     print.invoke_accessible_default_action();
     let grid = find(&window, "Show grid", AccessibleRole::Button);
     assert_eq!(grid.accessible_checked(), Some(true));
@@ -449,13 +579,25 @@ fn toolbar_actions_show_disabled_reasons_and_pressed_state() {
     assert_eq!(*log.borrow(), ["view.grid"]);
     // An unchecked toggle is still a toggle; an ordinary command is not.
     let snap = find(&window, "Snap", AccessibleRole::Button);
-    assert_eq!((snap.accessible_checkable(), snap.accessible_checked()), (Some(true), Some(false)));
-    assert_eq!(find(&window, "New project", AccessibleRole::Button).accessible_checkable(), Some(false));
+    assert_eq!(
+        (snap.accessible_checkable(), snap.accessible_checked()),
+        (Some(true), Some(false))
+    );
+    assert_eq!(
+        find(&window, "New project", AccessibleRole::Button).accessible_checkable(),
+        Some(false)
+    );
     // The palette row reports the toggle too.
     window.global::<ShellCommands>().set_palette_open(true);
     settle();
-    assert_eq!(find(&window, "Show grid", AccessibleRole::ListItem).accessible_checked(), Some(true));
-    assert_eq!(find(&window, "Snap", AccessibleRole::ListItem).accessible_checkable(), Some(true));
+    assert_eq!(
+        find(&window, "Show grid", AccessibleRole::ListItem).accessible_checked(),
+        Some(true)
+    );
+    assert_eq!(
+        find(&window, "Snap", AccessibleRole::ListItem).accessible_checkable(),
+        Some(true)
+    );
 }
 
 // The text-tool components: the prose editor, action shortcuts and marks.
@@ -473,11 +615,15 @@ fn text_tools() -> TextToolsTestWindow {
 
 fn chord(window: &impl ComponentHandle, modifiers: &[Key], text: impl Into<slint::SharedString>) {
     for modifier in modifiers {
-        window.window().dispatch_event(WindowEvent::KeyPressed { text: (*modifier).into() });
+        window.window().dispatch_event(WindowEvent::KeyPressed {
+            text: (*modifier).into(),
+        });
     }
     press(window, text);
     for modifier in modifiers.iter().rev() {
-        window.window().dispatch_event(WindowEvent::KeyReleased { text: (*modifier).into() });
+        window.window().dispatch_event(WindowEvent::KeyReleased {
+            text: (*modifier).into(),
+        });
     }
     settle();
 }
@@ -507,8 +653,11 @@ fn prose_editor_types_undoes_and_redoes() {
     press(&window, Key::Return);
     type_text(&window, "Next");
     ctrl(&window, "z");
-    assert_eq!(window.get_prose(), "Hello world
-");
+    assert_eq!(
+        window.get_prose(),
+        "Hello world
+"
+    );
 }
 
 #[test]
@@ -520,26 +669,45 @@ fn prose_editor_takes_mixed_scripts_and_reports_byte_offsets() {
     // 3 bytes per kana or kanji, 1 per Latin letter.
     assert_eq!(window.get_cursor_offset(), 3 + 3 + 3 + 3 + 3 + 3);
     press(&window, Key::LeftArrow);
-    assert_eq!(window.get_cursor_offset(), 15, "the caret steps over one character, not one byte");
+    assert_eq!(
+        window.get_cursor_offset(),
+        15,
+        "the caret steps over one character, not one byte"
+    );
     press(&window, Key::Backspace);
     assert_eq!(window.get_prose(), "猫はcatで。");
     window.invoke_select(0, 6);
     settle();
-    assert_eq!((window.get_anchor_offset(), window.get_cursor_offset()), (0, 6));
+    assert_eq!(
+        (window.get_anchor_offset(), window.get_cursor_offset()),
+        (0, 6)
+    );
     type_text(&window, "犬が");
-    assert_eq!(window.get_prose(), "犬がcatで。", "typing replaces the selection");
+    assert_eq!(
+        window.get_prose(),
+        "犬がcatで。",
+        "typing replaces the selection"
+    );
 }
 
 #[test]
 fn prose_editor_scrolls_to_keep_the_caret_in_view() {
     let window = text_tools();
-    let scene: String = (0..400).map(|index| format!("Paragraph {index} of the scene, long enough to wrap in a narrow column.\n")).collect();
+    let scene: String = (0..400)
+        .map(|index| {
+            format!("Paragraph {index} of the scene, long enough to wrap in a narrow column.\n")
+        })
+        .collect();
     window.set_prose(scene.into());
     window.invoke_focus_editor();
     settle();
     assert_eq!(window.get_scroll_y(), 0.0);
     chord(&window, &[Key::Control], Key::End);
-    assert!(window.get_scroll_y() > 1000.0, "Ctrl+End scrolled to the end: {}", window.get_scroll_y());
+    assert!(
+        window.get_scroll_y() > 1000.0,
+        "Ctrl+End scrolled to the end: {}",
+        window.get_scroll_y()
+    );
     chord(&window, &[Key::Control], Key::Home);
     assert_eq!(window.get_scroll_y(), 0.0, "Ctrl+Home scrolled back");
 }
@@ -558,11 +726,18 @@ fn edits_made_from_code_are_undoable_steps() {
     assert_eq!(window.get_prose(), "The cat sat");
     ctrl(&window, "y");
     assert_eq!(window.get_prose(), "The cat sat down");
-    assert_eq!(window.get_cursor_offset(), 16, "redo leaves the caret after the text");
+    assert_eq!(
+        window.get_cursor_offset(),
+        16,
+        "redo leaves the caret after the text"
+    );
     // Replace a range (a glossary term, a QA fix): one step, however it is undone.
     window.invoke_replace_range(4, 7, "猫".into());
     assert_eq!(window.get_prose(), "The 猫 sat down");
-    assert_eq!((window.get_anchor_offset(), window.get_cursor_offset()), (7, 7));
+    assert_eq!(
+        (window.get_anchor_offset(), window.get_cursor_offset()),
+        (7, 7)
+    );
     ctrl(&window, "z");
     assert_eq!(window.get_prose(), "The cat sat down");
     // Typing over a selection is one step as well.
@@ -595,14 +770,34 @@ fn prose_editor_is_a_labelled_text_input_with_its_text_as_value() {
     window.set_prose("First line\nSecond line".into());
     settle();
     let editor = ElementHandle::find_by_accessible_label(&window, "Scene text")
-        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput))
+        .find(|element| {
+            element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput)
+        })
         .expect("the editor is a text input named by its label");
-    assert_eq!(editor.accessible_value().as_deref(), Some("First line\nSecond line"));
-    assert_eq!(editor.accessible_placeholder_text().as_deref(), Some("Start writing"));
+    assert_eq!(
+        editor.accessible_value().as_deref(),
+        Some("First line\nSecond line")
+    );
+    assert_eq!(
+        editor.accessible_placeholder_text().as_deref(),
+        Some("Start writing")
+    );
     // The row parts name themselves.
-    assert!(ElementHandle::find_by_accessible_label(&window, "Reviewed").next().is_some());
-    assert!(ElementHandle::find_by_accessible_label(&window, "tag </b>, problem").next().is_some());
-    assert!(ElementHandle::find_by_accessible_label(&window, "Source segment").next().is_some());
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Reviewed")
+            .next()
+            .is_some()
+    );
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "tag </b>, problem")
+            .next()
+            .is_some()
+    );
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Source segment")
+            .next()
+            .is_some()
+    );
 }
 
 #[test]
@@ -612,20 +807,38 @@ fn marks_do_not_change_what_is_edited() {
     let text = "The cat sat.";
     let colors = MarkColors::from(ThemeName::Light.palette());
     window.set_prose(text.into());
-    window.set_prose_marks(styled(text, &[Mark::new(4..7, MarkKind::Glossary, "cat")], &colors));
+    window.set_prose_marks(styled(
+        text,
+        &[Mark::new(4..7, MarkKind::Glossary, "cat")],
+        &colors,
+    ));
     window.set_show_marks(true);
-    assert!(!window.get_marks_visible(), "marks without the text they were built from are not drawn");
+    assert!(
+        !window.get_marks_visible(),
+        "marks without the text they were built from are not drawn"
+    );
     window.set_prose_marks_text(text.into());
     assert!(window.get_marks_visible());
-    window.set_source(styled(text, &[Mark::new(8..11, MarkKind::Link, "marker-1")], &colors));
+    window.set_source(styled(
+        text,
+        &[Mark::new(8..11, MarkKind::Link, "marker-1")],
+        &colors,
+    ));
     window.invoke_focus_editor();
     settle();
     chord(&window, &[Key::Control], Key::End);
     type_text(&window, "!");
     assert_eq!(window.get_prose(), "The cat sat.!");
-    assert!(!window.get_marks_visible(), "stale marks are hidden, so the typed text is never covered");
+    assert!(
+        !window.get_marks_visible(),
+        "stale marks are hidden, so the typed text is never covered"
+    );
     let text = window.get_prose();
-    window.set_prose_marks(styled(&text, &[Mark::new(4..7, MarkKind::Glossary, "cat")], &colors));
+    window.set_prose_marks(styled(
+        &text,
+        &[Mark::new(4..7, MarkKind::Glossary, "cat")],
+        &colors,
+    ));
     window.set_prose_marks_text(text);
     assert!(window.get_marks_visible());
     // An IME composition hides them until it ends.
@@ -645,11 +858,22 @@ fn action_shortcuts_run_from_inside_the_editor_and_typing_is_left_alone() {
     };
     window.set_commands(Rc::new(Commands::new(
         vec![
-            Action::new("file.save", "Save").shortcut("Ctrl S").on_invoke(record("save")),
-            Action::new("segment.confirm", "Confirm segment").shortcut("Ctrl Enter").on_invoke(record("confirm")),
-            Action::new("qa.next", "Next finding").shortcut("F8").on_invoke(record("next")),
-            Action::new("file.print", "Print").shortcut("Ctrl P").disabled(Some("No printer")).on_invoke(record("print")),
-            Action::new("bare", "Bare key").shortcut("S").on_invoke(record("bare")),
+            Action::new("file.save", "Save")
+                .shortcut("Ctrl S")
+                .on_invoke(record("save")),
+            Action::new("segment.confirm", "Confirm segment")
+                .shortcut("Ctrl Enter")
+                .on_invoke(record("confirm")),
+            Action::new("qa.next", "Next finding")
+                .shortcut("F8")
+                .on_invoke(record("next")),
+            Action::new("file.print", "Print")
+                .shortcut("Ctrl P")
+                .disabled(Some("No printer"))
+                .on_invoke(record("print")),
+            Action::new("bare", "Bare key")
+                .shortcut("S")
+                .on_invoke(record("bare")),
         ],
         Vec::new(),
     )));
@@ -662,7 +886,11 @@ fn action_shortcuts_run_from_inside_the_editor_and_typing_is_left_alone() {
     press(&window, Key::F8);
     ctrl(&window, "p");
     assert_eq!(*log.borrow(), ["save", "confirm", "next"]);
-    assert_eq!(window.get_prose(), "sSs", "shortcut keys did not reach the editor");
+    assert_eq!(
+        window.get_prose(),
+        "sSs",
+        "shortcut keys did not reach the editor"
+    );
     // Not while a dialog is open: the palette takes the keyboard.
     ctrl(&window, "k");
     assert_eq!(window.modal_depth(), 1);
@@ -683,15 +911,21 @@ fn action_shortcuts_run_from_a_whole_chord_whatever_the_window_activation() {
     };
     window.set_commands(Rc::new(Commands::new(
         vec![
-            Action::new("file.save", "Save").shortcut("Ctrl S").on_invoke(record("save")),
-            Action::new("segment.confirm", "Confirm segment").shortcut("Ctrl Enter").on_invoke(record("confirm")),
+            Action::new("file.save", "Save")
+                .shortcut("Ctrl S")
+                .on_invoke(record("save")),
+            Action::new("segment.confirm", "Confirm segment")
+                .shortcut("Ctrl Enter")
+                .on_invoke(record("confirm")),
         ],
         Vec::new(),
     )));
     window.invoke_focus_editor();
     settle();
     let activate = |active: bool| {
-        window.window().dispatch_event(WindowEvent::WindowActiveChanged(active));
+        window
+            .window()
+            .dispatch_event(WindowEvent::WindowActiveChanged(active));
         settle();
     };
     activate(false);
@@ -701,21 +935,39 @@ fn action_shortcuts_run_from_a_whole_chord_whatever_the_window_activation() {
     ctrl(&window, "s");
     chord(&window, &[Key::Control], Key::Return);
     // Ctrl held across a deactivation and back: the platform clears and then re-sends it.
-    window.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Control.into() });
+    window.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Control.into(),
+    });
     activate(false);
     activate(true);
-    window.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Control.into() });
+    window.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Control.into(),
+    });
     press(&window, "s");
-    window.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Control.into() });
+    window.window().dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Control.into(),
+    });
     settle();
-    assert_eq!(*log.borrow(), ["save", "confirm", "save", "confirm", "save"]);
-    assert_eq!(window.get_prose(), "", "no chord reached the editor as text");
+    assert_eq!(
+        *log.borrow(),
+        ["save", "confirm", "save", "confirm", "save"]
+    );
+    assert_eq!(
+        window.get_prose(),
+        "",
+        "no chord reached the editor as text"
+    );
 }
 
 /// What the winit backend sends for `Ime::Preedit` and `Ime::Commit`.
 fn compose(window: &impl ComponentHandle, preedit: &str) {
     use i_slint_core::input::{InternalKeyEvent, KeyEventType};
-    let event = InternalKeyEvent { event_type: KeyEventType::UpdateComposition, preedit_text: preedit.into(), preedit_selection: Some(preedit.len() as i32..preedit.len() as i32), ..Default::default() };
+    let event = InternalKeyEvent {
+        event_type: KeyEventType::UpdateComposition,
+        preedit_text: preedit.into(),
+        preedit_selection: Some(preedit.len() as i32..preedit.len() as i32),
+        ..Default::default()
+    };
     window.window().dispatch_event(WindowEvent::internal(event));
     settle();
 }
@@ -724,7 +976,11 @@ fn commit(window: &impl ComponentHandle, text: &str) {
     use i_slint_core::input::{InternalKeyEvent, KeyEventType};
     let mut key_event = i_slint_core::input::KeyEvent::default();
     key_event.text = text.into();
-    let event = InternalKeyEvent { event_type: KeyEventType::CommitComposition, key_event, ..Default::default() };
+    let event = InternalKeyEvent {
+        event_type: KeyEventType::CommitComposition,
+        key_event,
+        ..Default::default()
+    };
     window.window().dispatch_event(WindowEvent::internal(event));
     settle();
 }
@@ -741,7 +997,11 @@ fn ime_composition_stays_out_of_the_text_until_it_is_committed() {
     compose(&window, "にほんご");
     assert!(window.get_composing());
     assert_eq!(window.get_preedit(), "にほんご");
-    assert_eq!(window.get_prose(), "猫は", "composing text is not in the document");
+    assert_eq!(
+        window.get_prose(),
+        "猫は",
+        "composing text is not in the document"
+    );
     assert_eq!(window.get_edits(), 2, "and does not report an edit");
     // The candidate window picks 日本語.
     compose(&window, "日本語");
@@ -750,7 +1010,11 @@ fn ime_composition_stays_out_of_the_text_until_it_is_committed() {
     assert!(!window.get_composing());
     assert_eq!(window.get_preedit(), "");
     assert_eq!(window.get_prose(), "猫は日本語");
-    assert_eq!(window.get_cursor_offset(), 15, "the caret is after the committed text");
+    assert_eq!(
+        window.get_cursor_offset(),
+        15,
+        "the caret is after the committed text"
+    );
     assert_eq!(window.get_edits(), 3);
     // Composing in the middle of text, then cancelling (an empty preedit).
     press(&window, Key::LeftArrow);
@@ -758,7 +1022,11 @@ fn ime_composition_stays_out_of_the_text_until_it_is_committed() {
     assert_eq!(window.get_prose(), "猫は日本語");
     compose(&window, "");
     assert!(!window.get_composing());
-    assert_eq!(window.get_prose(), "猫は日本語", "a cancelled composition leaves the text alone");
+    assert_eq!(
+        window.get_prose(),
+        "猫は日本語",
+        "a cancelled composition leaves the text alone"
+    );
     // Undo takes the committed word out, and with it the typing it continued:
     // adjacent insertions are one undo step (docs/slint-text-tools.md).
     ctrl(&window, "z");
@@ -772,10 +1040,16 @@ fn tab_leaves_the_editor_and_shift_tab_comes_back() {
     settle();
     type_text(&window, "a");
     press(&window, Key::Tab);
-    assert!(!window.get_editor_focused(), "Tab moves focus on; it is not typed");
+    assert!(
+        !window.get_editor_focused(),
+        "Tab moves focus on; it is not typed"
+    );
     assert_eq!(window.get_prose(), "a");
     press(&window, Key::Backtab);
-    assert!(window.get_editor_focused(), "Shift+Tab returns to the editor");
+    assert!(
+        window.get_editor_focused(),
+        "Shift+Tab returns to the editor"
+    );
 }
 
 #[test]
@@ -791,16 +1065,27 @@ fn tabbing_into_the_editor_keeps_the_caret_instead_of_selecting_everything() {
     press(&window, Key::Backtab);
     settle();
     assert!(window.get_editor_focused());
-    assert_eq!((window.get_anchor_offset(), window.get_cursor_offset()), (6, 6), "the caret is where it was left");
+    assert_eq!(
+        (window.get_anchor_offset(), window.get_cursor_offset()),
+        (6, 6),
+        "the caret is where it was left"
+    );
     type_text(&window, "x");
-    assert_eq!(window.get_prose(), "First xline\nSecond line", "typing after Tab does not replace the text");
+    assert_eq!(
+        window.get_prose(),
+        "First xline\nSecond line",
+        "typing after Tab does not replace the text"
+    );
     // Slint drops a selection when the focus leaves; the caret stays at its end.
     window.invoke_select(0, 5);
     settle();
     press(&window, Key::Tab);
     press(&window, Key::Backtab);
     settle();
-    assert_eq!((window.get_anchor_offset(), window.get_cursor_offset()), (5, 5));
+    assert_eq!(
+        (window.get_anchor_offset(), window.get_cursor_offset()),
+        (5, 5)
+    );
 }
 
 #[test]
@@ -813,9 +1098,14 @@ fn announcements_are_live_regions_named_by_their_text() {
     press(&window, Key::DownArrow);
     // The highlighted command is exposed as a polite live region.
     let announced = ElementHandle::find_by_accessible_label(&window, "Export SVG")
-        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Text))
+        .find(|element| {
+            element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Text)
+        })
         .expect("the palette announces the highlighted command");
-    assert_eq!(announced.accessible_live_region(), Some(i_slint_backend_testing::AccessibleLiveness::Polite));
+    assert_eq!(
+        announced.accessible_live_region(),
+        Some(i_slint_backend_testing::AccessibleLiveness::Polite)
+    );
 }
 
 // Find and replace, and the editor's context menu.
@@ -835,7 +1125,11 @@ fn ctrl_f_finds_as_you_type_and_enter_steps_through_the_matches() {
     assert!(window.get_find_open());
     assert!(!window.get_editor_focused(), "the find field has the focus");
     type_text(&window, "cat");
-    assert_eq!(window.get_prose(), "The cat sat on the Cat mat. cat", "typing goes to the find field");
+    assert_eq!(
+        window.get_prose(),
+        "The cat sat on the Cat mat. cat",
+        "typing goes to the find field"
+    );
     assert_eq!(window.get_find_query(), "cat");
     assert_eq!((window.get_find_count(), window.get_find_index()), (3, 0));
     assert_eq!(selection(&window), (4, 7));
@@ -847,7 +1141,11 @@ fn ctrl_f_finds_as_you_type_and_enter_steps_through_the_matches() {
     press(&window, Key::Return);
     assert_eq!(selection(&window), (4, 7), "the search wraps");
     chord(&window, &[Key::Shift], Key::Return);
-    assert_eq!(selection(&window), (28, 31), "Shift+Enter goes back, wrapping too");
+    assert_eq!(
+        selection(&window),
+        (28, 31),
+        "Shift+Enter goes back, wrapping too"
+    );
     press(&window, Key::F3);
     assert_eq!(selection(&window), (4, 7));
 
@@ -856,13 +1154,20 @@ fn ctrl_f_finds_as_you_type_and_enter_steps_through_the_matches() {
     window.invoke_find_next();
     assert_eq!(window.get_find_status(), "1 of 2");
     window.invoke_find_next();
-    assert_eq!(selection(&window), (28, 31), "with match case, Cat is skipped");
+    assert_eq!(
+        selection(&window),
+        (28, 31),
+        "with match case, Cat is skipped"
+    );
 
     type_text(&window, "x");
     assert_eq!(window.get_find_status(), "No results");
     press(&window, Key::Escape);
     assert!(!window.get_find_open());
-    assert!(window.get_editor_focused(), "Esc gives the focus back to the text");
+    assert!(
+        window.get_editor_focused(),
+        "Esc gives the focus back to the text"
+    );
 
     // Opening the bar again with a query already there selects the first match from the caret.
     window.set_find_match_case(false);
@@ -871,7 +1176,11 @@ fn ctrl_f_finds_as_you_type_and_enter_steps_through_the_matches() {
     settle();
     ctrl(&window, "f");
     settle();
-    assert_eq!(selection(&window), (4, 7), "the match stays selected while the find field has the focus");
+    assert_eq!(
+        selection(&window),
+        (4, 7),
+        "the match stays selected while the find field has the focus"
+    );
     press(&window, Key::Return);
     assert_eq!(selection(&window), (19, 22));
 }
@@ -893,32 +1202,53 @@ fn replace_one_and_replace_all_are_undoable_steps() {
     assert_eq!((window.get_find_count(), selection(&window)), (3, (0, 10)));
     // Replace the selected match: groups are expanded, and the next match is selected.
     window.invoke_replace_current();
-    assert_eq!(window.get_prose(), "23/11/2026 and 2025-01-02 and 2024-05-06");
+    assert_eq!(
+        window.get_prose(),
+        "23/11/2026 and 2025-01-02 and 2024-05-06"
+    );
     assert_eq!(selection(&window), (15, 25));
     assert_eq!(window.get_find_status(), "1 of 2");
     // Replace all: every remaining match, as one undo step.
     window.invoke_replace_all();
-    assert_eq!(window.get_prose(), "23/11/2026 and 02/01/2025 and 06/05/2024");
+    assert_eq!(
+        window.get_prose(),
+        "23/11/2026 and 02/01/2025 and 06/05/2024"
+    );
     assert_eq!(window.get_find_status(), "Replaced 2");
     window.invoke_focus_editor();
     settle();
     ctrl(&window, "z");
-    assert_eq!(window.get_prose(), "23/11/2026 and 2025-01-02 and 2024-05-06", "one undo takes Replace all back");
+    assert_eq!(
+        window.get_prose(),
+        "23/11/2026 and 2025-01-02 and 2024-05-06",
+        "one undo takes Replace all back"
+    );
     ctrl(&window, "z");
-    assert_eq!(window.get_prose(), text, "and one more the single replacement");
+    assert_eq!(
+        window.get_prose(),
+        text,
+        "and one more the single replacement"
+    );
 
     // An invalid regular expression is reported, not searched.
     window.set_find_query("(unclosed".into());
     window.invoke_find_next();
     assert_eq!(window.get_find_count(), 0);
-    assert!(window.get_find_status().contains("unclosed group"), "{}", window.get_find_status());
+    assert!(
+        window.get_find_status().contains("unclosed group"),
+        "{}",
+        window.get_find_status()
+    );
     // A literal query takes the replacement as it is.
     window.set_find_regex(false);
     window.set_find_query("and".into());
     window.set_find_replacement("$1 &".into());
     window.invoke_select(0, 0);
     window.invoke_replace_all();
-    assert_eq!(window.get_prose(), "2026-11-23 $1 & 2025-01-02 $1 & 2024-05-06");
+    assert_eq!(
+        window.get_prose(),
+        "2026-11-23 $1 & 2025-01-02 $1 & 2024-05-06"
+    );
 }
 
 #[test]
@@ -927,19 +1257,55 @@ fn the_editor_context_menu_has_app_items_above_its_own() {
     window.set_prose("The cat sat".into());
     window.invoke_focus_editor();
     settle();
-    let item = |id: &str, label: &str| MenuEntry { kind: MenuItemKind::Action, key: id.into(), action_id: id.into(), label: label.into(), enabled: true, ..Default::default() };
-    window.set_context_items(slint::ModelRc::new(slint::VecModel::from(vec![item("app.lookup", "Look up in glossary")])));
+    let item = |id: &str, label: &str| MenuEntry {
+        kind: MenuItemKind::Action,
+        key: id.into(),
+        action_id: id.into(),
+        label: label.into(),
+        enabled: true,
+        ..Default::default()
+    };
+    window.set_context_items(slint::ModelRc::new(slint::VecModel::from(vec![item(
+        "app.lookup",
+        "Look up in glossary",
+    )])));
 
     // The Menu key opens it at the caret.
     press(&window, Key::Menu);
     assert_eq!(window.modal_depth(), 0, "a context menu is not a dialog");
-    assert!(ElementHandle::find_by_accessible_label(&window, "Editor menu").next().is_some());
-    for label in ["Look up in glossary", "Undo", "Redo", "Cut", "Copy", "Paste", "Select all", "Find"] {
-        assert!(ElementHandle::find_by_accessible_label(&window, label).next().is_some(), "{label} is in the menu");
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Editor menu")
+            .next()
+            .is_some()
+    );
+    for label in [
+        "Look up in glossary",
+        "Undo",
+        "Redo",
+        "Cut",
+        "Copy",
+        "Paste",
+        "Select all",
+        "Find",
+    ] {
+        assert!(
+            ElementHandle::find_by_accessible_label(&window, label)
+                .next()
+                .is_some(),
+            "{label} is in the menu"
+        );
     }
     // Nothing is selected, so Cut and Copy are disabled.
-    let enabled = |label: &str| ElementHandle::find_by_accessible_label(&window, label).next().unwrap().accessible_enabled();
-    assert_eq!((enabled("Cut"), enabled("Copy"), enabled("Paste")), (Some(false), Some(false), Some(true)));
+    let enabled = |label: &str| {
+        ElementHandle::find_by_accessible_label(&window, label)
+            .next()
+            .unwrap()
+            .accessible_enabled()
+    };
+    assert_eq!(
+        (enabled("Cut"), enabled("Copy"), enabled("Paste")),
+        (Some(false), Some(false), Some(true))
+    );
     // The first item is the app's; Enter runs it.
     press(&window, Key::Return);
     assert_eq!(window.get_last_context(), "app.lookup");
@@ -980,7 +1346,11 @@ fn decorations_say_what_the_caret_is_in_and_can_be_activated() {
     window.invoke_select(5, 5);
     settle();
     assert_eq!(window.get_caret_mark(), "Glossary: cat, 猫");
-    assert!(ElementHandle::find_by_accessible_label(&window, "Glossary: cat, 猫").any(|element| element.accessible_live_region() == Some(i_slint_backend_testing::AccessibleLiveness::Polite)));
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Glossary: cat, 猫")
+            .any(|element| element.accessible_live_region()
+                == Some(i_slint_backend_testing::AccessibleLiveness::Polite))
+    );
     // Leaving it clears the label; entering another replaces it. The default label is the kind and target.
     window.invoke_select(16, 16);
     settle();
@@ -1011,12 +1381,20 @@ fn spelling_suggestions_come_up_in_the_context_menu_and_fix_the_word() {
     use std::rc::Rc;
     let aff = "SET UTF-8\nTRY esianrtolcdugmphbyfvkwz\n";
     let dic = "5\nthe\ncat\nsat\non\nmat\n";
-    let session = Rc::new(SpellSession::new(Box::new(DictionaryChecker::new("en-US", aff, dic).unwrap())));
+    let session = Rc::new(SpellSession::new(Box::new(
+        DictionaryChecker::new("en-US", aff, dic).unwrap(),
+    )));
     let window = text_tools();
     let text = "The cat sat on teh mat 猫";
     window.set_prose(text.into());
     let marks = session.marks(text);
-    assert_eq!(marks.iter().map(|mark| (mark.range.start, mark.range.end)).collect::<Vec<_>>(), [(15, 18)]);
+    assert_eq!(
+        marks
+            .iter()
+            .map(|mark| (mark.range.start, mark.range.end))
+            .collect::<Vec<_>>(),
+        [(15, 18)]
+    );
     window.set_decorations(crate::editor_marks!(&marks));
     // The app fills the menu for the word the menu opens on.
     let weak = window.as_weak();
@@ -1024,7 +1402,10 @@ fn spelling_suggestions_come_up_in_the_context_menu_and_fix_the_word() {
     window.on_context_opening(move |offset| {
         let window = weak.unwrap();
         let text = window.get_prose();
-        let items = opening.misspelling_at(&text, offset as usize).map(|range| opening.menu(&text[range])).unwrap_or_default();
+        let items = opening
+            .misspelling_at(&text, offset as usize)
+            .map(|range| opening.menu(&text[range]))
+            .unwrap_or_default();
         window.set_context_items(crate::spell_menu!(&items));
     });
     window.invoke_focus_editor();
@@ -1033,8 +1414,16 @@ fn spelling_suggestions_come_up_in_the_context_menu_and_fix_the_word() {
     press(&window, Key::Menu);
     settle();
     assert_eq!(window.get_menu_offset(), 5);
-    assert!(ElementHandle::find_by_accessible_label(&window, "Undo").next().is_some());
-    assert!(ElementHandle::find_by_accessible_label(&window, "the").next().is_none());
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Undo")
+            .next()
+            .is_some()
+    );
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "the")
+            .next()
+            .is_none()
+    );
     press(&window, Key::Escape);
     settle();
     // On the misspelled one: its suggestions first.
@@ -1042,13 +1431,28 @@ fn spelling_suggestions_come_up_in_the_context_menu_and_fix_the_word() {
     press(&window, Key::Menu);
     settle();
     assert_eq!(window.get_menu_offset(), 16);
-    assert!(ElementHandle::find_by_accessible_label(&window, "the").next().is_some(), "the suggestion is offered");
-    assert!(ElementHandle::find_by_accessible_label(&window, "Ignore \u{201c}teh\u{201d}").next().is_some());
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "the")
+            .next()
+            .is_some(),
+        "the suggestion is offered"
+    );
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Ignore \u{201c}teh\u{201d}")
+            .next()
+            .is_some()
+    );
     // The first item is the first suggestion: choose it.
     press(&window, Key::Return);
     settle();
     let chosen = window.get_last_context().to_string();
-    assert_eq!(session.resolve(&chosen, 15..18), Some(SpellAction::Replace { range: 15..18, with: "the".into() }));
+    assert_eq!(
+        session.resolve(&chosen, 15..18),
+        Some(SpellAction::Replace {
+            range: 15..18,
+            with: "the".into()
+        })
+    );
     window.invoke_replace_range(15, 18, "the".into());
     assert_eq!(window.get_prose(), "The cat sat on the mat 猫");
     assert!(session.marks(&window.get_prose()).is_empty());
@@ -1063,7 +1467,12 @@ fn an_atomic_mark_is_one_unit_for_the_caret_selection_and_deletion() {
     let window = text_tools();
     let text = "ab{1}cd <b>x</b>";
     window.set_prose(text.into());
-    let marks = vec![Mark::new(2..5, MarkKind::Tag, "{1}").atomic(), Mark::new(8..11, MarkKind::Tag, "<b>").atomic(), Mark::new(12..16, MarkKind::Tag, "</b>").atomic(), Mark::new(5..7, MarkKind::Glossary, "cd")];
+    let marks = vec![
+        Mark::new(2..5, MarkKind::Tag, "{1}").atomic(),
+        Mark::new(8..11, MarkKind::Tag, "<b>").atomic(),
+        Mark::new(12..16, MarkKind::Tag, "</b>").atomic(),
+        Mark::new(5..7, MarkKind::Glossary, "cd"),
+    ];
     window.set_decorations(crate::editor_marks!(&marks));
     window.invoke_focus_editor();
     let at = |anchor: i32, cursor: i32| {
@@ -1074,7 +1483,11 @@ fn an_atomic_mark_is_one_unit_for_the_caret_selection_and_deletion() {
     // The arrow keys step over it.
     assert_eq!(at(2, 2), (2, 2));
     press(&window, Key::RightArrow);
-    assert_eq!(selection(&window), (5, 5), "Right crosses the tag in one step");
+    assert_eq!(
+        selection(&window),
+        (5, 5),
+        "Right crosses the tag in one step"
+    );
     press(&window, Key::LeftArrow);
     assert_eq!(selection(&window), (2, 2), "and Left crosses back");
     // A caret put inside from elsewhere goes to the nearer edge.
@@ -1086,7 +1499,11 @@ fn an_atomic_mark_is_one_unit_for_the_caret_selection_and_deletion() {
     assert_eq!(at(6, 6), (6, 6));
     // A selection covers all of it or none.
     assert_eq!(at(0, 0), (0, 0));
-    assert_eq!(at(0, 3), (0, 5), "a selection ending inside is extended over the tag");
+    assert_eq!(
+        at(0, 3),
+        (0, 5),
+        "a selection ending inside is extended over the tag"
+    );
     assert_eq!(at(7, 7), (7, 7));
     assert_eq!(at(7, 4), (7, 2), "also backwards");
     assert_eq!(at(1, 1), (1, 1));
@@ -1115,7 +1532,11 @@ fn an_atomic_mark_is_one_unit_for_the_caret_selection_and_deletion() {
     // A jump to just inside a tag from beside it lands back on the near side: only an
     // arrow key crosses.
     assert_eq!(at(2, 2), (2, 2));
-    assert_eq!(at(3, 3), (2, 2), "a click just inside the near edge stays on that side");
+    assert_eq!(
+        at(3, 3),
+        (2, 2),
+        "a click just inside the near edge stays on that side"
+    );
     assert_eq!(at(5, 5), (5, 5));
     assert_eq!(at(4, 4), (5, 5));
     // Word deletion stops at a tag instead of taking part of it.
@@ -1124,21 +1545,37 @@ fn an_atomic_mark_is_one_unit_for_the_caret_selection_and_deletion() {
     window.set_decorations(crate::editor_marks!(&tagged));
     assert_eq!(at(2, 2), (2, 2));
     chord(&window, &[Key::Control], Key::Delete);
-    assert_eq!(window.get_prose(), "ab{1}cd ef", "Ctrl+Delete takes the space and stops at the tag");
+    assert_eq!(
+        window.get_prose(),
+        "ab{1}cd ef",
+        "Ctrl+Delete takes the space and stops at the tag"
+    );
     window.invoke_undo();
     assert_eq!(at(8, 8), (8, 8));
     chord(&window, &[Key::Control], Key::Backspace);
-    assert_eq!(window.get_prose(), "ab {1} ef", "Ctrl+Backspace takes the word and stops at the tag");
+    assert_eq!(
+        window.get_prose(),
+        "ab {1} ef",
+        "Ctrl+Backspace takes the word and stops at the tag"
+    );
     window.invoke_undo();
     assert_eq!(window.get_prose(), "ab {1}cd ef");
     // Every Backspace and Delete chord takes the tag whole.
     assert_eq!(at(6, 6), (6, 6));
     chord(&window, &[Key::Alt], Key::Backspace);
-    assert_eq!(window.get_prose(), "ab cd ef", "Option+Backspace after a tag");
+    assert_eq!(
+        window.get_prose(),
+        "ab cd ef",
+        "Option+Backspace after a tag"
+    );
     window.invoke_undo();
     assert_eq!(at(3, 3), (3, 3));
     chord(&window, &[Key::Control, Key::Shift], Key::Delete);
-    assert_eq!(window.get_prose(), "ab cd ef", "Ctrl+Shift+Delete before a tag");
+    assert_eq!(
+        window.get_prose(),
+        "ab cd ef",
+        "Ctrl+Shift+Delete before a tag"
+    );
     window.invoke_undo();
     // New marks around the caret (the next segment was loaded) move it out.
     window.set_prose("abcdef".into());
@@ -1149,7 +1586,11 @@ fn an_atomic_mark_is_one_unit_for_the_caret_selection_and_deletion() {
     let loaded = vec![Mark::new(2..5, MarkKind::Tag, "{1}").atomic()];
     window.set_decorations(crate::editor_marks!(&loaded));
     settle();
-    assert!(matches!(selection(&window), (2, 2) | (5, 5)), "the caret is beside the tag, not in it: {:?}", selection(&window));
+    assert!(
+        matches!(selection(&window), (2, 2) | (5, 5)),
+        "the caret is beside the tag, not in it: {:?}",
+        selection(&window)
+    );
     // Typing beside a tag leaves it whole.
     window.set_prose(text.into());
     window.set_decorations(crate::editor_marks!(&marks));
@@ -1164,19 +1605,43 @@ fn word_deletion_stops_at_atoms() {
     let text = "ab {1}cd ef {2}";
     let atoms = [(3, 6), (12, 15)];
     assert_eq!(word_delete_stop(text, 2, true, atoms), Some(3));
-    assert_eq!(word_delete_stop(text, 0, true, atoms), Some(3), "within reach of the word after next");
-    assert_eq!(word_delete_stop(text, 6, true, atoms), None, "the next atom is two words away");
+    assert_eq!(
+        word_delete_stop(text, 0, true, atoms),
+        Some(3),
+        "within reach of the word after next"
+    );
+    assert_eq!(
+        word_delete_stop(text, 6, true, atoms),
+        None,
+        "the next atom is two words away"
+    );
     assert_eq!(word_delete_stop(text, 9, true, atoms), Some(12));
     assert_eq!(word_delete_stop(text, 8, false, atoms), Some(6));
-    assert_eq!(word_delete_stop(text, 11, false, atoms), None, "a whole word lies between");
+    assert_eq!(
+        word_delete_stop(text, 11, false, atoms),
+        None,
+        "a whole word lies between"
+    );
     assert_eq!(word_delete_stop(text, 2, false, atoms), None);
     assert_eq!(word_delete_stop("plain words here", 5, true, []), None);
     // A paragraph break is not taken along.
     let text = "word\n\n{1}";
-    assert_eq!(word_delete_stop(text, 0, true, [(6, 9)]), Some(4), "to the end of the line");
-    assert_eq!(word_delete_stop(text, 4, true, [(6, 9)]), Some(5), "then one break at a time");
+    assert_eq!(
+        word_delete_stop(text, 0, true, [(6, 9)]),
+        Some(4),
+        "to the end of the line"
+    );
+    assert_eq!(
+        word_delete_stop(text, 4, true, [(6, 9)]),
+        Some(5),
+        "then one break at a time"
+    );
     let text = "{1}\n\nword";
-    assert_eq!(word_delete_stop(text, 9, false, [(0, 3)]), Some(5), "back to the start of the line");
+    assert_eq!(
+        word_delete_stop(text, 9, false, [(0, 3)]),
+        Some(5),
+        "back to the start of the line"
+    );
     assert_eq!(word_delete_stop(text, 5, false, [(0, 3)]), Some(4));
 }
 
@@ -1201,16 +1666,41 @@ fn a_right_click_inside_a_selection_reports_where_the_click_was() {
     window.invoke_focus_editor();
     window.invoke_select(0, 12);
     settle();
-    let field = ElementHandle::find_by_accessible_label(&window, "Scene text").next().expect("the editor's text field");
+    let field = ElementHandle::find_by_accessible_label(&window, "Scene text")
+        .next()
+        .expect("the editor's text field");
     let origin = field.absolute_position();
     let position = slint::LogicalPosition::new(origin.x + 2.0, origin.y + 6.0);
-    window.window().dispatch_event(WindowEvent::PointerMoved { position });
-    window.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Right });
-    window.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Right });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position,
+        button: PointerEventButton::Right,
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Right,
+        });
     settle();
-    assert!(ElementHandle::find_by_accessible_label(&window, "Editor menu").next().is_some(), "the menu opened");
-    assert_eq!(selection(&window), (0, 12), "the selection is kept for Cut and Copy");
-    assert_eq!(window.get_menu_offset(), 0, "the offset is the click's, not the caret's at the other end");
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Editor menu")
+            .next()
+            .is_some(),
+        "the menu opened"
+    );
+    assert_eq!(
+        selection(&window),
+        (0, 12),
+        "the selection is kept for Cut and Copy"
+    );
+    assert_eq!(
+        window.get_menu_offset(),
+        0,
+        "the offset is the click's, not the caret's at the other end"
+    );
 }
 
 #[test]
@@ -1228,7 +1718,11 @@ fn backspace_removes_an_emoji_of_several_characters_whole() {
     assert_eq!(emoji_start("abe\u{301}", 5), None);
     assert_eq!(emoji_start("abc", 3), None);
     assert_eq!(emoji_start("abc", 0), None);
-    assert_eq!(emoji_start("a\u{1F600}", 2), None, "not a character boundary");
+    assert_eq!(
+        emoji_start("a\u{1F600}", 2),
+        None,
+        "not a character boundary"
+    );
     // A zero-width joiner between Devanagari letters is not an emoji.
     let conjunct = "\u{915}\u{94D}\u{200D}\u{937}\u{93F}";
     assert_eq!(emoji_start(conjunct, conjunct.len()), None);
@@ -1241,14 +1735,22 @@ fn backspace_removes_an_emoji_of_several_characters_whole() {
     window.invoke_select(end, end);
     settle();
     press(&window, Key::Backspace);
-    assert_eq!(window.get_prose(), format!("ab{family}cd"), "the flag goes whole");
+    assert_eq!(
+        window.get_prose(),
+        format!("ab{family}cd"),
+        "the flag goes whole"
+    );
     press(&window, Key::Backspace);
     assert_eq!(window.get_prose(), format!("ab{family}c"));
     press(&window, Key::Backspace);
     press(&window, Key::Backspace);
     assert_eq!(window.get_prose(), "ab", "the family goes whole");
     window.invoke_undo();
-    assert_eq!(window.get_prose(), format!("ab{family}"), "as one undo step");
+    assert_eq!(
+        window.get_prose(),
+        format!("ab{family}"),
+        "as one undo step"
+    );
 }
 
 #[test]
@@ -1259,9 +1761,13 @@ fn a_text_field_names_the_input_that_takes_the_focus() {
     // The group and the input inside it both carry the label; a screen reader reads the input.
     let named: Vec<_> = ElementHandle::find_by_accessible_label(&window, "Project name").collect();
     assert!(
-        named.iter().any(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput)),
+        named.iter().any(|element| element.accessible_role()
+            == Some(i_slint_backend_testing::AccessibleRole::TextInput)),
         "roles with the label: {:?}",
-        named.iter().map(|element| element.accessible_role()).collect::<Vec<_>>()
+        named
+            .iter()
+            .map(|element| element.accessible_role())
+            .collect::<Vec<_>>()
     );
 }
 
@@ -1272,19 +1778,42 @@ fn escape_closes_a_modal_whose_field_has_the_focus() {
     settle();
     // Click into the field: an app cannot reach into the modal's popup to focus it.
     let field = ElementHandle::find_by_accessible_label(&window, "File name")
-        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput))
+        .find(|element| {
+            element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput)
+        })
         .expect("the field's input");
     let (origin, size) = (field.absolute_position(), field.size());
-    let position = slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
-    window.window().dispatch_event(WindowEvent::PointerMoved { position });
-    window.window().dispatch_event(WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left });
-    window.window().dispatch_event(WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left });
+    let position =
+        slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position,
+        button: slint::platform::PointerEventButton::Left,
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: slint::platform::PointerEventButton::Left,
+        });
     settle();
     type_text(&window, "plan");
-    assert_eq!(field.accessible_value().as_deref(), Some("plan"), "the field has the focus and takes the typing");
-    assert!(window.get_modal_open(), "typing in the field leaves the modal open");
+    assert_eq!(
+        field.accessible_value().as_deref(),
+        Some("plan"),
+        "the field has the focus and takes the typing"
+    );
+    assert!(
+        window.get_modal_open(),
+        "typing in the field leaves the modal open"
+    );
     press(&window, Key::Escape);
-    assert!(!window.get_modal_open(), "Escape reaches the modal from inside a field");
+    assert!(
+        !window.get_modal_open(),
+        "Escape reaches the modal from inside a field"
+    );
 }
 
 #[test]
@@ -1308,21 +1837,41 @@ fn enter_on_the_palettes_close_button_closes_without_running_a_command() {
     type_text(&window, "vect");
     press(&window, Key::Tab);
     press(&window, Key::Return);
-    assert!(log.borrow().is_empty(), "no command ran: {:?}", log.borrow());
-    assert!(!window.global::<ShellCommands>().get_palette_open(), "Close closed the palette");
+    assert!(
+        log.borrow().is_empty(),
+        "no command ran: {:?}",
+        log.borrow()
+    );
+    assert!(
+        !window.global::<ShellCommands>().get_palette_open(),
+        "Close closed the palette"
+    );
 }
 
 fn set_active(window: &impl ComponentHandle, active: bool) {
-    window.window().dispatch_event(WindowEvent::WindowActiveChanged(active));
+    window
+        .window()
+        .dispatch_event(WindowEvent::WindowActiveChanged(active));
     settle();
 }
 
 fn click_on(window: &impl ComponentHandle, element: &ElementHandle) {
     let (origin, size) = (element.absolute_position(), element.size());
-    let position = slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
-    window.window().dispatch_event(WindowEvent::PointerMoved { position });
-    window.window().dispatch_event(WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left });
-    window.window().dispatch_event(WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left });
+    let position =
+        slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position,
+        button: slint::platform::PointerEventButton::Left,
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: slint::platform::PointerEventButton::Left,
+        });
     settle();
 }
 
@@ -1347,7 +1896,10 @@ fn enter_in_the_palette_works_while_the_window_is_inactive() {
     set_active(&window, false);
     press(&window, Key::Return);
     assert_eq!(log.borrow().len(), 1, "no command ran: {:?}", log.borrow());
-    assert!(!window.global::<ShellCommands>().get_palette_open(), "Close closed the palette");
+    assert!(
+        !window.global::<ShellCommands>().get_palette_open(),
+        "Close closed the palette"
+    );
 }
 
 #[test]
@@ -1362,28 +1914,44 @@ fn enter_in_the_find_and_replace_fields_works_while_the_window_is_inactive() {
     assert_eq!(window.get_find_status(), "1 of 3");
     set_active(&window, false);
     press(&window, Key::Return);
-    assert_eq!(window.get_find_status(), "2 of 3", "Enter in the find field steps on");
+    assert_eq!(
+        window.get_find_status(),
+        "2 of 3",
+        "Enter in the find field steps on"
+    );
     chord(&window, &[Key::Shift], Key::Return);
     assert_eq!(window.get_find_status(), "1 of 3", "Shift+Enter steps back");
     set_active(&window, true);
     let replace = ElementHandle::find_by_accessible_label(&window, "Replace with")
-        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput))
+        .find(|element| {
+            element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput)
+        })
         .expect("the replace field's input");
     click_on(&window, &replace);
     type_text(&window, "c");
     set_active(&window, false);
     press(&window, Key::Return);
-    assert_eq!(window.get_prose(), "c b a b a", "Enter in the replace field replaces the current match");
+    assert_eq!(
+        window.get_prose(),
+        "c b a b a",
+        "Enter in the replace field replaces the current match"
+    );
     // As winit sends it: with the text the key has without modifiers, which tells
     // Ctrl+Alt from AltGr on Windows (a bare dispatched Ctrl+Alt+Enter reads as AltGr+Enter).
     use i_slint_core::input::{InternalKeyEvent, KeyEventType};
     for modifier in [Key::Control, Key::Alt] {
-        window.window().dispatch_event(WindowEvent::KeyPressed { text: modifier.into() });
+        window.window().dispatch_event(WindowEvent::KeyPressed {
+            text: modifier.into(),
+        });
     }
     let mut key_event = i_slint_core::input::KeyEvent::default();
     key_event.text = Key::Return.into();
     #[allow(unused_mut)]
-    let mut enter = InternalKeyEvent { event_type: KeyEventType::KeyPressed, key_event, ..Default::default() };
+    let mut enter = InternalKeyEvent {
+        event_type: KeyEventType::KeyPressed,
+        key_event,
+        ..Default::default()
+    };
     // Only Windows has the field, and only there is Ctrl+Alt taken for AltGr.
     #[cfg(target_os = "windows")]
     {
@@ -1391,10 +1959,16 @@ fn enter_in_the_find_and_replace_fields_works_while_the_window_is_inactive() {
     }
     window.window().dispatch_event(WindowEvent::internal(enter));
     for modifier in [Key::Alt, Key::Control] {
-        window.window().dispatch_event(WindowEvent::KeyReleased { text: modifier.into() });
+        window.window().dispatch_event(WindowEvent::KeyReleased {
+            text: modifier.into(),
+        });
     }
     settle();
-    assert_eq!(window.get_prose(), "c b c b c", "Ctrl+Alt+Enter replaces all");
+    assert_eq!(
+        window.get_prose(),
+        "c b c b c",
+        "Ctrl+Alt+Enter replaces all"
+    );
 }
 
 #[test]
@@ -1404,9 +1978,15 @@ fn a_modals_content_can_take_the_focus_when_it_opens() {
     settle();
     type_text(&window, "draft");
     let field = ElementHandle::find_by_accessible_label(&window, "New name")
-        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput))
+        .find(|element| {
+            element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput)
+        })
         .expect("the field's input");
-    assert_eq!(field.accessible_value().as_deref(), Some("draft"), "the field had the focus as the modal opened");
+    assert_eq!(
+        field.accessible_value().as_deref(),
+        Some("draft"),
+        "the field had the focus as the modal opened"
+    );
     press(&window, Key::Escape);
     assert!(!window.get_form_open(), "and Escape still closes the modal");
 }
@@ -1427,18 +2007,33 @@ fn find_and_replace_leave_atomic_tags_alone() {
     settle();
     window.invoke_find_next();
     settle();
-    assert_eq!(window.get_find_count(), 2, "the two digits in the tag are not counted");
-    assert_eq!(window.get_find_status(), "1 of 2, 2 in tags", "and the status says how many were passed over");
+    assert_eq!(
+        window.get_find_count(),
+        2,
+        "the two digits in the tag are not counted"
+    );
+    assert_eq!(
+        window.get_find_status(),
+        "1 of 2, 2 in tags",
+        "and the status says how many were passed over"
+    );
     window.set_find_replacement("2".into());
     window.invoke_replace_all();
     settle();
-    assert_eq!(window.get_prose(), "2 {11} a2b", "Replace all does not rewrite the tag");
+    assert_eq!(
+        window.get_prose(),
+        "2 {11} a2b",
+        "Replace all does not rewrite the tag"
+    );
     assert_eq!(window.get_find_status(), "Replaced 2, 2 in tags left");
     window.set_find_query("11".into());
     settle();
     window.invoke_find_next();
     settle();
-    assert_eq!(window.get_find_status(), "No results outside tags, 1 in tags");
+    assert_eq!(
+        window.get_find_status(),
+        "No results outside tags, 1 in tags"
+    );
 }
 
 #[test]
@@ -1447,21 +2042,41 @@ fn shortcuts_still_work_after_the_focused_control_is_removed() {
     let log = Rc::new(RefCell::new(Vec::new()));
     window.set_commands(commands(log.clone()));
     let field = ElementHandle::find_by_accessible_label(&window, "Scratch")
-        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput))
+        .find(|element| {
+            element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput)
+        })
         .expect("the field's input");
     let (origin, size) = (field.absolute_position(), field.size());
-    let position = slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
-    window.window().dispatch_event(WindowEvent::PointerMoved { position });
-    window.window().dispatch_event(WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left });
-    window.window().dispatch_event(WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left });
+    let position =
+        slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position,
+        button: slint::platform::PointerEventButton::Left,
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: slint::platform::PointerEventButton::Left,
+        });
     settle();
     type_text(&window, "x");
-    assert_eq!(field.accessible_value().as_deref(), Some("x"), "the field has the focus");
+    assert_eq!(
+        field.accessible_value().as_deref(),
+        Some("x"),
+        "the field has the focus"
+    );
     // The view with the focused field goes away: nothing has the focus now.
     window.set_scratch_shown(false);
     settle();
     ctrl(&window, "k");
-    assert!(window.global::<ShellCommands>().get_palette_open(), "Ctrl+K still opens the palette");
+    assert!(
+        window.global::<ShellCommands>().get_palette_open(),
+        "Ctrl+K still opens the palette"
+    );
 }
 
 #[test]
@@ -1478,12 +2093,20 @@ fn text_that_arrives_inside_an_atomic_tag_is_moved_after_it() {
     // (the caret cannot be put there, so the insertion is made directly).
     window.invoke_replace_range(3, 3, "XY".into());
     settle();
-    assert_eq!(window.get_prose(), "ab{1}XYcd", "the tag is whole and the text is after it");
+    assert_eq!(
+        window.get_prose(),
+        "ab{1}XYcd",
+        "the tag is whole and the text is after it"
+    );
     // It is one step of the history, and the tag is never seen broken on the way.
     window.invoke_undo();
     assert_eq!(window.get_prose(), "ab{1}cd");
     chord(&window, &[Key::Control], "y");
-    assert_eq!(window.get_prose(), "ab{1}XYcd", "redo brings it back after the tag");
+    assert_eq!(
+        window.get_prose(),
+        "ab{1}XYcd",
+        "redo brings it back after the tag"
+    );
     window.invoke_undo();
     assert_eq!(window.get_prose(), "ab{1}cd");
     // Text typed beside a tag is left where it is.
@@ -1512,9 +2135,20 @@ fn the_map_is_walked_with_the_arrow_keys() {
     window.invoke_focus_map();
     settle();
     // Coming in with nothing selected starts on the first thread's first place.
-    assert_eq!((window.get_selected_thread().as_str(), window.get_selected().as_str()), ("corran", "c-1"));
+    assert_eq!(
+        (
+            window.get_selected_thread().as_str(),
+            window.get_selected().as_str()
+        ),
+        ("corran", "c-1")
+    );
     assert_eq!(window.get_changes(), "<corran>[c-1]");
-    let sel = |window: &MapTestWindow| (window.get_selected_thread().to_string(), window.get_selected().to_string());
+    let sel = |window: &MapTestWindow| {
+        (
+            window.get_selected_thread().to_string(),
+            window.get_selected().to_string(),
+        )
+    };
     let at = |thread: &str, id: &str| (thread.to_owned(), id.to_owned());
     // Along the thread.
     press(&window, Key::RightArrow);
@@ -1523,11 +2157,19 @@ fn the_map_is_walked_with_the_arrow_keys() {
     press(&window, Key::LeftArrow);
     assert_eq!(sel(&window), at("corran", "c-4"));
     press(&window, Key::End);
-    assert_eq!(sel(&window), at("corran", "c-19"), "the planned beat is the thread's last place");
+    assert_eq!(
+        sel(&window),
+        at("corran", "c-19"),
+        "the planned beat is the thread's last place"
+    );
     press(&window, Key::RightArrow);
     assert_eq!(sel(&window), at("corran", "c-19"), "the end of the thread");
     press(&window, Key::LeftArrow);
-    assert_eq!(sel(&window), at("corran", "s-12"), "a shared scene is a place on the thread");
+    assert_eq!(
+        sel(&window),
+        at("corran", "s-12"),
+        "a shared scene is a place on the thread"
+    );
     // A shared scene is on both threads: Down keeps it and changes thread.
     press(&window, Key::DownArrow);
     assert_eq!(sel(&window), at("mara", "s-12"));
@@ -1544,7 +2186,11 @@ fn the_map_is_walked_with_the_arrow_keys() {
     press(&window, Key::RightArrow);
     assert_eq!(sel(&window), at("idea", ""));
     press(&window, Key::Return);
-    assert_eq!(window.get_activated(), "idea", "Enter on a thread alone activates the thread");
+    assert_eq!(
+        window.get_activated(),
+        "idea",
+        "Enter on a thread alone activates the thread"
+    );
     // Up comes back near the column it left.
     press(&window, Key::UpArrow);
     assert_eq!(sel(&window), at("clock", "k-3"));
@@ -1564,23 +2210,45 @@ fn the_map_tells_a_screen_reader_its_threads_and_what_is_selected() {
     use i_slint_backend_testing::AccessibleRole;
     let window = thread_map();
     // A list for each thread, named by the app's summary.
-    for summary in ["Who sank the Corran, open", "Mara and Ilse, open", "The tide clock, overdue", "The bell rings, nothing on it yet"] {
-        assert!(ElementHandle::find_by_accessible_label(&window, summary).any(|element| element.accessible_role() == Some(AccessibleRole::List)), "{summary}");
+    for summary in [
+        "Who sank the Corran, open",
+        "Mara and Ilse, open",
+        "The tide clock, overdue",
+        "The bell rings, nothing on it yet",
+    ] {
+        assert!(
+            ElementHandle::find_by_accessible_label(&window, summary)
+                .any(|element| element.accessible_role() == Some(AccessibleRole::List)),
+            "{summary}"
+        );
     }
     // The places of a thread are its items, and a shared scene is an item of each thread it is on.
-    let items = |label: &str| ElementHandle::find_by_accessible_label(&window, label).filter(|element| element.accessible_role() == Some(AccessibleRole::ListItem)).count();
+    let items = |label: &str| {
+        ElementHandle::find_by_accessible_label(&window, label)
+            .filter(|element| element.accessible_role() == Some(AccessibleRole::ListItem))
+            .count()
+    };
     assert_eq!(items("Chapter 4, the salvage ledger"), 1);
     assert_eq!(items("Chapter 12, shared scene: The Salt Office"), 2);
     // The map itself is one focus stop with the app's name for it.
-    assert!(ElementHandle::find_by_accessible_label(&window, "Story lines").next().is_some());
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Story lines")
+            .next()
+            .is_some()
+    );
     window.invoke_focus_map();
     settle();
     press(&window, Key::RightArrow);
     // What is selected is marked and announced.
-    let selected = ElementHandle::find_by_accessible_label(&window, "Chapter 4, the salvage ledger").filter(|element| element.accessible_item_selected() == Some(true)).count();
+    let selected =
+        ElementHandle::find_by_accessible_label(&window, "Chapter 4, the salvage ledger")
+            .filter(|element| element.accessible_item_selected() == Some(true))
+            .count();
     assert_eq!(selected, 1);
     assert!(
-        ElementHandle::find_by_accessible_label(&window, "Chapter 4, the salvage ledger").any(|element| element.accessible_live_region() == Some(i_slint_backend_testing::AccessibleLiveness::Polite)),
+        ElementHandle::find_by_accessible_label(&window, "Chapter 4, the salvage ledger")
+            .any(|element| element.accessible_live_region()
+                == Some(i_slint_backend_testing::AccessibleLiveness::Polite)),
         "the selection is announced"
     );
     // A thread selected alone is announced by its summary.
@@ -1588,7 +2256,10 @@ fn the_map_tells_a_screen_reader_its_threads_and_what_is_selected() {
     press(&window, Key::DownArrow);
     press(&window, Key::DownArrow);
     assert_eq!(window.get_selected_thread(), "idea");
-    assert!(ElementHandle::find_by_accessible_label(&window, "The bell rings, nothing on it yet").any(|element| element.accessible_live_region().is_some()));
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "The bell rings, nothing on it yet")
+            .any(|element| element.accessible_live_region().is_some())
+    );
 }
 
 #[test]
@@ -1597,26 +2268,52 @@ fn a_click_on_the_map_selects_what_is_there() {
     let window = thread_map();
     let click = |x: f32, y: f32| {
         let position = slint::LogicalPosition::new(x, y);
-        window.window().dispatch_event(WindowEvent::PointerMoved { position });
-        window.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
-        window.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+        window
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        window.window().dispatch_event(WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Left,
+        });
+        window
+            .window()
+            .dispatch_event(WindowEvent::PointerReleased {
+                position,
+                button: PointerEventButton::Left,
+            });
         settle();
     };
     let centre = |label: &str| {
-        let item = ElementHandle::find_by_accessible_label(&window, label).find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::ListItem)).expect(label);
+        let item = ElementHandle::find_by_accessible_label(&window, label)
+            .find(|element| {
+                element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::ListItem)
+            })
+            .expect(label);
         let (origin, size) = (item.absolute_position(), item.size());
         (origin.x + size.width / 2.0, origin.y + size.height / 2.0)
     };
     // On a beat.
     let (x, y) = centre("Chapter 5, the quarrel");
     click(x, y);
-    assert_eq!((window.get_selected_thread().as_str(), window.get_selected().as_str()), ("mara", "m-5"));
+    assert_eq!(
+        (
+            window.get_selected_thread().as_str(),
+            window.get_selected().as_str()
+        ),
+        ("mara", "m-5")
+    );
     assert!(window.get_map_focused(), "and the map has the focus");
     // On the thread, away from any beat: the nearest place on it.
     let (near_x, _) = centre("Chapter 8, the clock is wound");
     let (_, clock_y) = centre("Chapter 3, the tide clock stops");
     click(near_x + 60.0, clock_y);
-    assert_eq!((window.get_selected_thread().as_str(), window.get_selected().as_str()), ("clock", "k-8"));
+    assert_eq!(
+        (
+            window.get_selected_thread().as_str(),
+            window.get_selected().as_str()
+        ),
+        ("clock", "k-8")
+    );
     // Beside the line, or past its end, a click selects nothing new.
     click(near_x + 60.0, clock_y + 24.0);
     assert_eq!(window.get_selected(), "k-8");
@@ -1624,12 +2321,22 @@ fn a_click_on_the_map_selects_what_is_there() {
     click(corran_x + 40.0, corran_y + 24.0);
     assert_eq!(window.get_selected(), "k-8", "between two lines");
     click(corran_x + 40.0, corran_y + 3.0);
-    assert_eq!((window.get_selected_thread().as_str(), window.get_selected().as_str()), ("corran", "c-7"), "on the line");
+    assert_eq!(
+        (
+            window.get_selected_thread().as_str(),
+            window.get_selected().as_str()
+        ),
+        ("corran", "c-7"),
+        "on the line"
+    );
     // The two threads that share chapters 11 and 12 run together there; before that the
     // second is on its own lane, one lane below the first.
     let (_, mara_y) = centre("Chapter 5, the quarrel");
     let (_, corran_y) = centre("Chapter 4, the salvage ledger");
-    assert!((mara_y - corran_y - 70.0).abs() < 1.0, "a lane apart: {corran_y} and {mara_y}");
+    assert!(
+        (mara_y - corran_y - 70.0).abs() < 1.0,
+        "a lane apart: {corran_y} and {mara_y}"
+    );
 }
 
 #[test]
@@ -1664,13 +2371,27 @@ fn something_is_placed_on_the_map_with_the_keyboard() {
     // Placing starts where the selection is: chapter 4 (column 3), the first thread.
     window.invoke_start_placing();
     settle();
-    assert!(ElementHandle::find_by_accessible_label(&window, "The bell rings on its own, 4, Who sank the Corran, open").any(|element| element.accessible_live_region().is_some()), "what is being placed, and where, is announced");
+    assert!(
+        ElementHandle::find_by_accessible_label(
+            &window,
+            "The bell rings on its own, 4, Who sank the Corran, open"
+        )
+        .any(|element| element.accessible_live_region().is_some()),
+        "what is being placed, and where, is announced"
+    );
     // The arrow keys move where it would go, not the selection.
     press(&window, Key::RightArrow);
     press(&window, Key::RightArrow);
     press(&window, Key::DownArrow);
     assert_eq!(window.get_selected(), "c-4");
-    assert!(ElementHandle::find_by_accessible_label(&window, "The bell rings on its own, 6, Mara and Ilse, open").next().is_some());
+    assert!(
+        ElementHandle::find_by_accessible_label(
+            &window,
+            "The bell rings on its own, 6, Mara and Ilse, open"
+        )
+        .next()
+        .is_some()
+    );
     press(&window, Key::Return);
     assert_eq!(window.get_placed(), "placed 5 1");
     assert!(!window.get_placing());
@@ -1680,7 +2401,14 @@ fn something_is_placed_on_the_map_with_the_keyboard() {
     for _ in 0..6 {
         press(&window, Key::DownArrow);
     }
-    assert!(ElementHandle::find_by_accessible_label(&window, "The bell rings on its own, 4, a thread of its own").next().is_some());
+    assert!(
+        ElementHandle::find_by_accessible_label(
+            &window,
+            "The bell rings on its own, 4, a thread of its own"
+        )
+        .next()
+        .is_some()
+    );
     press(&window, Key::Escape);
     assert_eq!(window.get_placed(), "cancelled");
     assert!(!window.get_placing());
@@ -1694,29 +2422,54 @@ fn something_dragged_from_the_app_is_dropped_on_the_map() {
     use slint::platform::PointerEventButton;
     let window = thread_map();
     let centre = |label: &str| {
-        let item = ElementHandle::find_by_accessible_label(&window, label).find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::ListItem)).expect(label);
+        let item = ElementHandle::find_by_accessible_label(&window, label)
+            .find(|element| {
+                element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::ListItem)
+            })
+            .expect(label);
         let (origin, size) = (item.absolute_position(), item.size());
         slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0)
     };
     // Onto chapter 8 of the third thread, where a beat is.
     let target = centre("Chapter 8, the clock is wound");
     let start = slint::LogicalPosition::new(40.0, 15.0);
-    window.window().dispatch_event(WindowEvent::PointerMoved { position: start });
-    window.window().dispatch_event(WindowEvent::PointerPressed { position: start, button: PointerEventButton::Left });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved { position: start });
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position: start,
+        button: PointerEventButton::Left,
+    });
     i_slint_backend_testing::mock_elapsed_time(20);
     // Past the threshold, still on the idea, a drag starts; then over the map.
-    window.window().dispatch_event(WindowEvent::PointerMoved { position: slint::LogicalPosition::new(start.x + 14.0, start.y + 6.0) });
+    window.window().dispatch_event(WindowEvent::PointerMoved {
+        position: slint::LogicalPosition::new(start.x + 14.0, start.y + 6.0),
+    });
     i_slint_backend_testing::mock_elapsed_time(20);
     assert!(window.get_dragging(), "a drag is under way");
     for step in 1..=10 {
-        let position = slint::LogicalPosition::new(start.x + (target.x - start.x) * step as f32 / 10.0, start.y + (target.y - start.y) * step as f32 / 10.0);
-        window.window().dispatch_event(WindowEvent::PointerMoved { position });
+        let position = slint::LogicalPosition::new(
+            start.x + (target.x - start.x) * step as f32 / 10.0,
+            start.y + (target.y - start.y) * step as f32 / 10.0,
+        );
+        window
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
         i_slint_backend_testing::mock_elapsed_time(20);
     }
     assert!(window.get_dragging(), "a drag is under way");
-    window.window().dispatch_event(WindowEvent::PointerReleased { position: target, button: PointerEventButton::Left });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position: target,
+            button: PointerEventButton::Left,
+        });
     i_slint_backend_testing::mock_elapsed_time(20);
-    assert_eq!(window.get_placed(), "dropped idea-7 7 2", "the app is told what was dropped, the column and the thread");
+    assert_eq!(
+        window.get_placed(),
+        "dropped idea-7 7 2",
+        "the app is told what was dropped, the column and the thread"
+    );
 }
 
 crate::thread_map!(GridTestWindow);
@@ -1735,20 +2488,38 @@ fn the_grid_is_walked_cell_by_cell() {
     let window = thread_grid();
     window.invoke_focus_grid();
     settle();
-    let at = |window: &GridTestWindow| (window.get_grid_row(), window.get_selected_thread().to_string(), window.get_selected().to_string());
+    let at = |window: &GridTestWindow| {
+        (
+            window.get_grid_row(),
+            window.get_selected_thread().to_string(),
+            window.get_selected().to_string(),
+        )
+    };
     let cell = |row: i32, thread: &str, id: &str| (row, thread.to_owned(), id.to_owned());
     // Coming in starts on the first row of the first thread: what is there is selected.
     assert_eq!(at(&window), cell(0, "corran", "c-1"));
     press(&window, Key::DownArrow);
-    assert_eq!(at(&window), cell(1, "corran", ""), "an empty cell selects nothing, and is still a place to be");
+    assert_eq!(
+        at(&window),
+        cell(1, "corran", ""),
+        "an empty cell selects nothing, and is still a place to be"
+    );
     press(&window, Key::RightArrow);
     assert_eq!(at(&window), cell(1, "mara", "m-2"));
     press(&window, Key::DownArrow);
-    assert_eq!(at(&window), cell(2, "mara", "s-3"), "a shared scene is in each of its threads' cells");
+    assert_eq!(
+        at(&window),
+        cell(2, "mara", "s-3"),
+        "a shared scene is in each of its threads' cells"
+    );
     press(&window, Key::LeftArrow);
     assert_eq!(at(&window), cell(2, "corran", "s-3"));
     press(&window, Key::DownArrow);
-    assert_eq!(at(&window), cell(3, "corran", "c-4"), "a cell with two beats selects the first");
+    assert_eq!(
+        at(&window),
+        cell(3, "corran", "c-4"),
+        "a cell with two beats selects the first"
+    );
     press(&window, Key::Return);
     assert_eq!(window.get_activated(), "c-4");
     press(&window, Key::End);
@@ -1756,7 +2527,11 @@ fn the_grid_is_walked_cell_by_cell() {
     press(&window, Key::RightArrow);
     press(&window, Key::RightArrow);
     press(&window, Key::RightArrow);
-    assert_eq!(at(&window), cell(5, "clock", "k-6"), "the last thread is the end of the row");
+    assert_eq!(
+        at(&window),
+        cell(5, "clock", "k-6"),
+        "the last thread is the end of the row"
+    );
     press(&window, Key::Menu);
     assert_eq!(window.get_context(), "k-6");
     press(&window, Key::Home);
@@ -1771,21 +2546,44 @@ fn the_grid_is_walked_cell_by_cell() {
 fn the_grid_says_the_row_the_thread_and_what_is_there() {
     use i_slint_backend_testing::AccessibleRole;
     let window = thread_grid();
-    assert!(ElementHandle::find_by_accessible_label(&window, "Story lines as a grid").any(|element| element.accessible_role() == Some(AccessibleRole::Table)));
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Story lines as a grid")
+            .any(|element| element.accessible_role() == Some(AccessibleRole::Table))
+    );
     // A cell with something in it is an item named by its row, its thread and the app's words.
-    let named = |label: &str| ElementHandle::find_by_accessible_label(&window, label).filter(|element| element.accessible_role() == Some(AccessibleRole::ListItem)).count();
+    let named = |label: &str| {
+        ElementHandle::find_by_accessible_label(&window, label)
+            .filter(|element| element.accessible_role() == Some(AccessibleRole::ListItem))
+            .count()
+    };
     assert_eq!(named("2, Mara and Ilse. Chapter 2, Mara meets Ilse"), 1);
-    assert_eq!(named("4, Who sank the Corran. Chapter 4, the salvage ledger. Chapter 4, a second ledger"), 1, "two beats in one cell are both said");
-    assert_eq!(named("3, Mara and Ilse. Chapter 3, shared scene: the harbour office"), 1);
+    assert_eq!(
+        named("4, Who sank the Corran. Chapter 4, the salvage ledger. Chapter 4, a second ledger"),
+        1,
+        "two beats in one cell are both said"
+    );
+    assert_eq!(
+        named("3, Mara and Ilse. Chapter 3, shared scene: the harbour office"),
+        1
+    );
     // Moving is announced: an empty cell by its row and thread alone.
     window.invoke_focus_grid();
     settle();
-    let announced = |label: &str| ElementHandle::find_by_accessible_label(&window, label).any(|element| element.accessible_live_region().is_some());
-    assert!(announced("1, Who sank the Corran. Chapter 1, the Corran is lost"));
+    let announced = |label: &str| {
+        ElementHandle::find_by_accessible_label(&window, label)
+            .any(|element| element.accessible_live_region().is_some())
+    };
+    assert!(announced(
+        "1, Who sank the Corran. Chapter 1, the Corran is lost"
+    ));
     press(&window, Key::DownArrow);
     assert!(announced("2, Who sank the Corran"));
     // The cell shows the short text, or the label where there is none.
-    assert!(ElementHandle::find_by_element_type_name(&window, "Text").any(|element| element.accessible_label().is_none() && element.absolute_position().x > 0.0));
+    assert!(
+        ElementHandle::find_by_element_type_name(&window, "Text")
+            .any(|element| element.accessible_label().is_none()
+                && element.absolute_position().x > 0.0)
+    );
 }
 
 #[test]
@@ -1795,18 +2593,48 @@ fn the_grid_follows_a_selection_made_elsewhere_and_a_click() {
     // Selected from outside (the map, say): the grid goes to that cell.
     window.set_selected("k-6".into());
     settle();
-    assert_eq!((window.get_grid_row(), window.get_selected_thread().as_str()), (5, "clock"));
+    assert_eq!(
+        (window.get_grid_row(), window.get_selected_thread().as_str()),
+        (5, "clock")
+    );
     window.set_selected("s-3".into());
     settle();
-    assert_eq!((window.get_grid_row(), window.get_selected_thread().as_str()), (2, "corran"), "a shared scene: the first of its threads");
+    assert_eq!(
+        (window.get_grid_row(), window.get_selected_thread().as_str()),
+        (2, "corran"),
+        "a shared scene: the first of its threads"
+    );
     // A click on a cell selects it.
-    let cell = ElementHandle::find_by_accessible_label(&window, "2, Mara and Ilse. Chapter 2, Mara meets Ilse").next().expect("the cell");
+    let cell = ElementHandle::find_by_accessible_label(
+        &window,
+        "2, Mara and Ilse. Chapter 2, Mara meets Ilse",
+    )
+    .next()
+    .expect("the cell");
     let (origin, size) = (cell.absolute_position(), cell.size());
-    let position = slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
-    window.window().dispatch_event(WindowEvent::PointerMoved { position });
-    window.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
-    window.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+    let position =
+        slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position,
+        button: PointerEventButton::Left,
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Left,
+        });
     settle();
-    assert_eq!((window.get_grid_row(), window.get_selected_thread().as_str(), window.get_selected().as_str()), (1, "mara", "m-2"));
+    assert_eq!(
+        (
+            window.get_grid_row(),
+            window.get_selected_thread().as_str(),
+            window.get_selected().as_str()
+        ),
+        (1, "mara", "m-2")
+    );
     assert!(window.get_grid_focused());
 }

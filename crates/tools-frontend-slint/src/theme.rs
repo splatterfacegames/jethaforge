@@ -69,9 +69,18 @@ impl Rgba8 {
     pub fn to_linear_f64(self) -> [f64; 4] {
         let linear = |c: u8| {
             let c = c as f64 / 255.0;
-            if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
         };
-        [linear(self.r), linear(self.g), linear(self.b), self.a as f64 / 255.0]
+        [
+            linear(self.r),
+            linear(self.g),
+            linear(self.b),
+            self.a as f64 / 255.0,
+        ]
     }
 }
 
