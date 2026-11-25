@@ -1977,20 +1977,36 @@ fn a_modal_opened_in_an_inactive_window_still_takes_the_focus() {
     // field takes the focus, and the typing must go there, not to what had it before.
     let window = shell();
     let scratch = ElementHandle::find_by_accessible_label(&window, "Scratch")
-        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput))
+        .find(|element| {
+            element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput)
+        })
         .expect("the scratch field's input");
     click_on(&window, &scratch);
     type_text(&window, "x");
-    assert_eq!(scratch.accessible_value().as_deref(), Some("x"), "the scratch field has the focus");
+    assert_eq!(
+        scratch.accessible_value().as_deref(),
+        Some("x"),
+        "the scratch field has the focus"
+    );
     set_active(&window, false);
     window.set_form_open(true);
     settle();
     type_text(&window, "draft");
     let field = ElementHandle::find_by_accessible_label(&window, "New name")
-        .find(|element| element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput))
+        .find(|element| {
+            element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput)
+        })
         .expect("the field's input");
-    assert_eq!(scratch.accessible_value().as_deref(), Some("x"), "nothing went to the field behind the modal");
-    assert_eq!(field.accessible_value().as_deref(), Some("draft"), "the modal's field took the focus in an inactive window");
+    assert_eq!(
+        scratch.accessible_value().as_deref(),
+        Some("x"),
+        "nothing went to the field behind the modal"
+    );
+    assert_eq!(
+        field.accessible_value().as_deref(),
+        Some("draft"),
+        "the modal's field took the focus in an inactive window"
+    );
     // And when the window comes back the focus is still there.
     set_active(&window, true);
     type_text(&window, "s");
@@ -2011,7 +2027,11 @@ fn a_focus_moved_from_a_timer_in_an_inactive_window_sticks() {
     i_slint_backend_testing::mock_elapsed_time(40);
     settle();
     type_text(&window, "y");
-    assert_eq!(window.get_prose(), "y", "the editor focused from a timer gets the keys");
+    assert_eq!(
+        window.get_prose(),
+        "y",
+        "the editor focused from a timer gets the keys"
+    );
 }
 
 #[test]
