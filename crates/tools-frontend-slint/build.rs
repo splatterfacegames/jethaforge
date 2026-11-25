@@ -13,5 +13,9 @@ fn main() {
         .with_style("fluent".into())
         // ElementHandle lookups in the unit tests need the debug info.
         .with_debug_info(true);
-    slint_build::compile_with_config(manifest.join("ui").join("tests").join("test-window.slint"), config).expect("compile Slint test window");
+    slint_build::compile_with_config(
+        manifest.join("ui").join("tests").join("test-window.slint"),
+        config,
+    )
+    .expect("compile Slint test window");
 }

@@ -31,11 +31,24 @@ impl SettingScope {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SettingKind {
-    Boolean { default: bool },
-    Text { default: String, placeholder: Option<String> },
-    Number { default: f64, min: f64, max: f64, step: Option<f64> },
+    Boolean {
+        default: bool,
+    },
+    Text {
+        default: String,
+        placeholder: Option<String>,
+    },
+    Number {
+        default: f64,
+        min: f64,
+        max: f64,
+        step: Option<f64>,
+    },
     /// `(value, label)` pairs.
-    Choice { default: String, choices: Vec<(String, String)> },
+    Choice {
+        default: String,
+        choices: Vec<(String, String)>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -48,8 +61,19 @@ pub struct SettingField {
 }
 
 impl SettingField {
-    pub fn new(id: impl Into<String>, label: impl Into<String>, scope: SettingScope, kind: SettingKind) -> Self {
-        Self { id: id.into(), label: label.into(), description: None, scope, kind }
+    pub fn new(
+        id: impl Into<String>,
+        label: impl Into<String>,
+        scope: SettingScope,
+        kind: SettingKind,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            description: None,
+            scope,
+            kind,
+        }
     }
     pub fn description(mut self, description: impl Into<String>) -> Self {
         self.description = Some(description.into());
@@ -57,7 +81,11 @@ impl SettingField {
     }
     fn matches(&self, query: &str) -> bool {
         let query = query.trim();
-        contains_text(&self.label, query) || self.description.as_deref().is_some_and(|description| contains_text(description, query))
+        contains_text(&self.label, query)
+            || self
+                .description
+                .as_deref()
+                .is_some_and(|description| contains_text(description, query))
     }
 }
 
@@ -99,17 +127,30 @@ pub struct SettingsRegistration {
 
 impl fmt::Debug for SettingsRegistration {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("SettingsRegistration").field("app_id", &self.app_id).field("version", &self.version).field("categories", &self.categories).finish_non_exhaustive()
+        f.debug_struct("SettingsRegistration")
+            .field("app_id", &self.app_id)
+            .field("version", &self.version)
+            .field("categories", &self.categories)
+            .finish_non_exhaustive()
     }
 }
 
 impl SettingsRegistration {
     pub fn new(app_id: impl Into<String>, version: u32, categories: Vec<SettingsCategory>) -> Self {
-        Self { app_id: app_id.into(), version, categories, store: None, on_save: None, appearance: None }
+        Self {
+            app_id: app_id.into(),
+            version,
+            categories,
+            store: None,
+            on_save: None,
+            appearance: None,
+        }
     }
 
     pub fn fields(&self) -> impl Iterator<Item = &SettingField> {
-        self.categories.iter().flat_map(|category| category.fields.iter())
+        self.categories
+            .iter()
+            .flat_map(|category| category.fields.iter())
     }
 
     fn field(&self, id: &str) -> Option<&SettingField> {
@@ -134,8 +175,12 @@ fn number_text(value: f64) -> String {
 fn draft_from_stored(field: &SettingField, value: &PreferenceValue) -> DraftValue {
     match (&field.kind, value) {
         (SettingKind::Boolean { .. }, PreferenceValue::Bool(value)) => DraftValue::Bool(*value),
-        (SettingKind::Boolean { .. }, PreferenceValue::Number(value)) => DraftValue::Bool(*value != 0.0 && !value.is_nan()),
-        (SettingKind::Boolean { .. }, PreferenceValue::String(value)) => DraftValue::Bool(!value.is_empty()),
+        (SettingKind::Boolean { .. }, PreferenceValue::Number(value)) => {
+            DraftValue::Bool(*value != 0.0 && !value.is_nan())
+        }
+        (SettingKind::Boolean { .. }, PreferenceValue::String(value)) => {
+            DraftValue::Bool(!value.is_empty())
+        }
         (_, PreferenceValue::Bool(value)) => DraftValue::Text(value.to_string()),
         (_, PreferenceValue::Number(value)) => DraftValue::Text(number_text(*value)),
         (_, PreferenceValue::String(value)) => DraftValue::Text(value.clone()),
@@ -148,7 +193,9 @@ pub fn default_draft(registration: &SettingsRegistration) -> SettingsDraft {
         .map(|field| {
             let value = match &field.kind {
                 SettingKind::Boolean { default } => DraftValue::Bool(*default),
-                SettingKind::Text { default, .. } | SettingKind::Choice { default, .. } => DraftValue::Text(default.clone()),
+                SettingKind::Text { default, .. } | SettingKind::Choice { default, .. } => {
+                    DraftValue::Text(default.clone())
+                }
                 SettingKind::Number { default, .. } => DraftValue::Text(number_text(*default)),
             };
             (field.id.clone(), value)
@@ -160,11 +207,16 @@ pub fn default_draft(registration: &SettingsRegistration) -> SettingsDraft {
 /// comes back beside the defaults, for a visible, retryable state.
 pub fn load_draft(registration: &SettingsRegistration) -> (SettingsDraft, Option<String>) {
     let mut draft = default_draft(registration);
-    let Some(store) = &registration.store else { return (draft, None) };
+    let Some(store) = &registration.store else {
+        return (draft, None);
+    };
     match store.read(&registration.app_id, registration.version) {
         Ok(values) => {
             for (id, value) in &values {
-                if let Some(field) = registration.field(id).filter(|field| field.scope.is_preference()) {
+                if let Some(field) = registration
+                    .field(id)
+                    .filter(|field| field.scope.is_preference())
+                {
                     draft.insert(id.clone(), draft_from_stored(field, value));
                 }
             }
@@ -176,40 +228,62 @@ pub fn load_draft(registration: &SettingsRegistration) -> (SettingsDraft, Option
 
 fn stored_value(field: &SettingField, value: Option<&DraftValue>) -> Option<PreferenceValue> {
     match (&field.kind, value?) {
-        (SettingKind::Boolean { .. }, DraftValue::Bool(value)) => Some(PreferenceValue::Bool(*value)),
+        (SettingKind::Boolean { .. }, DraftValue::Bool(value)) => {
+            Some(PreferenceValue::Bool(*value))
+        }
         (SettingKind::Number { .. }, DraftValue::Text(text)) => {
             let text = text.trim();
             if text.is_empty() {
                 return None;
             }
-            text.parse::<f64>().ok().filter(|value| value.is_finite()).map(PreferenceValue::Number)
+            text.parse::<f64>()
+                .ok()
+                .filter(|value| value.is_finite())
+                .map(PreferenceValue::Number)
         }
-        (SettingKind::Text { .. } | SettingKind::Choice { .. }, DraftValue::Text(text)) => Some(PreferenceValue::String(text.clone())),
+        (SettingKind::Text { .. } | SettingKind::Choice { .. }, DraftValue::Text(text)) => {
+            Some(PreferenceValue::String(text.clone()))
+        }
         _ => None,
     }
 }
 
 /// Converts and checks a draft: the values that can be stored, and a message
 /// per invalid field.
-pub fn validate_draft(registration: &SettingsRegistration, draft: &SettingsDraft) -> (PreferenceValues, BTreeMap<String, String>) {
+pub fn validate_draft(
+    registration: &SettingsRegistration,
+    draft: &SettingsDraft,
+) -> (PreferenceValues, BTreeMap<String, String>) {
     let mut values = PreferenceValues::new();
     let mut errors = BTreeMap::new();
     for field in registration.fields() {
         let Some(value) = stored_value(field, draft.get(&field.id)) else {
-            let message = if matches!(field.kind, SettingKind::Number { .. }) { "Enter a finite number." } else { "Enter a value." };
+            let message = if matches!(field.kind, SettingKind::Number { .. }) {
+                "Enter a finite number."
+            } else {
+                "Enter a value."
+            };
             errors.insert(field.id.clone(), message.to_owned());
             continue;
         };
         match (&field.kind, &value) {
             (SettingKind::Number { min, max, .. }, PreferenceValue::Number(number)) => {
                 if number < min {
-                    errors.insert(field.id.clone(), format!("Must be at least {}.", number_text(*min)));
+                    errors.insert(
+                        field.id.clone(),
+                        format!("Must be at least {}.", number_text(*min)),
+                    );
                 }
                 if number > max {
-                    errors.insert(field.id.clone(), format!("Must be at most {}.", number_text(*max)));
+                    errors.insert(
+                        field.id.clone(),
+                        format!("Must be at most {}.", number_text(*max)),
+                    );
                 }
             }
-            (SettingKind::Choice { choices, .. }, PreferenceValue::String(text)) if !choices.iter().any(|(choice, _)| choice == text) => {
+            (SettingKind::Choice { choices, .. }, PreferenceValue::String(text))
+                if !choices.iter().any(|(choice, _)| choice == text) =>
+            {
                 errors.insert(field.id.clone(), "Choose a listed option.".to_owned());
             }
             _ => {}
@@ -227,12 +301,21 @@ pub struct SaveFailure {
 
 /// Validates the draft, writes device and operator values to the store and
 /// hands project and document values to the save handler.
-pub fn save_draft(registration: &SettingsRegistration, draft: &SettingsDraft) -> Result<PreferenceValues, SaveFailure> {
+pub fn save_draft(
+    registration: &SettingsRegistration,
+    draft: &SettingsDraft,
+) -> Result<PreferenceValues, SaveFailure> {
     let (values, errors) = validate_draft(registration, draft);
     if !errors.is_empty() {
-        return Err(SaveFailure { errors, message: None });
+        return Err(SaveFailure {
+            errors,
+            message: None,
+        });
     }
-    let failure = |message: &str| SaveFailure { errors: BTreeMap::new(), message: Some(message.to_owned()) };
+    let failure = |message: &str| SaveFailure {
+        errors: BTreeMap::new(),
+        message: Some(message.to_owned()),
+    };
     let mut preferences = PreferenceValues::new();
     let mut semantic = SemanticValues::default();
     for (id, value) in &values {
@@ -250,11 +333,21 @@ pub fn save_draft(registration: &SettingsRegistration, draft: &SettingsDraft) ->
         }
     }
     if !preferences.is_empty() {
-        let Some(store) = &registration.store else { return Err(failure("A preference adapter is required for device or operator settings.")) };
-        store.write(&registration.app_id, registration.version, &preferences).map_err(|error| failure(&error.to_string()))?;
+        let Some(store) = &registration.store else {
+            return Err(failure(
+                "A preference adapter is required for device or operator settings.",
+            ));
+        };
+        store
+            .write(&registration.app_id, registration.version, &preferences)
+            .map_err(|error| failure(&error.to_string()))?;
     }
     if !semantic.project.is_empty() || !semantic.document.is_empty() {
-        let Some(on_save) = &registration.on_save else { return Err(failure("A semantic save handler is required for project or document settings.")) };
+        let Some(on_save) = &registration.on_save else {
+            return Err(failure(
+                "A semantic save handler is required for project or document settings.",
+            ));
+        };
         on_save(&semantic).map_err(|message| failure(&message))?;
     }
     Ok(values)
@@ -307,7 +400,11 @@ pub enum SettingsEvent {
     RequestOpen,
     QueryEdited(String),
     SelectSection(String),
-    ValueChanged { field_id: String, checked: bool, text: String },
+    ValueChanged {
+        field_id: String,
+        checked: bool,
+        text: String,
+    },
     Save,
     Cancel,
     Reset,
@@ -350,10 +447,18 @@ pub struct SettingsController {
 impl SettingsController {
     /// `initial_values` are app-supplied values applied over the defaults and
     /// over anything stored (`initialValues` in SettingsScreen.tsx).
-    pub fn new(registration: SettingsRegistration, initial_values: SettingsDraft, sink: impl SettingsSink + 'static) -> Self {
+    pub fn new(
+        registration: SettingsRegistration,
+        initial_values: SettingsDraft,
+        sink: impl SettingsSink + 'static,
+    ) -> Self {
         let mut initial = default_draft(&registration);
         initial.extend(initial_values.clone());
-        let active = registration.categories.first().map(|category| category.id.clone()).unwrap_or_default();
+        let active = registration
+            .categories
+            .first()
+            .map(|category| category.id.clone())
+            .unwrap_or_default();
         let state = State {
             registration,
             draft: initial,
@@ -369,7 +474,9 @@ impl SettingsController {
             appearance_previewed: false,
             sink: Box::new(sink),
         };
-        let controller = Self { state: Rc::new(RefCell::new(state)) };
+        let controller = Self {
+            state: Rc::new(RefCell::new(state)),
+        };
         controller.publish();
         controller
     }
@@ -401,7 +508,12 @@ impl SettingsController {
             state.save_error = error;
             state.saving = false;
             state.query.clear();
-            state.active = state.registration.categories.first().map(|category| category.id.clone()).unwrap_or_default();
+            state.active = state
+                .registration
+                .categories
+                .first()
+                .map(|category| category.id.clone())
+                .unwrap_or_default();
             state.dirty = false;
             state.open = true;
         }
@@ -413,7 +525,11 @@ impl SettingsController {
             SettingsEvent::RequestOpen => return self.open(),
             SettingsEvent::QueryEdited(query) => self.state.borrow_mut().query = query,
             SettingsEvent::SelectSection(key) => self.state.borrow_mut().active = key,
-            SettingsEvent::ValueChanged { field_id, checked, text } => self.set_value(&field_id, checked, text),
+            SettingsEvent::ValueChanged {
+                field_id,
+                checked,
+                text,
+            } => self.set_value(&field_id, checked, text),
             SettingsEvent::Save => return self.save(),
             SettingsEvent::Cancel => return self.cancel(),
             SettingsEvent::Reset => self.reset(),
@@ -421,7 +537,10 @@ impl SettingsController {
         self.publish();
     }
 
-    fn appearance_value(registration: &SettingsRegistration, draft: &SettingsDraft) -> Option<String> {
+    fn appearance_value(
+        registration: &SettingsRegistration,
+        draft: &SettingsDraft,
+    ) -> Option<String> {
         let id = &registration.appearance.as_ref()?.field_id;
         match draft.get(id) {
             Some(DraftValue::Text(text)) => Some(text.clone()),
@@ -432,14 +551,23 @@ impl SettingsController {
     fn set_value(&self, field_id: &str, checked: bool, text: String) {
         let preview = {
             let mut state = self.state.borrow_mut();
-            let Some(field) = state.registration.field(field_id) else { return };
-            let value = if matches!(field.kind, SettingKind::Boolean { .. }) { DraftValue::Bool(checked) } else { DraftValue::Text(text.clone()) };
+            let Some(field) = state.registration.field(field_id) else {
+                return;
+            };
+            let value = if matches!(field.kind, SettingKind::Boolean { .. }) {
+                DraftValue::Bool(checked)
+            } else {
+                DraftValue::Text(text.clone())
+            };
             state.dirty = true;
             state.errors.remove(field_id);
             state.save_error = None;
             state.draft.insert(field_id.to_owned(), value);
             match &state.registration.appearance {
-                Some(binding) if binding.field_id == field_id && !matches!(state.draft.get(field_id), Some(DraftValue::Bool(_))) => {
+                Some(binding)
+                    if binding.field_id == field_id
+                        && !matches!(state.draft.get(field_id), Some(DraftValue::Bool(_))) =>
+                {
                     let callback = binding.on_value_change.clone();
                     state.appearance_previewed = true;
                     Some(callback)
@@ -456,7 +584,9 @@ impl SettingsController {
         let restore = {
             let mut state = self.state.borrow_mut();
             let restore = match (&state.registration.appearance, &state.appearance_baseline) {
-                (Some(binding), Some(baseline)) if state.appearance_previewed => Some((binding.on_value_change.clone(), baseline.clone())),
+                (Some(binding), Some(baseline)) if state.appearance_previewed => {
+                    Some((binding.on_value_change.clone(), baseline.clone()))
+                }
                 _ => None,
             };
             state.appearance_previewed = false;
@@ -540,7 +670,12 @@ impl SettingsController {
             .registration
             .categories
             .iter()
-            .filter(|category| category.fields.iter().any(|field| field.matches(&state.query)))
+            .filter(|category| {
+                category
+                    .fields
+                    .iter()
+                    .any(|field| field.matches(&state.query))
+            })
             .map(|category| SectionView {
                 key: category.id.clone(),
                 label: category.label.clone(),
@@ -556,10 +691,20 @@ impl SettingsController {
                             _ => String::new(),
                         };
                         let (kind, placeholder, choices) = match &field.kind {
-                            SettingKind::Boolean { .. } => (FieldKindView::Boolean, String::new(), Vec::new()),
-                            SettingKind::Text { placeholder, .. } => (FieldKindView::Text, placeholder.clone().unwrap_or_default(), Vec::new()),
-                            SettingKind::Number { .. } => (FieldKindView::Number, String::new(), Vec::new()),
-                            SettingKind::Choice { choices, .. } => (FieldKindView::Choice, String::new(), choices.clone()),
+                            SettingKind::Boolean { .. } => {
+                                (FieldKindView::Boolean, String::new(), Vec::new())
+                            }
+                            SettingKind::Text { placeholder, .. } => (
+                                FieldKindView::Text,
+                                placeholder.clone().unwrap_or_default(),
+                                Vec::new(),
+                            ),
+                            SettingKind::Number { .. } => {
+                                (FieldKindView::Number, String::new(), Vec::new())
+                            }
+                            SettingKind::Choice { choices, .. } => {
+                                (FieldKindView::Choice, String::new(), choices.clone())
+                            }
                         };
                         FieldView {
                             id: field.id.clone(),
@@ -576,8 +721,20 @@ impl SettingsController {
                     .collect(),
             })
             .collect();
-        let active_key = sections.iter().find(|section| section.key == state.active).or(sections.first()).map(|section| section.key.clone()).unwrap_or_default();
-        SettingsView { open: state.open, sections, active_key, query: state.query.clone(), save_error: state.save_error.clone().unwrap_or_default(), saving: state.saving }
+        let active_key = sections
+            .iter()
+            .find(|section| section.key == state.active)
+            .or(sections.first())
+            .map(|section| section.key.clone())
+            .unwrap_or_default();
+        SettingsView {
+            open: state.open,
+            sections,
+            active_key,
+            query: state.query.clone(),
+            save_error: state.save_error.clone().unwrap_or_default(),
+            saving: state.saving,
+        }
     }
 
     fn publish(&self) {
@@ -603,15 +760,42 @@ mod tests {
                     label: "General".into(),
                     description: None,
                     fields: vec![
-                        SettingField::new("theme", "Theme", SettingScope::Device, SettingKind::Choice { default: "light".into(), choices: vec![("light".into(), "Light".into()), ("dark".into(), "Dark".into())] }),
-                        SettingField::new("autosave", "Autosave", SettingScope::Operator, SettingKind::Boolean { default: true }).description("Save while you work"),
+                        SettingField::new(
+                            "theme",
+                            "Theme",
+                            SettingScope::Device,
+                            SettingKind::Choice {
+                                default: "light".into(),
+                                choices: vec![
+                                    ("light".into(), "Light".into()),
+                                    ("dark".into(), "Dark".into()),
+                                ],
+                            },
+                        ),
+                        SettingField::new(
+                            "autosave",
+                            "Autosave",
+                            SettingScope::Operator,
+                            SettingKind::Boolean { default: true },
+                        )
+                        .description("Save while you work"),
                     ],
                 },
                 SettingsCategory {
                     id: "project".into(),
                     label: "Project".into(),
                     description: Some("Stored in the project".into()),
-                    fields: vec![SettingField::new("grid", "Grid size", SettingScope::Project, SettingKind::Number { default: 10.0, min: 1.0, max: 100.0, step: None })],
+                    fields: vec![SettingField::new(
+                        "grid",
+                        "Grid size",
+                        SettingScope::Project,
+                        SettingKind::Number {
+                            default: 10.0,
+                            min: 1.0,
+                            max: 100.0,
+                            step: None,
+                        },
+                    )],
                 },
             ],
         );
@@ -641,13 +825,25 @@ mod tests {
         let registration = registration(None);
         let mut draft = default_draft(&registration);
         draft.insert("grid".into(), DraftValue::Text(" ".into()));
-        assert_eq!(validate_draft(&registration, &draft).1["grid"], "Enter a finite number.");
+        assert_eq!(
+            validate_draft(&registration, &draft).1["grid"],
+            "Enter a finite number."
+        );
         draft.insert("grid".into(), DraftValue::Text("0".into()));
-        assert_eq!(validate_draft(&registration, &draft).1["grid"], "Must be at least 1.");
+        assert_eq!(
+            validate_draft(&registration, &draft).1["grid"],
+            "Must be at least 1."
+        );
         draft.insert("grid".into(), DraftValue::Text("101".into()));
-        assert_eq!(validate_draft(&registration, &draft).1["grid"], "Must be at most 100.");
+        assert_eq!(
+            validate_draft(&registration, &draft).1["grid"],
+            "Must be at most 100."
+        );
         draft.insert("theme".into(), DraftValue::Text("sepia".into()));
-        assert_eq!(validate_draft(&registration, &draft).1["theme"], "Choose a listed option.");
+        assert_eq!(
+            validate_draft(&registration, &draft).1["theme"],
+            "Choose a listed option."
+        );
     }
 
     #[test]
@@ -666,7 +862,10 @@ mod tests {
         let stored = store.read("atelier", 1).unwrap();
         assert_eq!(stored["theme"], PreferenceValue::String("dark".into()));
         assert!(!stored.contains_key("grid"));
-        assert_eq!(saved.borrow().project["grid"], PreferenceValue::Number(10.0));
+        assert_eq!(
+            saved.borrow().project["grid"],
+            PreferenceValue::Number(10.0)
+        );
         let (loaded, error) = load_draft(&registration);
         assert_eq!(error, None);
         assert_eq!(loaded["theme"], DraftValue::Text("dark".into()));
@@ -674,8 +873,12 @@ mod tests {
 
     #[test]
     fn saving_without_handlers_fails_with_a_message() {
-        let failure = save_draft(&registration(None), &default_draft(&registration(None))).unwrap_err();
-        assert_eq!(failure.message.as_deref(), Some("A preference adapter is required for device or operator settings."));
+        let failure =
+            save_draft(&registration(None), &default_draft(&registration(None))).unwrap_err();
+        assert_eq!(
+            failure.message.as_deref(),
+            Some("A preference adapter is required for device or operator settings.")
+        );
     }
 
     #[test]
@@ -683,9 +886,13 @@ mod tests {
         let applied = Rc::new(RefCell::new(Vec::<String>::new()));
         let log = applied.clone();
         let mut registration = registration(Some(Arc::new(MemoryPreferenceStore::new())));
-        registration.appearance = Some(AppearanceBinding { field_id: "theme".into(), on_value_change: Rc::new(move |value| log.borrow_mut().push(value.to_owned())) });
+        registration.appearance = Some(AppearanceBinding {
+            field_id: "theme".into(),
+            on_value_change: Rc::new(move |value| log.borrow_mut().push(value.to_owned())),
+        });
         let recorder = Recorder::default();
-        let controller = SettingsController::new(registration, SettingsDraft::new(), recorder.sink());
+        let controller =
+            SettingsController::new(registration, SettingsDraft::new(), recorder.sink());
         controller.handle(SettingsEvent::RequestOpen);
         assert!(recorder.0.borrow().open);
         assert_eq!(recorder.0.borrow().sections.len(), 2);
@@ -693,9 +900,20 @@ mod tests {
         {
             let view = recorder.0.borrow();
             assert_eq!(view.sections.len(), 1);
-            assert_eq!(view.sections[0].fields.iter().map(|field| field.id.as_str()).collect::<Vec<_>>(), ["autosave"]);
+            assert_eq!(
+                view.sections[0]
+                    .fields
+                    .iter()
+                    .map(|field| field.id.as_str())
+                    .collect::<Vec<_>>(),
+                ["autosave"]
+            );
         }
-        controller.handle(SettingsEvent::ValueChanged { field_id: "theme".into(), checked: false, text: "dark".into() });
+        controller.handle(SettingsEvent::ValueChanged {
+            field_id: "theme".into(),
+            checked: false,
+            text: "dark".into(),
+        });
         controller.handle(SettingsEvent::Cancel);
         assert_eq!(*applied.borrow(), ["dark", "light"]);
         assert!(!recorder.0.borrow().open);
@@ -705,9 +923,17 @@ mod tests {
     fn reopening_reads_values_another_window_saved() {
         let store = Arc::new(MemoryPreferenceStore::new());
         let recorder = Recorder::default();
-        let controller = SettingsController::new(registration_with_save(store.clone()), SettingsDraft::new(), recorder.sink());
+        let controller = SettingsController::new(
+            registration_with_save(store.clone()),
+            SettingsDraft::new(),
+            recorder.sink(),
+        );
         controller.open();
-        controller.handle(SettingsEvent::ValueChanged { field_id: "theme".into(), checked: false, text: "dark".into() });
+        controller.handle(SettingsEvent::ValueChanged {
+            field_id: "theme".into(),
+            checked: false,
+            text: "dark".into(),
+        });
         controller.handle(SettingsEvent::Save);
         assert!(!controller.is_open());
         // Another window stores "light"; reopening shows it, so a later Save
@@ -716,11 +942,18 @@ mod tests {
         values.insert("theme".into(), PreferenceValue::String("light".into()));
         store.write("atelier", 1, &values).unwrap();
         controller.open();
-        assert_eq!(controller.draft()["theme"], DraftValue::Text("light".into()));
+        assert_eq!(
+            controller.draft()["theme"],
+            DraftValue::Text("light".into())
+        );
         // App-supplied values still win over the store, even when they equal the default.
         values.insert("theme".into(), PreferenceValue::String("dark".into()));
         store.write("atelier", 1, &values).unwrap();
-        let pinned = SettingsController::new(registration_with_save(store), SettingsDraft::from([("theme".into(), DraftValue::Text("light".into()))]), recorder.sink());
+        let pinned = SettingsController::new(
+            registration_with_save(store),
+            SettingsDraft::from([("theme".into(), DraftValue::Text("light".into()))]),
+            recorder.sink(),
+        );
         pinned.open();
         assert_eq!(pinned.draft()["theme"], DraftValue::Text("light".into()));
     }
@@ -737,15 +970,29 @@ mod tests {
         let mut registration = registration(Some(store));
         registration.on_save = Some(Rc::new(|_: &SemanticValues| Ok(())));
         let recorder = Recorder::default();
-        let controller = SettingsController::new(registration, SettingsDraft::new(), recorder.sink());
+        let controller =
+            SettingsController::new(registration, SettingsDraft::new(), recorder.sink());
         controller.open();
-        controller.handle(SettingsEvent::ValueChanged { field_id: "grid".into(), checked: false, text: "500".into() });
+        controller.handle(SettingsEvent::ValueChanged {
+            field_id: "grid".into(),
+            checked: false,
+            text: "500".into(),
+        });
         controller.handle(SettingsEvent::Save);
         let view = recorder.0.borrow().clone();
         assert!(view.open);
-        let grid = view.sections.iter().flat_map(|section| &section.fields).find(|field| field.id == "grid").unwrap();
+        let grid = view
+            .sections
+            .iter()
+            .flat_map(|section| &section.fields)
+            .find(|field| field.id == "grid")
+            .unwrap();
         assert_eq!(grid.error, "Must be at most 100.");
-        controller.handle(SettingsEvent::ValueChanged { field_id: "grid".into(), checked: false, text: "50".into() });
+        controller.handle(SettingsEvent::ValueChanged {
+            field_id: "grid".into(),
+            checked: false,
+            text: "50".into(),
+        });
         controller.handle(SettingsEvent::Save);
         assert!(!recorder.0.borrow().open);
     }

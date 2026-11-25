@@ -200,7 +200,8 @@ jobs:
           for d in "$HOME/.cargo/bin" /usr/local/cargo/bin ${CARGO_HOME:+$CARGO_HOME/bin}; do
             if [ -d "$d" ]; then echo "$d" >> "$GITHUB_PATH"; fi
           done
-      - run: rustup toolchain install stable --profile minimal --component clippy
+      - run: rustup toolchain install stable --profile minimal --component clippy --component rustfmt
       # The Slint crates form their own workspace (Slint, Skia, wgpu), apart from the root one.
+      - run: cargo +stable fmt --all -- --check
       - run: cargo +stable test --workspace --locked
       - run: cargo +stable clippy --workspace --all-targets --locked -- -D warnings

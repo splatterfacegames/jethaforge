@@ -137,10 +137,20 @@ fn together(shared: &[SharedScene]) -> Vec<Together> {
                 run.to = at;
                 *count += 1;
             }
-            _ => runs.push((Together { threads, from: at, to: at }, 1)),
+            _ => runs.push((
+                Together {
+                    threads,
+                    from: at,
+                    to: at,
+                },
+                1,
+            )),
         }
     }
-    runs.into_iter().filter(|(_, count)| *count > 1).map(|(run, _)| run).collect()
+    runs.into_iter()
+        .filter(|(_, count)| *count > 1)
+        .map(|(run, _)| run)
+        .collect()
 }
 
 /// The lane a thread takes inside a stretch where it runs with others: the
@@ -166,7 +176,13 @@ pub fn resolve(spans: &[Span], shared: &[SharedScene], metrics: Metrics) -> Vec<
         let mut cursor = span.from;
         let mut moved: Vec<(f32, f32, f32)> = runs
             .iter()
-            .filter_map(|run| Some((run.from.max(span.from), run.to.min(span.to), lane_together(run, span.thread)?)))
+            .filter_map(|run| {
+                Some((
+                    run.from.max(span.from),
+                    run.to.min(span.to),
+                    lane_together(run, span.thread)?,
+                ))
+            })
             .filter(|(from, to, lane)| from <= to && *lane != home)
             .collect();
         moved.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -176,13 +192,31 @@ pub fn resolve(spans: &[Span], shared: &[SharedScene], metrics: Metrics) -> Vec<
             let bend = (lane - home).abs() * metrics.lane / metrics.column.max(1.0);
             let before = (from - bend).max(cursor);
             if before > cursor {
-                out.push(Span { thread: span.thread, from: cursor, to: before, lane: Some(home), style: span.style });
+                out.push(Span {
+                    thread: span.thread,
+                    from: cursor,
+                    to: before,
+                    lane: Some(home),
+                    style: span.style,
+                });
             }
-            out.push(Span { thread: span.thread, from, to, lane: Some(lane), style: span.style });
+            out.push(Span {
+                thread: span.thread,
+                from,
+                to,
+                lane: Some(lane),
+                style: span.style,
+            });
             cursor = (to + bend).min(span.to);
         }
         if cursor < span.to || out.len() == first {
-            out.push(Span { thread: span.thread, from: cursor, to: span.to, lane: Some(home), style: span.style });
+            out.push(Span {
+                thread: span.thread,
+                from: cursor,
+                to: span.to,
+                lane: Some(home),
+                style: span.style,
+            });
         }
     }
     out
@@ -212,16 +246,35 @@ pub fn places(resolved: &[Span], beats: &[Beat], shared: &[SharedScene]) -> Vec<
         .iter()
         .map(|beat| {
             let lane = lane_at(resolved, beat.thread, beat.at);
-            Place { id: beat.id.clone(), threads: vec![beat.thread], at: beat.at, lane, lane_to: lane, beat: Some(beat.kind) }
+            Place {
+                id: beat.id.clone(),
+                threads: vec![beat.thread],
+                at: beat.at,
+                lane,
+                lane_to: lane,
+                beat: Some(beat.kind),
+            }
         })
         .collect();
     for scene in shared.iter().filter(|scene| !scene.threads.is_empty()) {
-        let lanes = scene.threads.iter().map(|&thread| lane_at(resolved, thread, scene.at));
-        let (first, last) = lanes.fold((f32::MAX, f32::MIN), |(first, last), lane| (first.min(lane), last.max(lane)));
+        let lanes = scene
+            .threads
+            .iter()
+            .map(|&thread| lane_at(resolved, thread, scene.at));
+        let (first, last) = lanes.fold((f32::MAX, f32::MIN), |(first, last), lane| {
+            (first.min(lane), last.max(lane))
+        });
         let mut threads = scene.threads.clone();
         threads.sort_unstable();
         threads.dedup();
-        out.push(Place { id: scene.id.clone(), threads, at: scene.at, lane: first, lane_to: last, beat: None });
+        out.push(Place {
+            id: scene.id.clone(),
+            threads,
+            at: scene.at,
+            lane: first,
+            lane_to: last,
+            beat: None,
+        });
     }
     out
 }
@@ -247,13 +300,20 @@ pub struct Stroke {
 /// degrees, centred between them and as wide as it is tall; where the
 /// stretches are too close for that, it is steeper.
 pub fn strokes(resolved: &[Span], metrics: Metrics) -> Vec<Stroke> {
-    let mut ordered: Vec<&Span> = resolved.iter().filter(|span| span.to >= span.from).collect();
+    let mut ordered: Vec<&Span> = resolved
+        .iter()
+        .filter(|span| span.to >= span.from)
+        .collect();
     ordered.sort_by(|a, b| a.thread.cmp(&b.thread).then(a.from.total_cmp(&b.from)));
     let lane = |span: &Span| span.lane.unwrap_or(span.thread as f32);
     let mut out = Vec::with_capacity(ordered.len());
     let mut before: Option<&Span> = None;
     for span in ordered {
-        let (start, end, y) = (metrics.x(span.from), metrics.x(span.to), metrics.y(lane(span)));
+        let (start, end, y) = (
+            metrics.x(span.from),
+            metrics.x(span.to),
+            metrics.y(lane(span)),
+        );
         let joined = before.filter(|before| before.thread == span.thread);
         let mut points: Vec<(f32, f32)> = Vec::with_capacity(4);
         match joined {
@@ -279,9 +339,23 @@ pub fn strokes(resolved: &[Span], metrics: Metrics) -> Vec<Stroke> {
         }
         let mut commands = String::new();
         for (index, (x, y)) in points.iter().enumerate() {
-            let _ = write!(commands, "{}{} {} {}", if index == 0 { "" } else { " " }, if index == 0 { "M" } else { "L" }, number(*x), number(*y));
+            let _ = write!(
+                commands,
+                "{}{} {} {}",
+                if index == 0 { "" } else { " " },
+                if index == 0 { "M" } else { "L" },
+                number(*x),
+                number(*y)
+            );
         }
-        out.push(Stroke { thread: span.thread, style: span.style, commands, first: joined.is_none(), end: (end, y), points });
+        out.push(Stroke {
+            thread: span.thread,
+            style: span.style,
+            commands,
+            first: joined.is_none(),
+            end: (end, y),
+            points,
+        });
         before = Some(span);
     }
     out
@@ -294,12 +368,21 @@ pub fn thread_at(strokes: &[Stroke], x: f32, y: f32, tolerance: f32) -> Option<u
     let distance = |a: (f32, f32), b: (f32, f32)| {
         let (dx, dy) = (b.0 - a.0, b.1 - a.1);
         let length = dx * dx + dy * dy;
-        let along = if length == 0.0 { 0.0 } else { (((x - a.0) * dx + (y - a.1) * dy) / length).clamp(0.0, 1.0) };
+        let along = if length == 0.0 {
+            0.0
+        } else {
+            (((x - a.0) * dx + (y - a.1) * dy) / length).clamp(0.0, 1.0)
+        };
         ((x - a.0 - along * dx).powi(2) + (y - a.1 - along * dy).powi(2)).sqrt()
     };
     strokes
         .iter()
-        .flat_map(|stroke| stroke.points.windows(2).map(move |pair| (distance(pair[0], pair[1]), stroke.thread)))
+        .flat_map(|stroke| {
+            stroke
+                .points
+                .windows(2)
+                .map(move |pair| (distance(pair[0], pair[1]), stroke.thread))
+        })
         .filter(|(distance, _)| *distance <= tolerance)
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, thread)| thread)
@@ -308,7 +391,11 @@ pub fn thread_at(strokes: &[Stroke], x: f32, y: f32, tolerance: f32) -> Option<u
 fn number(value: f32) -> String {
     // Whole and hundredth pixels: short commands that compare exactly in tests.
     let rounded = (value * 100.0).round() / 100.0;
-    if rounded.fract() == 0.0 { format!("{}", rounded as i64) } else { format!("{rounded}") }
+    if rounded.fract() == 0.0 {
+        format!("{}", rounded as i64)
+    } else {
+        format!("{rounded}")
+    }
 }
 
 /// Which way the selection is asked to move.
@@ -336,12 +423,22 @@ pub enum Step {
 /// still a stop on the way, selected by itself. A shared scene that is on the
 /// thread moved to stays selected. `at` is the column to stay near when no
 /// place is selected.
-pub fn step(places: &[Place], thread_count: usize, selected: &str, thread: usize, at: f32, step: Step) -> (Option<String>, usize) {
+pub fn step(
+    places: &[Place],
+    thread_count: usize,
+    selected: &str,
+    thread: usize,
+    at: f32,
+    step: Step,
+) -> (Option<String>, usize) {
     if thread_count == 0 {
         return (None, 0);
     }
     let on = |thread: usize| {
-        let mut list: Vec<&Place> = places.iter().filter(|place| place.threads.contains(&thread)).collect();
+        let mut list: Vec<&Place> = places
+            .iter()
+            .filter(|place| place.threads.contains(&thread))
+            .collect();
         list.sort_by(|a, b| a.at.total_cmp(&b.at));
         list
     };
@@ -354,7 +451,8 @@ pub fn step(places: &[Place], thread_count: usize, selected: &str, thread: usize
     let here = on(thread);
     let index = current.and_then(|current| here.iter().position(|place| place.id == current.id));
     let keep = || (current.map(|current| current.id.clone()), thread);
-    let pick = |place: Option<&&Place>| place.map_or_else(keep, |place| (Some(place.id.clone()), thread));
+    let pick =
+        |place: Option<&&Place>| place.map_or_else(keep, |place| (Some(place.id.clone()), thread));
     match step {
         Step::First => pick(here.first()),
         Step::Last => pick(here.last()),
@@ -367,13 +465,19 @@ pub fn step(places: &[Place], thread_count: usize, selected: &str, thread: usize
             None => pick(here.last()),
         },
         Step::ThreadBefore | Step::ThreadAfter => {
-            let other = if step == Step::ThreadAfter { (thread + 1) % thread_count } else { (thread + thread_count - 1) % thread_count };
+            let other = if step == Step::ThreadAfter {
+                (thread + 1) % thread_count
+            } else {
+                (thread + thread_count - 1) % thread_count
+            };
             if let Some(current) = current.filter(|current| current.threads.contains(&other)) {
                 return (Some(current.id.clone()), other);
             }
             let near = current.map_or(at, |current| current.at);
             let there = on(other);
-            let nearest = there.iter().min_by(|a, b| (a.at - near).abs().total_cmp(&(b.at - near).abs()));
+            let nearest = there
+                .iter()
+                .min_by(|a, b| (a.at - near).abs().total_cmp(&(b.at - near).abs()));
             (nearest.map(|place| place.id.clone()), other)
         }
     }
@@ -381,7 +485,10 @@ pub fn step(places: &[Place], thread_count: usize, selected: &str, thread: usize
 
 /// The place of `thread` nearest to column `at`: what a click on the thread selects.
 pub fn nearest(places: &[Place], thread: usize, at: f32) -> Option<&Place> {
-    places.iter().filter(|place| place.threads.contains(&thread)).min_by(|a, b| (a.at - at).abs().total_cmp(&(b.at - at).abs()))
+    places
+        .iter()
+        .filter(|place| place.threads.contains(&thread))
+        .min_by(|a, b| (a.at - at).abs().total_cmp(&(b.at - at).abs()))
 }
 
 /// The grid of the same marks: for every column and thread, in that order
@@ -390,10 +497,19 @@ pub fn nearest(places: &[Place], thread: usize, at: f32) -> Option<&Place> {
 /// scenes)`, in the order they come in the column. A mark belongs to the
 /// column it is nearest to; a shared scene is in the cell of every thread it
 /// carries.
-pub fn grid(beats: &[Beat], shared: &[SharedScene], columns: usize, threads: usize) -> Vec<Vec<(bool, usize)>> {
+pub fn grid(
+    beats: &[Beat],
+    shared: &[SharedScene],
+    columns: usize,
+    threads: usize,
+) -> Vec<Vec<(bool, usize)>> {
     let mut cells: Vec<Vec<(f32, bool, usize)>> = vec![Vec::new(); columns * threads];
     let column = |at: f32| (at.round().max(0.0) as usize).min(columns.saturating_sub(1));
-    for (index, beat) in beats.iter().enumerate().filter(|(_, beat)| beat.thread < threads) {
+    for (index, beat) in beats
+        .iter()
+        .enumerate()
+        .filter(|(_, beat)| beat.thread < threads)
+    {
         cells[column(beat.at) * threads + beat.thread].push((beat.at, false, index));
     }
     for (index, scene) in shared.iter().enumerate() {
@@ -408,7 +524,9 @@ pub fn grid(beats: &[Beat], shared: &[SharedScene], columns: usize, threads: usi
         .into_iter()
         .map(|mut cell| {
             cell.sort_by(|a, b| a.0.total_cmp(&b.0));
-            cell.into_iter().map(|(_, shared, index)| (shared, index)).collect()
+            cell.into_iter()
+                .map(|(_, shared, index)| (shared, index))
+                .collect()
         })
         .collect()
 }
@@ -618,39 +736,88 @@ mod tests {
     use super::*;
 
     // The design's grid: 34 px a chapter, 70 px a thread.
-    const GRID: Metrics = Metrics { column: 34.0, lane: 70.0, left: 48.0, top: 110.0 };
+    const GRID: Metrics = Metrics {
+        column: 34.0,
+        lane: 70.0,
+        left: 48.0,
+        top: 110.0,
+    };
 
     fn span(thread: usize, from: f32, to: f32, style: SpanStyle) -> Span {
-        Span { thread, from, to, lane: None, style }
+        Span {
+            thread,
+            from,
+            to,
+            lane: None,
+            style,
+        }
     }
 
     fn on(thread: usize, from: f32, to: f32, lane: f32) -> Span {
-        Span { thread, from, to, lane: Some(lane), style: SpanStyle::Written }
+        Span {
+            thread,
+            from,
+            to,
+            lane: Some(lane),
+            style: SpanStyle::Written,
+        }
     }
 
     fn scene(id: &str, at: f32, threads: &[usize]) -> SharedScene {
-        SharedScene { id: id.into(), at, threads: threads.to_vec() }
+        SharedScene {
+            id: id.into(),
+            at,
+            threads: threads.to_vec(),
+        }
     }
 
     fn beat(id: &str, thread: usize, at: f32) -> Beat {
-        Beat { id: id.into(), thread, at, kind: BeatKind::Beat }
+        Beat {
+            id: id.into(),
+            thread,
+            at,
+            kind: BeatKind::Beat,
+        }
     }
 
     #[test]
     fn a_straight_thread_and_its_planned_stretch() {
-        let resolved = resolve(&[span(0, 15.0, 21.0, SpanStyle::Planned), span(0, 0.0, 15.0, SpanStyle::Written)], &[], GRID);
+        let resolved = resolve(
+            &[
+                span(0, 15.0, 21.0, SpanStyle::Planned),
+                span(0, 0.0, 15.0, SpanStyle::Written),
+            ],
+            &[],
+            GRID,
+        );
         let drawn = strokes(&resolved, GRID);
         assert_eq!(drawn.len(), 2);
-        assert_eq!((drawn[0].commands.as_str(), drawn[0].style, drawn[0].first), ("M 48 110 L 558 110", SpanStyle::Written, true));
-        assert_eq!((drawn[1].commands.as_str(), drawn[1].style, drawn[1].first), ("M 558 110 L 762 110", SpanStyle::Planned, false));
+        assert_eq!(
+            (drawn[0].commands.as_str(), drawn[0].style, drawn[0].first),
+            ("M 48 110 L 558 110", SpanStyle::Written, true)
+        );
+        assert_eq!(
+            (drawn[1].commands.as_str(), drawn[1].style, drawn[1].first),
+            ("M 558 110 L 762 110", SpanStyle::Planned, false)
+        );
     }
 
     #[test]
     fn a_bend_is_at_45_degrees_where_there_is_room() {
         let up = 1.0 - 34.0 / 70.0;
-        let drawn = strokes(&[on(1, 1.0, 8.0, 1.0), on(1, 9.0, 12.0, up), on(1, 13.0, 15.0, 1.0)], GRID);
+        let drawn = strokes(
+            &[
+                on(1, 1.0, 8.0, 1.0),
+                on(1, 9.0, 12.0, up),
+                on(1, 13.0, 15.0, 1.0),
+            ],
+            GRID,
+        );
         assert_eq!(drawn[0].commands, "M 82 180 L 320 180");
-        assert_eq!(drawn[1].commands, "M 320 180 L 354 146 L 456 146", "one column across, one column up, as in the design");
+        assert_eq!(
+            drawn[1].commands, "M 320 180 L 354 146 L 456 146",
+            "one column across, one column up, as in the design"
+        );
         assert_eq!(drawn[2].commands, "M 456 146 L 490 180 L 558 180");
         // With more room than the bend needs, it sits in the middle of the gap.
         let wide = strokes(&[on(0, 0.0, 2.0, 0.0), on(0, 5.0, 6.0, up - 1.0)], GRID);
@@ -663,18 +830,51 @@ mod tests {
     #[test]
     fn a_point_is_on_a_thread_only_near_its_line() {
         let up = 1.0 - 34.0 / 70.0;
-        let drawn = strokes(&[on(1, 1.0, 8.0, 1.0), on(1, 9.0, 12.0, up), on(0, 0.0, 4.0, 0.0)], GRID);
-        assert_eq!(thread_at(&drawn, 200.0, 183.0, 9.0), Some(1), "on the straight part");
+        let drawn = strokes(
+            &[
+                on(1, 1.0, 8.0, 1.0),
+                on(1, 9.0, 12.0, up),
+                on(0, 0.0, 4.0, 0.0),
+            ],
+            GRID,
+        );
+        assert_eq!(
+            thread_at(&drawn, 200.0, 183.0, 9.0),
+            Some(1),
+            "on the straight part"
+        );
         assert_eq!(thread_at(&drawn, 337.0, 163.0, 9.0), Some(1), "on the bend");
-        assert_eq!(thread_at(&drawn, 337.0, 185.0, 9.0), None, "under the bend, where the lane would be");
-        assert_eq!(thread_at(&drawn, 600.0, 146.0, 9.0), None, "past the end of the line");
+        assert_eq!(
+            thread_at(&drawn, 337.0, 185.0, 9.0),
+            None,
+            "under the bend, where the lane would be"
+        );
+        assert_eq!(
+            thread_at(&drawn, 600.0, 146.0, 9.0),
+            None,
+            "past the end of the line"
+        );
         assert_eq!(thread_at(&drawn, 100.0, 112.0, 9.0), Some(0));
-        assert_eq!(thread_at(&drawn, 100.0, 145.0, 9.0), None, "between two lines");
+        assert_eq!(
+            thread_at(&drawn, 100.0, 145.0, 9.0),
+            None,
+            "between two lines"
+        );
     }
 
     #[test]
     fn threads_do_not_join_each_other() {
-        let drawn = strokes(&resolve(&[span(0, 0.0, 4.0, SpanStyle::Written), span(1, 5.0, 8.0, SpanStyle::Written)], &[], GRID), GRID);
+        let drawn = strokes(
+            &resolve(
+                &[
+                    span(0, 0.0, 4.0, SpanStyle::Written),
+                    span(1, 5.0, 8.0, SpanStyle::Written),
+                ],
+                &[],
+                GRID,
+            ),
+            GRID,
+        );
         assert!(drawn.iter().all(|stroke| stroke.first));
         assert_eq!(drawn[1].commands, "M 218 180 L 320 180");
     }
@@ -682,30 +882,61 @@ mod tests {
     #[test]
     fn one_shared_scene_leaves_the_threads_on_their_own_lanes() {
         let shared = [scene("vote", 14.0, &[3, 4])];
-        let resolved = resolve(&[span(3, 5.0, 14.0, SpanStyle::Written), span(4, 10.0, 15.0, SpanStyle::Written)], &shared, GRID);
+        let resolved = resolve(
+            &[
+                span(3, 5.0, 14.0, SpanStyle::Written),
+                span(4, 10.0, 15.0, SpanStyle::Written),
+            ],
+            &shared,
+            GRID,
+        );
         assert_eq!(resolved.len(), 2);
-        assert!(resolved.iter().all(|span| span.lane == Some(span.thread as f32)));
+        assert!(
+            resolved
+                .iter()
+                .all(|span| span.lane == Some(span.thread as f32))
+        );
         let all = places(&resolved, &[], &shared);
-        assert_eq!((all[0].lane, all[0].lane_to, all[0].threads.clone()), (3.0, 4.0, vec![3, 4]), "the scene reaches across both");
+        assert_eq!(
+            (all[0].lane, all[0].lane_to, all[0].threads.clone()),
+            (3.0, 4.0, vec![3, 4]),
+            "the scene reaches across both"
+        );
     }
 
     #[test]
     fn threads_that_share_scenes_in_a_row_run_together() {
         // Chapters 10 to 13 are shared by threads 0 and 1.
-        let shared = [scene("a", 9.0, &[0, 1]), scene("b", 10.0, &[1, 0]), scene("c", 11.0, &[0, 1]), scene("d", 12.0, &[0, 1]), scene("alone", 20.0, &[0, 1])];
-        let spans = [span(0, 0.0, 15.0, SpanStyle::Written), span(1, 1.0, 15.0, SpanStyle::Written)];
+        let shared = [
+            scene("a", 9.0, &[0, 1]),
+            scene("b", 10.0, &[1, 0]),
+            scene("c", 11.0, &[0, 1]),
+            scene("d", 12.0, &[0, 1]),
+            scene("alone", 20.0, &[0, 1]),
+        ];
+        let spans = [
+            span(0, 0.0, 15.0, SpanStyle::Written),
+            span(1, 1.0, 15.0, SpanStyle::Written),
+        ];
         let resolved = resolve(&spans, &shared, GRID);
         // The first of them stays where it is.
         assert_eq!(resolved.iter().filter(|span| span.thread == 0).count(), 1);
         // The other comes up beside it for those chapters, with room for the bends.
-        let second: Vec<(f32, f32, f32)> = resolved.iter().filter(|span| span.thread == 1).map(|span| (span.from, span.to, span.lane.unwrap())).collect();
+        let second: Vec<(f32, f32, f32)> = resolved
+            .iter()
+            .filter(|span| span.thread == 1)
+            .map(|span| (span.from, span.to, span.lane.unwrap()))
+            .collect();
         let bend = 0.5 * 70.0 / 34.0;
         assert_eq!(second.len(), 3);
         assert_eq!(second[0], (1.0, 9.0 - bend, 1.0));
         assert_eq!(second[1], (9.0, 12.0, 0.5));
         assert_eq!(second[2], (12.0 + bend, 15.0, 1.0));
         let drawn = strokes(&resolved, GRID);
-        let together = drawn.iter().find(|stroke| stroke.thread == 1 && stroke.commands.contains("145")).expect("the stretch beside the first thread");
+        let together = drawn
+            .iter()
+            .find(|stroke| stroke.thread == 1 && stroke.commands.contains("145"))
+            .expect("the stretch beside the first thread");
         assert_eq!(together.commands, "M 319 180 L 354 145 L 456 145");
         // A shared scene in the run is short; the one on its own is not moved.
         let all = places(&resolved, &[], &shared);
@@ -721,8 +952,19 @@ mod tests {
     #[test]
     fn a_thread_that_starts_inside_the_shared_stretch_is_drawn_beside_from_its_start() {
         let shared = [scene("a", 4.0, &[0, 2]), scene("b", 5.0, &[0, 2])];
-        let resolved = resolve(&[span(0, 0.0, 9.0, SpanStyle::Written), span(2, 4.0, 9.0, SpanStyle::Written)], &shared, GRID);
-        let third: Vec<(f32, f32, f32)> = resolved.iter().filter(|span| span.thread == 2).map(|span| (span.from, span.to, span.lane.unwrap())).collect();
+        let resolved = resolve(
+            &[
+                span(0, 0.0, 9.0, SpanStyle::Written),
+                span(2, 4.0, 9.0, SpanStyle::Written),
+            ],
+            &shared,
+            GRID,
+        );
+        let third: Vec<(f32, f32, f32)> = resolved
+            .iter()
+            .filter(|span| span.thread == 2)
+            .map(|span| (span.from, span.to, span.lane.unwrap()))
+            .collect();
         assert_eq!(third[0], (4.0, 5.0, 0.5));
         assert_eq!(third.last().unwrap().2, 2.0, "and goes home afterwards");
         // A span the app put on a lane is left alone.
@@ -732,7 +974,13 @@ mod tests {
 
     #[test]
     fn the_grid_puts_every_mark_in_the_cell_of_its_column_and_thread() {
-        let beats = [beat("a", 0, 0.0), beat("b", 1, 2.4), beat("c", 1, 1.6), beat("late", 0, 9.0), beat("stray", 7, 1.0)];
+        let beats = [
+            beat("a", 0, 0.0),
+            beat("b", 1, 2.4),
+            beat("c", 1, 1.6),
+            beat("late", 0, 9.0),
+            beat("stray", 7, 1.0),
+        ];
         let shared = [scene("s", 2.0, &[1, 0])];
         let cells = grid(&beats, &shared, 3, 2);
         assert_eq!(cells.len(), 6);
@@ -740,37 +988,78 @@ mod tests {
         assert!(cells[1].is_empty() && cells[2].is_empty() && cells[3].is_empty());
         // Column 2: the shared scene is in both threads' cells; thread 1 also has two beats,
         // in the order they come.
-        assert_eq!(cells[4], [(true, 0), (false, 3)], "a mark past the last column is in the last");
+        assert_eq!(
+            cells[4],
+            [(true, 0), (false, 3)],
+            "a mark past the last column is in the last"
+        );
         assert_eq!(cells[5], [(false, 2), (true, 0), (false, 1)]);
     }
 
     #[test]
     fn stepping_along_a_thread_and_between_threads() {
-        let place = |id: &str, threads: &[usize], at: f32| Place { id: id.into(), threads: threads.to_vec(), at, lane: threads[0] as f32, lane_to: *threads.last().unwrap() as f32, beat: (threads.len() == 1).then_some(BeatKind::Beat) };
-        let all = [place("a1", &[0], 3.0), place("a2", &[0], 6.0), place("scene", &[0, 1], 11.0), place("b1", &[1], 4.0), place("d1", &[3], 10.0)];
-        let go = |selected: &str, thread: usize, way: Step| step(&all, 4, selected, thread, 0.0, way);
+        let place = |id: &str, threads: &[usize], at: f32| Place {
+            id: id.into(),
+            threads: threads.to_vec(),
+            at,
+            lane: threads[0] as f32,
+            lane_to: *threads.last().unwrap() as f32,
+            beat: (threads.len() == 1).then_some(BeatKind::Beat),
+        };
+        let all = [
+            place("a1", &[0], 3.0),
+            place("a2", &[0], 6.0),
+            place("scene", &[0, 1], 11.0),
+            place("b1", &[1], 4.0),
+            place("d1", &[3], 10.0),
+        ];
+        let go =
+            |selected: &str, thread: usize, way: Step| step(&all, 4, selected, thread, 0.0, way);
         let at = |id: &str, thread: usize| (Some(id.to_owned()), thread);
-        assert_eq!(go("", 0, Step::Forward), at("a1", 0), "nothing selected: the thread's first place");
+        assert_eq!(
+            go("", 0, Step::Forward),
+            at("a1", 0),
+            "nothing selected: the thread's first place"
+        );
         assert_eq!(go("a1", 0, Step::Forward), at("a2", 0));
         assert_eq!(go("a2", 0, Step::Forward), at("scene", 0));
-        assert_eq!(go("scene", 0, Step::Forward), at("scene", 0), "the end of the thread");
+        assert_eq!(
+            go("scene", 0, Step::Forward),
+            at("scene", 0),
+            "the end of the thread"
+        );
         assert_eq!(go("a1", 0, Step::Back), at("a1", 0));
         assert_eq!(go("a2", 0, Step::Last), at("scene", 0));
         assert_eq!(go("scene", 0, Step::First), at("a1", 0));
         // A shared scene is on both threads: moving to the other keeps it, then that thread is followed.
         assert_eq!(go("scene", 0, Step::ThreadAfter), at("scene", 1));
         assert_eq!(go("scene", 1, Step::Back), at("b1", 1));
-        assert_eq!(go("a1", 0, Step::ThreadAfter), at("b1", 1), "the nearest place on the next thread");
+        assert_eq!(
+            go("a1", 0, Step::ThreadAfter),
+            at("b1", 1),
+            "the nearest place on the next thread"
+        );
         // A thread with nothing on it is still a thread to be on.
         assert_eq!(go("b1", 1, Step::ThreadAfter), (None, 2));
         assert_eq!(go("", 2, Step::Forward), (None, 2), "and Right stays on it");
         assert_eq!(step(&all, 4, "", 2, 9.0, Step::ThreadAfter), at("d1", 3));
-        assert_eq!(step(&all, 4, "", 2, 5.0, Step::ThreadBefore), at("b1", 1), "nearest to the column it came from");
-        assert_eq!(go("d1", 3, Step::ThreadAfter), at("scene", 0), "after the last thread comes the first");
+        assert_eq!(
+            step(&all, 4, "", 2, 5.0, Step::ThreadBefore),
+            at("b1", 1),
+            "nearest to the column it came from"
+        );
+        assert_eq!(
+            go("d1", 3, Step::ThreadAfter),
+            at("scene", 0),
+            "after the last thread comes the first"
+        );
         assert_eq!(go("a1", 0, Step::ThreadBefore), at("d1", 3));
         // A stale thread number is put right from the place.
         assert_eq!(go("b1", 3, Step::Forward), at("scene", 1));
-        assert_eq!(nearest(&all, 0, 5.2).map(|place| place.id.as_str()), Some("a2"));
+        assert_eq!(
+            nearest(&all, 0, 5.2).map(|place| place.id.as_str()),
+            Some("a2")
+        );
         assert_eq!(nearest(&all, 2, 5.0), None);
         assert_eq!(step(&[], 0, "", 0, 0.0, Step::Forward), (None, 0));
     }

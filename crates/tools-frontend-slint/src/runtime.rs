@@ -12,14 +12,20 @@ pub fn contains_text(haystack: &str, needle: &str) -> bool {
 /// empty or unknown `current`, a positive or zero `direction` gives the first
 /// candidate and a negative one the last. Returns an empty string when there
 /// are no candidates.
-pub fn step_key<'a>(candidates: impl IntoIterator<Item = &'a str>, current: &str, direction: i32) -> String {
+pub fn step_key<'a>(
+    candidates: impl IntoIterator<Item = &'a str>,
+    current: &str,
+    direction: i32,
+) -> String {
     let keys: Vec<&str> = candidates.into_iter().collect();
     if keys.is_empty() {
         return String::new();
     }
     let len = keys.len() as i64;
     let next = match keys.iter().position(|key| *key == current) {
-        Some(index) if direction != 0 && !current.is_empty() => (index as i64 + i64::from(direction.signum())).rem_euclid(len) as usize,
+        Some(index) if direction != 0 && !current.is_empty() => {
+            (index as i64 + i64::from(direction.signum())).rem_euclid(len) as usize
+        }
         Some(index) if direction == 0 => index,
         _ if direction < 0 => keys.len() - 1,
         _ => 0,

@@ -49,7 +49,10 @@ pub struct DockingRegistration {
 
 impl DockingRegistration {
     pub fn new(app_id: impl Into<String>) -> Self {
-        Self { app_id: app_id.into(), ..Self::default() }
+        Self {
+            app_id: app_id.into(),
+            ..Self::default()
+        }
     }
 }
 
@@ -64,7 +67,11 @@ pub struct DockLayoutLibrary {
 impl DockLayoutLibrary {
     /// A library holding only `current`.
     pub fn empty(current: DockLayout) -> Self {
-        Self { current, selected: String::new(), layouts: BTreeMap::new() }
+        Self {
+            current,
+            selected: String::new(),
+            layouts: BTreeMap::new(),
+        }
     }
 }
 
@@ -87,7 +94,9 @@ impl fmt::Display for LayoutLoadError {
             Self::InvalidFormat => f.write_str("Saved layouts have an invalid format."),
             Self::UnsupportedVersion => f.write_str("Saved layouts have an unsupported version."),
             Self::InvalidLayout => f.write_str("Saved layouts contain an invalid layout."),
-            Self::UnknownPanels => f.write_str("Some saved panels are unavailable and were restored to the current registration."),
+            Self::UnknownPanels => f.write_str(
+                "Some saved panels are unavailable and were restored to the current registration.",
+            ),
         }
     }
 }
@@ -126,9 +135,22 @@ fn encode_uri_component(value: &str) -> String {
 /// `<appId>:layouts:<workspace>:<window>`, with the scope parts URI-encoded.
 pub fn layout_preference_namespace(registration: &DockingRegistration) -> String {
     let scope = registration.host_scope.as_ref();
-    let workspace = registration.workspace_id.as_deref().or(scope.map(|s| s.workspace_id.as_str())).unwrap_or("default");
-    let window = registration.window_id.as_deref().or(scope.map(|s| s.window_id.as_str())).unwrap_or("main");
-    format!("{}:layouts:{}:{}", registration.app_id, encode_uri_component(workspace), encode_uri_component(window))
+    let workspace = registration
+        .workspace_id
+        .as_deref()
+        .or(scope.map(|s| s.workspace_id.as_str()))
+        .unwrap_or("default");
+    let window = registration
+        .window_id
+        .as_deref()
+        .or(scope.map(|s| s.window_id.as_str()))
+        .unwrap_or("main");
+    format!(
+        "{}:layouts:{}:{}",
+        registration.app_id,
+        encode_uri_component(workspace),
+        encode_uri_component(window)
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,13 +178,21 @@ impl<'a> Inspector<'a> {
         if depth > 40 || self.count > 1000 {
             return Err(());
         }
-        let id = node.get("id").and_then(Value::as_str).filter(|id| !id.is_empty()).ok_or(())?;
+        let id = node
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .ok_or(())?;
         if !self.node_ids.insert(id) {
             return Err(());
         }
         let kind = node.get("kind").and_then(Value::as_str);
         if kind == Some("tabs") {
-            let panels = node.get("panels").and_then(Value::as_array).filter(|p| p.len() <= 500).ok_or(())?;
+            let panels = node
+                .get("panels")
+                .and_then(Value::as_array)
+                .filter(|p| p.len() <= 500)
+                .ok_or(())?;
             for panel in panels {
                 let panel = panel.as_str().ok_or(())?;
                 if !self.panels.insert(panel) {
@@ -171,10 +201,20 @@ impl<'a> Inspector<'a> {
                 self.unknown |= !self.allowed.contains(panel);
             }
             let active = node.get("active").and_then(Value::as_str).ok_or(())?;
-            return if panels.iter().any(|p| p.as_str() == Some(active)) { Ok(()) } else { Err(()) };
+            return if panels.iter().any(|p| p.as_str() == Some(active)) {
+                Ok(())
+            } else {
+                Err(())
+            };
         }
-        let axis_ok = matches!(node.get("axis").and_then(Value::as_str), Some("horizontal" | "vertical"));
-        let ratio_ok = node.get("ratio").and_then(Value::as_f64).is_some_and(f64::is_finite);
+        let axis_ok = matches!(
+            node.get("axis").and_then(Value::as_str),
+            Some("horizontal" | "vertical")
+        );
+        let ratio_ok = node
+            .get("ratio")
+            .and_then(Value::as_f64)
+            .is_some_and(f64::is_finite);
         if kind != Some("split") || !axis_ok || !ratio_ok {
             return Err(());
         }
@@ -185,7 +225,10 @@ impl<'a> Inspector<'a> {
     fn layout(&mut self, input: Option<&'a Value>) -> Result<(), ()> {
         let layout = input.and_then(Value::as_object).ok_or(())?;
         let version = layout.get("version").and_then(Value::as_f64);
-        let floating = layout.get("floating").and_then(Value::as_array).filter(|f| f.len() <= 100);
+        let floating = layout
+            .get("floating")
+            .and_then(Value::as_array)
+            .filter(|f| f.len() <= 100);
         let Some(floating) = floating.filter(|_| version == Some(1.0)) else {
             return Err(());
         };
@@ -193,10 +236,17 @@ impl<'a> Inspector<'a> {
         for entry in floating {
             let window = entry.as_object().ok_or(())?;
             self.walk(window.get("group"), 0)?;
-            let group_is_tabs = window.get("group").and_then(|g| g.get("kind")).and_then(Value::as_str) == Some("tabs");
-            let rect_ok = ["x", "y", "width", "height"]
-                .iter()
-                .all(|key| window.get(*key).and_then(Value::as_f64).is_some_and(f64::is_finite));
+            let group_is_tabs = window
+                .get("group")
+                .and_then(|g| g.get("kind"))
+                .and_then(Value::as_str)
+                == Some("tabs");
+            let rect_ok = ["x", "y", "width", "height"].iter().all(|key| {
+                window
+                    .get(*key)
+                    .and_then(Value::as_f64)
+                    .is_some_and(f64::is_finite)
+            });
             if !group_is_tabs || !rect_ok {
                 return Err(());
             }
@@ -209,15 +259,29 @@ impl<'a> Inspector<'a> {
 /// invalid here), and whether it names panels outside `registered`.
 fn inspect_stored_layout(input: Option<&Value>, registered: &[String]) -> Inspection {
     let allowed: HashSet<&str> = registered.iter().map(String::as_str).collect();
-    let mut inspector = Inspector { allowed: &allowed, node_ids: HashSet::new(), panels: HashSet::new(), count: 0, unknown: false };
+    let mut inspector = Inspector {
+        allowed: &allowed,
+        node_ids: HashSet::new(),
+        panels: HashSet::new(),
+        count: 0,
+        unknown: false,
+    };
     match inspector.layout(input) {
-        Ok(()) => Inspection { valid: true, unknown: inspector.unknown },
-        Err(()) => Inspection { valid: false, unknown: false },
+        Ok(()) => Inspection {
+            valid: true,
+            unknown: inspector.unknown,
+        },
+        Err(()) => Inspection {
+            valid: false,
+            unknown: false,
+        },
     }
 }
 
 fn is_reserved_name(name: &str) -> bool {
-    name.trim().is_empty() || name.encode_utf16().count() > MAX_NAME_LENGTH || matches!(name, "__proto__" | "constructor" | "prototype")
+    name.trim().is_empty()
+        || name.encode_utf16().count() > MAX_NAME_LENGTH
+        || matches!(name, "__proto__" | "constructor" | "prototype")
 }
 
 fn parse_library(
@@ -232,7 +296,9 @@ fn parse_library(
         Some(_) => return Err(LayoutLoadError::InvalidFormat),
     };
     let data: Value = serde_json::from_str(raw).map_err(LayoutLoadError::Json)?;
-    let stored = data.as_object().filter(|d| d.get("version").and_then(Value::as_f64) == Some(1.0));
+    let stored = data
+        .as_object()
+        .filter(|d| d.get("version").and_then(Value::as_f64) == Some(1.0));
     let stored = stored.ok_or(LayoutLoadError::UnsupportedVersion)?;
     let current = stored.get("current");
     if current.is_some() && !inspect_stored_layout(current, panels).valid {
@@ -250,10 +316,14 @@ fn parse_library(
                 return Err(LayoutLoadError::InvalidLayout);
             }
             unknown_panels |= registration.report_unknown_panels && inspected.unknown;
-            layouts.insert(name.clone(), normalize_layout(layout, panels, Some(fallback)));
+            layouts.insert(
+                name.clone(),
+                normalize_layout(layout, panels, Some(fallback)),
+            );
         }
     }
-    unknown_panels |= registration.report_unknown_panels && inspect_stored_layout(current, panels).unknown;
+    unknown_panels |=
+        registration.report_unknown_panels && inspect_stored_layout(current, panels).unknown;
     let current = normalize_layout(current.unwrap_or(&Value::Null), panels, Some(fallback));
     let selected = stored
         .get("selected")
@@ -261,25 +331,58 @@ fn parse_library(
         .filter(|selected| layouts.contains_key(*selected))
         .unwrap_or_default()
         .to_owned();
-    Ok((DockLayoutLibrary { current, selected, layouts }, unknown_panels))
+    Ok((
+        DockLayoutLibrary {
+            current,
+            selected,
+            layouts,
+        },
+        unknown_panels,
+    ))
 }
 
 /// Loads and validates the saved library. Stored layouts are normalized against
 /// `panels`; any structural problem returns `fallback` with an error.
-pub fn load_layout_library<S: AsRef<str>>(registration: &DockingRegistration, panels: &[S], fallback: &DockLayout) -> LoadedLayoutLibrary {
+pub fn load_layout_library<S: AsRef<str>>(
+    registration: &DockingRegistration,
+    panels: &[S],
+    fallback: &DockLayout,
+) -> LoadedLayoutLibrary {
     let empty = || DockLayoutLibrary::empty(fallback.clone());
     let Some(store) = &registration.preference_store else {
-        return LoadedLayoutLibrary { library: empty(), error: None, hints_dismissed: false };
+        return LoadedLayoutLibrary {
+            library: empty(),
+            error: None,
+            hints_dismissed: false,
+        };
     };
-    let values = match store.read(&layout_preference_namespace(registration), registration.version.unwrap_or(1)) {
+    let values = match store.read(
+        &layout_preference_namespace(registration),
+        registration.version.unwrap_or(1),
+    ) {
         Ok(values) => values,
-        Err(error) => return LoadedLayoutLibrary { library: empty(), error: Some(LayoutLoadError::Preferences(error)), hints_dismissed: false },
+        Err(error) => {
+            return LoadedLayoutLibrary {
+                library: empty(),
+                error: Some(LayoutLoadError::Preferences(error)),
+                hints_dismissed: false,
+            };
+        }
     };
-    let hints_dismissed = values.get(DOCKING_HINTS_DISMISSED_KEY) == Some(&PreferenceValue::Bool(true));
+    let hints_dismissed =
+        values.get(DOCKING_HINTS_DISMISSED_KEY) == Some(&PreferenceValue::Bool(true));
     let panels: Vec<String> = panels.iter().map(|p| p.as_ref().to_owned()).collect();
     match parse_library(registration, &values, &panels, fallback) {
-        Ok((library, unknown)) => LoadedLayoutLibrary { library, error: unknown.then_some(LayoutLoadError::UnknownPanels), hints_dismissed },
-        Err(error) => LoadedLayoutLibrary { library: empty(), error: Some(error), hints_dismissed },
+        Ok((library, unknown)) => LoadedLayoutLibrary {
+            library,
+            error: unknown.then_some(LayoutLoadError::UnknownPanels),
+            hints_dismissed,
+        },
+        Err(error) => LoadedLayoutLibrary {
+            library: empty(),
+            error: Some(error),
+            hints_dismissed,
+        },
     }
 }
 
@@ -293,20 +396,39 @@ struct StoredLibrary<'a> {
 
 /// Serializes the library as the React shell does: `{"version":1,"current",..}`.
 pub fn library_to_json(library: &DockLayoutLibrary) -> String {
-    let stored = StoredLibrary { version: 1, current: &library.current, selected: &library.selected, layouts: &library.layouts };
+    let stored = StoredLibrary {
+        version: 1,
+        current: &library.current,
+        selected: &library.selected,
+        layouts: &library.layouts,
+    };
     serde_json::to_string(&stored).expect("layout library serializes")
 }
 
 /// Saves the library (and the hints flag when set). Without a store this does nothing.
-pub fn save_layout_library(registration: &DockingRegistration, library: &DockLayoutLibrary, hints_dismissed: bool) -> Result<(), PreferenceError> {
+pub fn save_layout_library(
+    registration: &DockingRegistration,
+    library: &DockLayoutLibrary,
+    hints_dismissed: bool,
+) -> Result<(), PreferenceError> {
     let Some(store) = &registration.preference_store else {
         return Ok(());
     };
-    let mut values = PreferenceValues::from([(LIBRARY_KEY.to_owned(), PreferenceValue::String(library_to_json(library)))]);
+    let mut values = PreferenceValues::from([(
+        LIBRARY_KEY.to_owned(),
+        PreferenceValue::String(library_to_json(library)),
+    )]);
     if hints_dismissed {
-        values.insert(DOCKING_HINTS_DISMISSED_KEY.to_owned(), PreferenceValue::Bool(true));
+        values.insert(
+            DOCKING_HINTS_DISMISSED_KEY.to_owned(),
+            PreferenceValue::Bool(true),
+        );
     }
-    store.write(&layout_preference_namespace(registration), registration.version.unwrap_or(1), &values)
+    store.write(
+        &layout_preference_namespace(registration),
+        registration.version.unwrap_or(1),
+        &values,
+    )
 }
 
 #[cfg(test)]
@@ -320,15 +442,25 @@ mod tests {
     const ABC: [&str; 3] = ["a", "b", "c"];
 
     fn registration(app_id: &str, store: &Arc<MemoryPreferenceStore>) -> DockingRegistration {
-        DockingRegistration { preference_store: Some(store.clone()), ..DockingRegistration::new(app_id) }
+        DockingRegistration {
+            preference_store: Some(store.clone()),
+            ..DockingRegistration::new(app_id)
+        }
     }
 
     fn editing_library() -> DockLayoutLibrary {
-        DockLayoutLibrary { current: initial(), selected: "Editing".into(), layouts: BTreeMap::from([("Editing".into(), initial())]) }
+        DockLayoutLibrary {
+            current: initial(),
+            selected: "Editing".into(),
+            layouts: BTreeMap::from([("Editing".into(), initial())]),
+        }
     }
 
     fn write_library(store: &MemoryPreferenceStore, namespace: &str, library: Value) {
-        let values = PreferenceValues::from([(LIBRARY_KEY.to_owned(), PreferenceValue::String(library.to_string()))]);
+        let values = PreferenceValues::from([(
+            LIBRARY_KEY.to_owned(),
+            PreferenceValue::String(library.to_string()),
+        )]);
         store.write(namespace, 1, &values).unwrap();
     }
 
@@ -346,9 +478,15 @@ mod tests {
         let loaded = load_layout_library(&registration("one", &store), &ABC, &initial());
         assert_eq!(loaded.library.layouts["Editing"], initial());
         assert!(loaded.error.is_none());
-        assert!(load_layout_library(&registration("two", &store), &ABC, &initial()).library.layouts.is_empty());
+        assert!(
+            load_layout_library(&registration("two", &store), &ABC, &initial())
+                .library
+                .layouts
+                .is_empty()
+        );
 
-        let values = PreferenceValues::from([(LIBRARY_KEY.to_owned(), PreferenceValue::from("{bad json"))]);
+        let values =
+            PreferenceValues::from([(LIBRARY_KEY.to_owned(), PreferenceValue::from("{bad json"))]);
         store.write("one:layouts:default:main", 1, &values).unwrap();
         let broken = load_layout_library(&registration("one", &store), &ABC, &initial());
         assert_eq!(broken.library.current, initial());
@@ -358,31 +496,73 @@ mod tests {
     #[test]
     fn isolates_saved_layouts_by_project_and_window_with_one_shared_store() {
         let store = Arc::new(MemoryPreferenceStore::new());
-        let main = DockingRegistration { workspace_id: Some("project-a".into()), window_id: Some("main".into()), ..registration("shared-app", &store) };
+        let main = DockingRegistration {
+            workspace_id: Some("project-a".into()),
+            window_id: Some("main".into()),
+            ..registration("shared-app", &store)
+        };
         save_layout_library(&main, &editing_library(), false).unwrap();
-        let child = DockingRegistration { window_id: Some("child".into()), ..main.clone() };
-        assert!(load_layout_library(&child, &ABC, &initial()).library.layouts.is_empty());
-        let other = DockingRegistration { workspace_id: Some("project-b".into()), ..main.clone() };
-        assert!(load_layout_library(&other, &ABC, &initial()).library.layouts.is_empty());
-        assert_eq!(load_layout_library(&main, &ABC, &initial()).library.selected, "Editing");
+        let child = DockingRegistration {
+            window_id: Some("child".into()),
+            ..main.clone()
+        };
+        assert!(
+            load_layout_library(&child, &ABC, &initial())
+                .library
+                .layouts
+                .is_empty()
+        );
+        let other = DockingRegistration {
+            workspace_id: Some("project-b".into()),
+            ..main.clone()
+        };
+        assert!(
+            load_layout_library(&other, &ABC, &initial())
+                .library
+                .layouts
+                .is_empty()
+        );
+        assert_eq!(
+            load_layout_library(&main, &ABC, &initial())
+                .library
+                .selected,
+            "Editing"
+        );
     }
 
     #[test]
     fn uses_host_project_and_window_identity_as_the_default_scope() {
         let store = Arc::new(MemoryPreferenceStore::new());
         let hosted = DockingRegistration {
-            host_scope: Some(PersistenceScope { workspace_id: "host-project".into(), window_id: "host-window".into() }),
+            host_scope: Some(PersistenceScope {
+                workspace_id: "host-project".into(),
+                window_id: "host-window".into(),
+            }),
             ..registration("shared-app", &store)
         };
-        let owned = DockLayoutLibrary { current: initial(), selected: "Owned".into(), layouts: BTreeMap::from([("Owned".into(), initial())]) };
+        let owned = DockLayoutLibrary {
+            current: initial(),
+            selected: "Owned".into(),
+            layouts: BTreeMap::from([("Owned".into(), initial())]),
+        };
         save_layout_library(&hosted, &owned, false).unwrap();
         let explicit = DockingRegistration {
             workspace_id: Some("host-project".into()),
             window_id: Some("host-window".into()),
             ..registration("shared-app", &store)
         };
-        assert_eq!(load_layout_library(&explicit, &["a"], &initial()).library.selected, "Owned");
-        assert!(load_layout_library(&registration("shared-app", &store), &["a"], &initial()).library.layouts.is_empty());
+        assert_eq!(
+            load_layout_library(&explicit, &["a"], &initial())
+                .library
+                .selected,
+            "Owned"
+        );
+        assert!(
+            load_layout_library(&registration("shared-app", &store), &["a"], &initial())
+                .library
+                .layouts
+                .is_empty()
+        );
     }
 
     #[test]
@@ -396,12 +576,18 @@ mod tests {
                 "selected": "Saved",
                 "layouts": { "Saved": { "version": 1, "root": { "kind": "tabs", "id": "saved", "panels": ["orphan-saved", "a"], "active": "orphan-saved" }, "floating": [] } } }),
         );
-        let reporting = DockingRegistration { report_unknown_panels: true, ..registration("warn", &store) };
+        let reporting = DockingRegistration {
+            report_unknown_panels: true,
+            ..registration("warn", &store)
+        };
         let result = load_layout_library(&reporting, &["a"], &initial());
         assert_eq!(root_tabs(&result.library.current).panels, ["a"]);
         assert_eq!(root_tabs(&result.library.layouts["Saved"]).panels, ["a"]);
         let message = result.error.unwrap().to_string();
-        assert_eq!(message, "Some saved panels are unavailable and were restored to the current registration.");
+        assert_eq!(
+            message,
+            "Some saved panels are unavailable and were restored to the current registration."
+        );
         assert!(!message.contains("orphan"));
     }
 
@@ -413,7 +599,11 @@ mod tests {
             "silent:layouts:default:main",
             json!({ "version": 1, "current": { "version": 1, "root": { "kind": "tabs", "id": "current", "panels": ["a", "orphan"], "active": "orphan" }, "floating": [] }, "selected": "", "layouts": {} }),
         );
-        assert!(load_layout_library(&registration("silent", &store), &["a"], &initial()).error.is_none());
+        assert!(
+            load_layout_library(&registration("silent", &store), &["a"], &initial())
+                .error
+                .is_none()
+        );
     }
 
     #[test]
@@ -424,15 +614,25 @@ mod tests {
             "corrupt:layouts:default:main",
             json!({ "version": 1, "current": { "version": 1, "root": { "kind": "tabs", "id": "bad", "panels": ["a", "a"], "active": "a" }, "floating": [] }, "selected": "", "layouts": {} }),
         );
-        let reporting = DockingRegistration { report_unknown_panels: true, ..registration("corrupt", &store) };
+        let reporting = DockingRegistration {
+            report_unknown_panels: true,
+            ..registration("corrupt", &store)
+        };
         let result = load_layout_library(&reporting, &["a"], &initial());
         assert_eq!(result.library, DockLayoutLibrary::empty(initial()));
-        assert_eq!(result.error.unwrap().to_string(), "Saved layouts contain an invalid layout.");
+        assert_eq!(
+            result.error.unwrap().to_string(),
+            "Saved layouts contain an invalid layout."
+        );
     }
 
     #[test]
     fn returns_defaults_and_an_error_for_an_invalid_stored_active_tab() {
-        for (label, active) in [("non-string", Some(json!(1))), ("missing", None), ("unknown", Some(json!("missing")))] {
+        for (label, active) in [
+            ("non-string", Some(json!(1))),
+            ("missing", None),
+            ("unknown", Some(json!("missing"))),
+        ] {
             let store = Arc::new(MemoryPreferenceStore::new());
             let mut tabs = json!({ "kind": "tabs", "id": "tabs", "panels": ["a"] });
             if let Some(active) = active {
@@ -445,8 +645,16 @@ mod tests {
                 json!({ "version": 1, "current": { "version": 1, "root": tabs, "floating": [] }, "selected": "", "layouts": {} }),
             );
             let result = load_layout_library(&registration(&app, &store), &["a"], &initial());
-            assert_eq!(result.library, DockLayoutLibrary::empty(initial()), "{label}");
-            assert_eq!(result.error.unwrap().to_string(), "Saved layouts contain an invalid layout.", "{label}");
+            assert_eq!(
+                result.library,
+                DockLayoutLibrary::empty(initial()),
+                "{label}"
+            );
+            assert_eq!(
+                result.error.unwrap().to_string(),
+                "Saved layouts contain an invalid layout.",
+                "{label}"
+            );
         }
     }
 
@@ -454,24 +662,47 @@ mod tests {
     fn rejects_invalid_library_formats_and_versions() {
         let store = Arc::new(MemoryPreferenceStore::new());
         let namespace = "fmt:layouts:default:main";
-        store.write(namespace, 1, &PreferenceValues::from([(LIBRARY_KEY.to_owned(), PreferenceValue::Number(3.0))])).unwrap();
+        store
+            .write(
+                namespace,
+                1,
+                &PreferenceValues::from([(LIBRARY_KEY.to_owned(), PreferenceValue::Number(3.0))]),
+            )
+            .unwrap();
         let result = load_layout_library(&registration("fmt", &store), &ABC, &initial());
-        assert_eq!(result.error.unwrap().to_string(), "Saved layouts have an invalid format.");
+        assert_eq!(
+            result.error.unwrap().to_string(),
+            "Saved layouts have an invalid format."
+        );
         for library in [json!({ "version": 2 }), json!([1]), json!(null)] {
             write_library(&store, namespace, library);
             let result = load_layout_library(&registration("fmt", &store), &ABC, &initial());
-            assert_eq!(result.error.unwrap().to_string(), "Saved layouts have an unsupported version.");
+            assert_eq!(
+                result.error.unwrap().to_string(),
+                "Saved layouts have an unsupported version."
+            );
             assert_eq!(result.library, DockLayoutLibrary::empty(initial()));
         }
         store.write_raw(namespace, 1, "{\"library\": null}");
         let result = load_layout_library(&registration("fmt", &store), &ABC, &initial());
-        assert!(matches!(result.error, Some(LayoutLoadError::Preferences(PreferenceError::InvalidFormat))));
+        assert!(matches!(
+            result.error,
+            Some(LayoutLoadError::Preferences(PreferenceError::InvalidFormat))
+        ));
         // Absent data and a missing store both yield the fallback without error.
         store.write(namespace, 1, &PreferenceValues::new()).unwrap();
-        assert!(load_layout_library(&registration("fmt", &store), &ABC, &initial()).error.is_none());
+        assert!(
+            load_layout_library(&registration("fmt", &store), &ABC, &initial())
+                .error
+                .is_none()
+        );
         let unstored = load_layout_library(&DockingRegistration::new("fmt"), &ABC, &initial());
-        assert!(unstored.error.is_none() && unstored.library == DockLayoutLibrary::empty(initial()));
-        assert!(save_layout_library(&DockingRegistration::new("fmt"), &editing_library(), true).is_ok());
+        assert!(
+            unstored.error.is_none() && unstored.library == DockLayoutLibrary::empty(initial())
+        );
+        assert!(
+            save_layout_library(&DockingRegistration::new("fmt"), &editing_library(), true).is_ok()
+        );
     }
 
     #[test]
@@ -483,7 +714,11 @@ mod tests {
         for name in [" ", "__proto__", long.as_str(), "Kept"] {
             layouts.insert(name.to_owned(), layout.clone());
         }
-        write_library(&store, "names:layouts:default:main", json!({ "version": 1, "current": layout, "selected": "__proto__", "layouts": layouts }));
+        write_library(
+            &store,
+            "names:layouts:default:main",
+            json!({ "version": 1, "current": layout, "selected": "__proto__", "layouts": layouts }),
+        );
         let result = load_layout_library(&registration("names", &store), &ABC, &initial());
         assert!(result.error.is_none());
         assert_eq!(result.library.layouts.keys().collect::<Vec<_>>(), ["Kept"]);
@@ -500,7 +735,10 @@ mod tests {
             workspace_id: Some("proj/ä b".into()),
             ..DockingRegistration::new("atelier")
         };
-        assert_eq!(layout_preference_namespace(&reg), "atelier:layouts:proj%2F%C3%A4%20b:main");
+        assert_eq!(
+            layout_preference_namespace(&reg),
+            "atelier:layouts:proj%2F%C3%A4%20b:main"
+        );
         save_layout_library(&reg, &editing_library(), true).unwrap();
         let loaded = load_layout_library(&reg, &ABC, &DockLayout::default());
         assert!(loaded.error.is_none());
@@ -508,11 +746,16 @@ mod tests {
         assert_eq!(loaded.library, editing_library());
 
         let raw = store.read(&layout_preference_namespace(&reg), 1).unwrap();
-        let PreferenceValue::String(text) = &raw[LIBRARY_KEY] else { panic!("library is a string") };
+        let PreferenceValue::String(text) = &raw[LIBRARY_KEY] else {
+            panic!("library is a string")
+        };
         let stored: Value = serde_json::from_str(text).unwrap();
         assert_eq!(stored["version"], 1);
         assert_eq!(stored["current"]["root"]["kind"], "split");
-        assert_eq!(stored["layouts"]["Editing"]["root"]["second"]["panels"], json!(["b", "c"]));
+        assert_eq!(
+            stored["layouts"]["Editing"]["root"]["second"]["panels"],
+            json!(["b", "c"])
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

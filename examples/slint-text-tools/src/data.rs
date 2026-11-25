@@ -28,8 +28,28 @@ impl Rng {
     }
 }
 
-const SUBJECTS: &[&str] = &["The keeper", "Mara", "The old lighthouse", "Her brother", "The harbour master", "A stranger", "The tide", "Every lamp in the village"];
-const VERBS: &[&str] = &["watched", "remembered", "counted", "ignored", "followed", "repaired", "wrote down", "waited for", "listened to", "carried"];
+const SUBJECTS: &[&str] = &[
+    "The keeper",
+    "Mara",
+    "The old lighthouse",
+    "Her brother",
+    "The harbour master",
+    "A stranger",
+    "The tide",
+    "Every lamp in the village",
+];
+const VERBS: &[&str] = &[
+    "watched",
+    "remembered",
+    "counted",
+    "ignored",
+    "followed",
+    "repaired",
+    "wrote down",
+    "waited for",
+    "listened to",
+    "carried",
+];
 const OBJECTS: &[&str] = &[
     "the lighthouse beam",
     "the letters from the mainland",
@@ -103,7 +123,11 @@ pub fn scene(words: usize) -> String {
                 if index > 0 && paragraph % 10 == 8 {
                     out.push(' ');
                 }
-                out.push_str(if paragraph % 10 == 8 { rng.pick(MIXED) } else { rng.pick(JAPANESE) });
+                out.push_str(if paragraph % 10 == 8 {
+                    rng.pick(MIXED)
+                } else {
+                    rng.pick(JAPANESE)
+                });
             }
         } else {
             for index in 0..3 + rng.below(4) {
@@ -193,7 +217,10 @@ fn tag_ranges(text: &str) -> Vec<Range<usize>> {
 
 /// The tags (`{1}`, `{2}`) of a segment, in order.
 pub fn tags(text: &str) -> Vec<String> {
-    tag_ranges(text).into_iter().map(|range| text[range].to_owned()).collect()
+    tag_ranges(text)
+        .into_iter()
+        .map(|range| text[range].to_owned())
+        .collect()
 }
 
 /// Every mark in `text`: glossary hits, typos, `[[marker-N]]` links and tags.
@@ -221,7 +248,11 @@ pub fn find_structure(text: &str) -> Vec<Mark> {
     push_all(text, "  ", MarkKind::Warning, &mut marks);
     for (start, _) in text.match_indices("[[") {
         if let Some(length) = text[start..].find("]]") {
-            marks.push(Mark::new(start..start + length + 2, MarkKind::Link, &text[start + 2..start + length]));
+            marks.push(Mark::new(
+                start..start + length + 2,
+                MarkKind::Link,
+                &text[start + 2..start + length],
+            ));
         }
     }
     for range in tag_ranges(text) {
@@ -253,7 +284,10 @@ pub fn segments(count: usize) -> Vec<Segment> {
                 sentence(&mut rng, &mut source);
             }
             if index % 5 == 2 {
-                let split = source.char_indices().nth(source.chars().count() / 2).map_or(0, |(at, _)| at);
+                let split = source
+                    .char_indices()
+                    .nth(source.chars().count() / 2)
+                    .map_or(0, |(at, _)| at);
                 source.insert_str(split, "{1}");
                 source.push_str("{2}");
             }
@@ -276,7 +310,11 @@ pub fn segments(count: usize) -> Vec<Segment> {
                     target.push_str(if index % 10 == 2 { "{1}{2}" } else { "{1}" });
                 }
             }
-            Segment { source, target, status }
+            Segment {
+                source,
+                target,
+                status,
+            }
         })
         .collect()
 }
