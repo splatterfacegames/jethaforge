@@ -2700,4 +2700,248 @@ fn the_grid_follows_a_selection_made_elsewhere_and_a_click() {
         (1, "mara", "m-2")
     );
     assert!(window.get_grid_focused());
+    // Offstage spans appear in ThreadGrid accessibility labels AND live announcement on navigation.
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "1, The tide clock. offstage")
+            .next()
+            .is_some(),
+        "offstage span cell exposes offstage label"
+    );
+    window.invoke_focus_grid();
+    settle();
+    // From (row 1, thread 1), Home -> row 0, Right -> thread 2 (The tide clock, offstage at ch 1).
+    press(&window, Key::Home);
+    press(&window, Key::RightArrow);
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "1, The tide clock. offstage")
+            .any(|el| el.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Text)),
+        "live announcement includes offstage status when navigating into an offstage cell"
+    );
+}
+
+#[test]
+fn a_field_in_a_repeater_inside_a_modal_takes_the_focus_as_it_is_created() {
+    // Housecat's action form: inline content, fields in a `for` over a model set just
+    // before the modal opens, the first field focusing itself in `init` (fixed by jethac/slint#85).
+    let window = shell();
+    for variant in [0, 1, 2] {
+        window.set_form_variant(variant);
+        for (round, text) in ["draft", "again"].into_iter().enumerate() {
+            let fields: Vec<slint::SharedString> =
+                vec![format!("Path {round}").into(), "Note".into()];
+            window.set_form_fields(slint::ModelRc::new(slint::VecModel::from(fields)));
+            window.set_fields_form_open(true);
+            settle();
+            type_text(&window, text);
+            let field = ElementHandle::find_by_accessible_label(&window, &format!("Path {round}"))
+                .find(|element| {
+                    element.accessible_role()
+                        == Some(i_slint_backend_testing::AccessibleRole::TextInput)
+                })
+                .expect("the first field's input");
+            assert_eq!(
+                field.accessible_value().as_deref(),
+                Some(text),
+                "variant {variant} round {round}: first field took focus on open"
+            );
+            window.set_fields_form_open(false);
+            settle();
+        }
+    }
+}
+
+crate::shell_window!(DesignSystemTestWindow);
+
+fn ds_window() -> DesignSystemTestWindow {
+    i_slint_backend_testing::init_no_event_loop();
+    let window = DesignSystemTestWindow::new().unwrap();
+    window.install_runtime();
+    window.show().unwrap();
+    settle();
+    window
+}
+
+#[test]
+fn design_system_navigation_chips_collapsible_and_path_field() {
+    let window = ds_window();
+    // NavBar in ShellHeader switches active-nav on activation.
+    assert_eq!(window.get_current_nav(), "desk");
+    ElementHandle::find_by_accessible_label(&window, "Story Lines, 2")
+        .next()
+        .expect("Story Lines nav tab")
+        .invoke_accessible_default_action();
+    settle();
+    assert_eq!(window.get_current_nav(), "lines");
+
+    // SegmentedControl switches mode.
+    ElementHandle::find_by_accessible_label(&window, "Grid")
+        .next()
+        .expect("Grid segment")
+        .invoke_accessible_default_action();
+    settle();
+    assert_eq!(window.get_seg_value(), "grid");
+
+    // Chip toggles and removable chip fires removed().
+    assert!(!window.get_chip_selected());
+    ElementHandle::find_by_accessible_label(&window, "Foreshadow")
+        .next()
+        .expect("Foreshadow chip")
+        .invoke_accessible_default_action();
+    settle();
+    assert!(window.get_chip_selected());
+
+    ElementHandle::find_by_accessible_label(&window, "Remove Mara")
+        .next()
+        .expect("Remove Mara button")
+        .invoke_accessible_default_action();
+    settle();
+    assert_eq!(window.get_chip_removed_count(), 1);
+
+    // CollapsibleSection toggles expanded state.
+    assert!(!window.get_section_expanded());
+    let header = ElementHandle::find_by_accessible_label(&window, "Later (2)")
+        .next()
+        .expect("Later collapsible header");
+    header.invoke_accessible_default_action();
+    settle();
+    assert!(window.get_section_expanded());
+
+    // PathField Browse button fires callback.
+    ElementHandle::find_by_accessible_label(&window, "Browse…")
+        .next()
+        .expect("Browse button")
+        .invoke_accessible_default_action();
+    settle();
+    assert_eq!(window.get_browse_count(), 1);
+
+    // InlineDiff exposes individual removed/added spans to screen readers.
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Removed: old")
+            .next()
+            .is_some(),
+        "InlineDiff exposes removed span text and kind"
+    );
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Added: new")
+            .next()
+            .is_some(),
+        "InlineDiff exposes added span text and kind"
+    );
+
+    // NavBar consecutive Right Arrow presses advance focus & active tab past the first hop.
+    let desk_tab = ElementHandle::find_by_accessible_label(&window, "Desk")
+        .next()
+        .expect("Desk tab");
+    let (origin, size) = (desk_tab.absolute_position(), desk_tab.size());
+    let click_pos =
+        slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
+    window.window().dispatch_event(WindowEvent::PointerMoved {
+        position: click_pos,
+    });
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position: click_pos,
+        button: slint::platform::PointerEventButton::Left,
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position: click_pos,
+            button: slint::platform::PointerEventButton::Left,
+        });
+    settle();
+    assert_eq!(window.get_current_nav(), "desk");
+    press(&window, Key::RightArrow);
+    assert_eq!(window.get_current_nav(), "lines");
+    press(&window, Key::RightArrow);
+    assert_eq!(window.get_current_nav(), "canon");
+    // Enter activates the newly focused tab rather than reverting to Desk.
+    press(&window, Key::Return);
+    assert_eq!(window.get_current_nav(), "canon");
+
+    // SegmentedControl consecutive Right Arrow presses move focus & wrap cleanly.
+    let map_seg = ElementHandle::find_by_accessible_label(&window, "Map")
+        .next()
+        .expect("Map segment");
+    let (m_orig, m_size) = (map_seg.absolute_position(), map_seg.size());
+    let m_pos = slint::LogicalPosition::new(
+        m_orig.x + m_size.width / 2.0,
+        m_orig.y + m_size.height / 2.0,
+    );
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved { position: m_pos });
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position: m_pos,
+        button: slint::platform::PointerEventButton::Left,
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position: m_pos,
+            button: slint::platform::PointerEventButton::Left,
+        });
+    settle();
+    assert_eq!(window.get_seg_value(), "map");
+    press(&window, Key::RightArrow);
+    assert_eq!(window.get_seg_value(), "grid");
+    press(&window, Key::Return);
+    assert_eq!(window.get_seg_value(), "grid");
+    press(&window, Key::RightArrow);
+    assert_eq!(window.get_seg_value(), "map");
+}
+
+#[test]
+fn key_list_keyboard_navigation_activation_and_delete() {
+    let window = ds_window();
+    window.invoke_focus_list();
+    settle();
+    assert_eq!(window.get_list_selected(), "a");
+    press(&window, Key::DownArrow);
+    assert_eq!(window.get_list_selected(), "b");
+    press(&window, Key::Return);
+    assert_eq!(window.get_list_activated(), "b");
+    press(&window, Key::End);
+    assert_eq!(window.get_list_selected(), "c");
+    press(&window, Key::Delete);
+    assert_eq!(window.get_list_deleted(), "c");
+    press(&window, Key::Home);
+    assert_eq!(window.get_list_selected(), "a");
+}
+
+#[test]
+fn position_scrubber_and_popover_keyboard_behaviour() {
+    let window = ds_window();
+    // Click on slider track right side via PositionScrubber keyboard navigation.
+    let slider = ElementHandle::find_by_accessible_label(&window, "Reader timeline")
+        .next()
+        .expect("Reader timeline slider");
+    let (origin, size) = (slider.absolute_position(), slider.size());
+    let right_end =
+        slint::LogicalPosition::new(origin.x + size.width - 10.0, origin.y + size.height / 2.0);
+    window.window().dispatch_event(WindowEvent::PointerMoved {
+        position: right_end,
+    });
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position: right_end,
+        button: slint::platform::PointerEventButton::Left,
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position: right_end,
+            button: slint::platform::PointerEventButton::Left,
+        });
+    settle();
+    assert_eq!(window.get_scrub_index(), 3);
+    press(&window, Key::LeftArrow);
+    assert_eq!(window.get_scrub_index(), 2);
+    press(&window, Key::Home);
+    assert_eq!(window.get_scrub_index(), 0);
+
+    // Popover opens and closes cleanly on Escape.
+    window.set_popover_open(true);
+    settle();
+    assert!(window.get_popover_open());
+    press(&window, Key::Escape);
+    assert!(!window.get_popover_open());
 }

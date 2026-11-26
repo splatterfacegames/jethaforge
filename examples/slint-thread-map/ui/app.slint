@@ -4,7 +4,7 @@
 // two components do the drawing, the pointer and the keyboard.
 import { Theme, Button, ButtonVariant, ThreadMap, ThreadGrid, MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene, MapNote, MapBand, MapSpanStyle, MapBeatKind, MapTone } from "@jethaforge";
 // What `thread_map!` needs from the app's root file.
-export { Theme, MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene, MapStroke, MapPlace, MapLayout, MapMove, MapGridCell, MapSpanStyle, MapBeatKind } from "@jethaforge";
+export { Theme, MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene, MapStroke, MapPlace, MapLayout, MapMove, MapGridCell, MapSpanStyle, MapBeatKind, MapTone } from "@jethaforge";
 
 struct Idea {
     id: string,
@@ -163,6 +163,7 @@ export component AppWindow inherits Window {
                 columns: root.story-columns;
                 position: 15;
                 threads: root.story-threads;
+                spans: root.story-spans;
                 beats: root.story-beats;
                 shared-scenes: root.story-shared-scenes;
                 selected <=> root.selected;

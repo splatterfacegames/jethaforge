@@ -1,7 +1,7 @@
 // Compiled by build.rs: validates the library and backs the crate's unit tests.
-import { ThreadMap, ThreadGrid, MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene, MapNote, MapBand, MapStroke, MapPlace, MapLayout, MapMove, MapGridCell, MapSpanStyle, MapBeatKind, MapTone, Theme, Panel, Label, Button, Checkbox, Switch, TextField, Select, WorkspaceShell, Modal, ConfirmModal, ModalMessage, DialogButtonKind, DockWorkspace, DockSlot, ActionButton, MenuEntry, EditorMark, MarkStyle, ProseEditor, MarkedText, TagChip, StatusBadge, SegmentStatus } from "@jethaforge";
+import { ThreadMap, ThreadGrid, MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene, MapNote, MapBand, MapStroke, MapPlace, MapLayout, MapMove, MapGridCell, MapSpanStyle, MapBeatKind, MapTone, Theme, Panel, Label, Button, Checkbox, Switch, TextField, Select, WorkspaceShell, Modal, ConfirmModal, ModalMessage, DialogButtonKind, DockWorkspace, DockSlot, ActionButton, MenuEntry, EditorMark, MarkStyle, ProseEditor, MarkedText, TagChip, StatusBadge, SegmentStatus, Icons, BadgeTone, BannerTone, Badge, StatusPill, Chip, Banner, CalloutCard, PaneHeader, SectionHeader, Card, CollapsibleSection, EmptyState, NavItem, NavTab, NavBar, SegmentedOption, SegmentedControl, PositionScrubber, SplitOrientation, SplitHandle, HorizontalSplitPane, VerticalSplitPane, KeyListItem, KeyList, PathField, Popover, InlineOffer, DiffRow, InlineDiffKind, InlineDiffSpan, DiffBlock, InlineDiff } from "@jethaforge";
 // The globals and structs the Rust side drives (see README "Using the library").
-export { MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene, MapNote, MapBand, MapStroke, MapPlace, MapLayout, MapMove, MapGridCell, MapSpanStyle, MapBeatKind, MapTone, Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame, EditorMark, MarkStyle } from "@jethaforge";
+export { MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene, MapNote, MapBand, MapStroke, MapPlace, MapLayout, MapMove, MapGridCell, MapSpanStyle, MapBeatKind, MapTone, Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind, SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame, EditorMark, MarkStyle, BadgeTone, BannerTone, NavItem, SegmentedOption, SplitOrientation, KeyListItem, DiffRow, InlineDiffKind, InlineDiffSpan } from "@jethaforge";
 
 export component TestWindow inherits Window {
     in-out property <bool> grid <=> grid-box.checked;
@@ -31,6 +31,12 @@ export component TestWindow inherits Window {
 /// The shell with its dialogs, for the dialog and menu tests.
 // A modal's content that takes the focus itself. It has to be a component: code written
 // where a Modal is used cannot reach elements that end up inside the modal's popup.
+// A field that takes the focus as it is created inside a modal repeater (Housecat's action form).
+component GrabField inherits TextField {
+    in property <bool> grab-focus;
+    init => { if (root.grab-focus) { root.focus-input(); } }
+}
+
 component RenameForm inherits VerticalLayout {
     field := TextField { label: "New name"; }
     init => { field.focus-input(); }
@@ -39,6 +45,9 @@ component RenameForm inherits VerticalLayout {
 export component ShellTestWindow inherits WorkspaceShell {
     in-out property <bool> modal-open;
     in-out property <bool> form-open;
+    in-out property <bool> fields-form-open;
+    in-out property <[string]> form-fields;
+    in-out property <int> form-variant;
     in-out property <bool> scratch-shown: true;
     in-out property <bool> confirm-open;
     in-out property <int> confirms;
@@ -75,6 +84,29 @@ export component ShellTestWindow inherits WorkspaceShell {
         content-takes-focus: true;
         close-requested => { root.form-open = false; }
         RenameForm { }
+    }
+    Modal {
+        open: root.fields-form-open && root.form-variant != 1;
+        title: "Action";
+        content-takes-focus: true;
+        close-requested => { root.fields-form-open = false; }
+        FocusScope {
+            VerticalLayout {
+                if root.form-variant == 0: VerticalLayout {
+                    for name[index] in root.form-fields: GrabField { label: name; grab-focus: index == 0; }
+                }
+                if root.form-variant == 2: GrabField { label: root.form-fields[0]; grab-focus: true; }
+            }
+        }
+    }
+    Modal {
+        open: root.fields-form-open && root.form-variant == 1;
+        title: "Action";
+        content-takes-focus: true;
+        close-requested => { root.fields-form-open = false; }
+        VerticalLayout {
+            for name[index] in root.form-fields: GrabField { label: name; grab-focus: index == 0; }
+        }
     }
     ConfirmModal {
         open: root.confirm-open;
@@ -275,6 +307,7 @@ export component GridTestWindow inherits Window {
             columns: ["1", "2", "3", "4", "5", "6"];
             position: 3;
             threads: root.threads;
+            spans: [{ thread: 2, from: 0, to: 3, style: MapSpanStyle.offstage }];
             beats: root.beats;
             shared-scenes: root.shared;
             selected <=> root.selected;
@@ -283,5 +316,135 @@ export component GridTestWindow inherits Window {
             context-requested(id, x, y) => { root.context = id; }
         }
         Button { text: "After"; }
+    }
+}
+
+/// Exercises every new design-system component for keyboard, accessibility and callback tests.
+export component DesignSystemTestWindow inherits WorkspaceShell {
+    width: 960px;
+    height: 700px;
+    title-text: "Byron";
+    subtitle-text: "The Drowned Bell";
+    context-badge: "Writing ch 16";
+    nav-items: [
+        { id: "desk", label: "Desk", icon: Icons.book-open },
+        { id: "lines", label: "Story Lines", icon: Icons.story-lines, badge: "2", badge-tone: BadgeTone.warning },
+        { id: "canon", label: "Canon", icon: Icons.book-marked },
+    ];
+    in-out property <string> current-nav: "desk";
+    active-nav <=> self.current-nav;
+
+    in-out property <string> seg-value: "map";
+    in-out property <bool> chip-selected: false;
+    in-out property <int> chip-removed-count: 0;
+    in-out property <bool> section-expanded: false;
+    in-out property <string> list-selected: "a";
+    in-out property <string> list-activated;
+    in-out property <string> list-deleted;
+    in-out property <length> split-size: 240px;
+    in-out property <int> scrub-index: 1;
+    in-out property <string> path-text: "B:/vault";
+    in-out property <int> browse-count: 0;
+    in-out property <bool> popover-open: false;
+    public function focus-list() { list.focus-list(); }
+
+    HorizontalSplitPane {
+        first-size <=> root.split-size;
+        min-first: 160px;
+        max-first: 400px;
+        default-size: 240px;
+        splitter-label: "Resize sidebar";
+        Rectangle {
+            width: parent.pane-size;
+            VerticalLayout {
+                PaneHeader { title: "Threads"; badge: "3"; }
+                list := KeyList {
+                    vertical-stretch: 1;
+                    label: "Threads list";
+                    selected <=> root.list-selected;
+                    takes-delete: true;
+                    items: [
+                        { id: "a", title: "Who sank the Corran", subtitle: "Open", dot-color: Theme.color.thread-1 },
+                        { id: "b", title: "The tide clock", subtitle: "Overdue", dot-color: Theme.color.thread-3, badge: "Overdue", badge-tone: BadgeTone.warning, row-tone: BadgeTone.warning },
+                        { id: "c", title: "Harbour vote", subtitle: "Paid", dot-color: Theme.color.thread-4 },
+                    ];
+                    activated(id) => { root.list-activated = id; }
+                    deleted(id) => { root.list-deleted = id; }
+                }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 12px;
+            spacing: 10px;
+            alignment: start;
+            SegmentedControl {
+                label: "Map mode";
+                value <=> root.seg-value;
+                options: [
+                    { id: "map", label: "Map" },
+                    { id: "grid", label: "Grid" },
+                ];
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Chip {
+                    text: "Foreshadow";
+                    selected <=> root.chip-selected;
+                    clicked => { root.chip-selected = !root.chip-selected; }
+                }
+                Chip {
+                    text: "Mara";
+                    removable: true;
+                    removed => { root.chip-removed-count += 1; }
+                }
+                StatusPill { text: "102"; tone: BadgeTone.success; mono: true; }
+            }
+            CollapsibleSection {
+                title: "Later";
+                count: 2;
+                expanded <=> root.section-expanded;
+                Label { text: "Deferred note"; }
+            }
+            PositionScrubber {
+                label: "Reader timeline";
+                positions: ["ch 1", "ch 2", "ch 3", "ch 4"];
+                index <=> root.scrub-index;
+                range-label: "ch 1 – 4";
+            }
+            PathField {
+                label: "Vault folder";
+                text <=> root.path-text;
+                browse-clicked => { root.browse-count += 1; }
+            }
+            Banner {
+                tone: BannerTone.warning;
+                title: "Warning banner";
+                body: "Early name reference.";
+            }
+            DiffBlock {
+                title: "Revision";
+                rows: [{ field: "Voice", before: "Polite", after: "Guarded" }];
+            }
+            InlineDiff {
+                spans: [
+                    { kind: InlineDiffKind.equal, text: "The" },
+                    { kind: InlineDiffKind.removed, text: "old" },
+                    { kind: InlineDiffKind.added, text: "new" },
+                ];
+            }
+            EmptyState {
+                title: "Empty";
+                description: "Nothing yet.";
+            }
+        }
+    }
+    InlineOffer {
+        open <=> root.popover-open;
+        anchor-x: 120px;
+        anchor-y: 120px;
+        title: "Link alias";
+        Label { text: "Offer body"; }
     }
 }

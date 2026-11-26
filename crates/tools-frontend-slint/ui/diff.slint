@@ -1,0 +1,251 @@
+// Structured field diffs (`DiffBlock`) and word-level inline diffs (`InlineDiff`)
+// for fuzzy TM matches, card revisions, divergences, kit carry-over and checkpoints.
+import { Theme } from "theme/theme.slint";
+import { Label, Paragraph } from "text.slint";
+
+/// One field comparison row in a `DiffBlock`.
+export struct DiffRow {
+    field: string,
+    before: string,
+    after: string,
+    unchanged: bool,
+}
+
+/// Kind of token in an `InlineDiff`.
+export enum InlineDiffKind { equal, removed, added }
+
+/// One span of a word-level inline diff.
+export struct InlineDiffSpan {
+    kind: InlineDiffKind,
+    text: string,
+}
+
+/// Structured before/after diff block with red (`danger-subtle`) removals and
+/// green (`success-subtle`) additions.
+export component DiffBlock inherits Rectangle {
+    in property <string> title;
+    in property <[DiffRow]> rows;
+    in property <string> before-label: "Before";
+    in property <string> after-label: "After";
+    in property <bool> compact: false;
+
+    border-radius: Theme.radius-md;
+    background: Theme.color.surface;
+    border-width: 1px;
+    border-color: Theme.color.border;
+    min-height: layout.preferred-height;
+    preferred-height: layout.preferred-height;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: self.title != "" ? self.title : "Differences";
+
+    layout := VerticalLayout {
+        padding: 1px;
+        spacing: 0px;
+        if root.title != "": Rectangle {
+            height: 28px;
+            background: Theme.color.surface-raised;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 8px;
+                cross-axis-alignment: center;
+                Label {
+                    text: root.title;
+                    font-size: 11px;
+                    font-weight: 650;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                if root.before-label != "": Label {
+                    text: "− " + root.before-label;
+                    font-size: 10px;
+                    font-weight: 500;
+                    color: Theme.color.danger;
+                }
+                if root.after-label != "": Label {
+                    text: "+ " + root.after-label;
+                    font-size: 10px;
+                    font-weight: 500;
+                    color: Theme.color.success;
+                }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.color.border; }
+        }
+        for row[index] in root.rows: VerticalLayout {
+            if index > 0: Rectangle { height: 1px; background: Theme.color.border-subtle; }
+            VerticalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: root.compact ? 6px : 8px;
+                padding-bottom: root.compact ? 6px : 8px;
+                spacing: 4px;
+                if row.field != "": Label {
+                    text: row.field;
+                    font-size: 10px;
+                    font-weight: 650;
+                    letter-spacing: 0.4px;
+                    color: Theme.color.text-muted;
+                }
+                if row.unchanged: Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.color.surface-raised;
+                    min-height: unc-layout.preferred-height;
+                    preferred-height: unc-layout.preferred-height;
+                    unc-layout := HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        padding-top: 4px;
+                        padding-bottom: 4px;
+                        spacing: 6px;
+                        Label { width: 12px; horizontal-stretch: 0; text: " "; font-family: Theme.font-mono; font-size: 11px; color: Theme.color.text-muted; accessible-role: none; }
+                        Paragraph {
+                            horizontal-stretch: 1;
+                            text: row.after != "" ? row.after : row.before;
+                            font-size: 12px;
+                            color: Theme.color.text-muted;
+                        }
+                    }
+                }
+                if !row.unchanged && row.before != "": Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.color.danger-subtle;
+                    min-height: rem-layout.preferred-height;
+                    preferred-height: rem-layout.preferred-height;
+                    rem-layout := HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        padding-top: 4px;
+                        padding-bottom: 4px;
+                        spacing: 6px;
+                        Label {
+                            width: 12px;
+                            horizontal-stretch: 0;
+                            text: "−";
+                            font-family: Theme.font-mono;
+                            font-size: 12px;
+                            font-weight: 700;
+                            color: Theme.color.danger;
+                            vertical-alignment: top;
+                            accessible-role: none;
+                        }
+                        Paragraph {
+                            horizontal-stretch: 1;
+                            text: row.before;
+                            font-size: 12px;
+                            color: Theme.color.danger;
+                        }
+                    }
+                }
+                if !row.unchanged && row.after != "": Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.color.success-subtle;
+                    min-height: add-layout.preferred-height;
+                    preferred-height: add-layout.preferred-height;
+                    add-layout := HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        padding-top: 4px;
+                        padding-bottom: 4px;
+                        spacing: 6px;
+                        Label {
+                            width: 12px;
+                            horizontal-stretch: 0;
+                            text: "+";
+                            font-family: Theme.font-mono;
+                            font-size: 12px;
+                            font-weight: 700;
+                            color: Theme.color.success;
+                            vertical-alignment: top;
+                            accessible-role: none;
+                        }
+                        Paragraph {
+                            horizontal-stretch: 1;
+                            text: row.after;
+                            font-size: 12px;
+                            color: Theme.color.success;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Word-level red/green inline diff for fuzzy TM comparison, revision prose and kit carry-over.
+/// Pass `spans` for compact inline word chips, or `styled` (built with `marks::inline_diff_styled`)
+/// for arbitrarily long wrapped paragraphs.
+export component InlineDiff inherits Rectangle {
+    in property <[InlineDiffSpan]> spans;
+    in property <styled-text> styled;
+    in property <bool> use-styled: false;
+    in property <string> plain-text;
+    in property <string> label: "Inline diff";
+    in property <length> font-size: 12px;
+
+    border-radius: Theme.radius-sm;
+    background: Theme.color.surface-raised;
+    border-width: 1px;
+    border-color: Theme.color.border-subtle;
+    min-height: self.use-styled ? styled-wrap.preferred-height : spans-wrap.preferred-height;
+    preferred-height: self.min-height;
+    clip: true;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: self.plain-text != "" ? self.plain-text : self.label;
+
+    styled-wrap := VerticalLayout {
+        visible: root.use-styled;
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        StyledText {
+            text: root.styled;
+            default-color: Theme.color.text;
+            default-font-family: Theme.font-sans;
+            default-font-size: root.font-size;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.plain-text != "" ? root.plain-text : root.label;
+        }
+    }
+
+    spans-wrap := HorizontalLayout {
+        visible: !root.use-styled;
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 5px;
+        padding-bottom: 5px;
+        spacing: 3px;
+        alignment: start;
+        cross-axis-alignment: center;
+        for span in root.spans: Rectangle {
+            border-radius: 3px;
+            background: span.kind == InlineDiffKind.removed ? Theme.color.danger-subtle
+                : span.kind == InlineDiffKind.added ? Theme.color.success-subtle
+                : transparent;
+            min-width: piece.preferred-width + (span.kind == InlineDiffKind.equal ? 0px : 6px);
+            height: piece.preferred-height + 2px;
+            accessible-role: AccessibleRole.text;
+            accessible-label: (span.kind == InlineDiffKind.removed ? "Removed: "
+                : span.kind == InlineDiffKind.added ? "Added: " : "") + span.text;
+            piece := Label {
+                x: span.kind == InlineDiffKind.equal ? 0px : 3px;
+                text: span.text;
+                font-size: root.font-size;
+                font-weight: span.kind == InlineDiffKind.equal ? 400 : 500;
+                color: span.kind == InlineDiffKind.removed ? Theme.color.danger
+                    : span.kind == InlineDiffKind.added ? Theme.color.success
+                    : Theme.color.text;
+                accessible-role: none;
+            }
+            // Strike-through bar for removed tokens.
+            if span.kind == InlineDiffKind.removed: Rectangle {
+                x: 2px;
+                y: parent.height / 2;
+                width: max(0px, parent.width - 4px);
+                height: 1px;
+                background: Theme.color.danger.with-alpha(0.8);
+            }
+        }
+    }
+}
