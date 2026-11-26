@@ -35,7 +35,7 @@ export enum MapBeatKind {
     dropped,
 }
 
-export enum MapTone { neutral, warning, danger, success, accent }
+export enum MapTone { neutral, warning, danger, success, accent, purple }
 
 /// One thread. `id` is the app's own; `label` is drawn at the thread's start;
 /// `summary` is what a screen reader says for the thread.
@@ -138,6 +138,9 @@ export struct MapGridCell {
     label: string,
     shared: bool,
     planned: bool,
+    offstage: bool,
+    badge: string,
+    badge-tone: MapTone,
 }
 
 /// Implemented in Rust by `tools_frontend_slint::thread_map!`. An app that
@@ -161,6 +164,8 @@ export global MapRuntime {
     pure callback thread-index(threads: [MapThread], id: string) -> int;
     /// The cells of the grid, column by column and thread by thread within a column.
     pure callback grid(beats: [MapBeat], shared: [MapSharedScene], columns: int, threads: int) -> [MapGridCell];
+    /// The cells of the grid including offstage spans.
+    pure callback grid-spans(spans: [MapSpan], beats: [MapBeat], shared: [MapSharedScene], columns: int, threads: int) -> [MapGridCell];
     /// The cell a beat or shared scene is in (column * threads + thread), or -1.
     pure callback cell-of(beats: [MapBeat], shared: [MapSharedScene], columns: int, threads: int, id: string) -> int;
     /// A drag payload carrying a text (an idea's id), for a `DragArea` in the app:
@@ -207,7 +212,7 @@ component MapLine inherits Rectangle {
         viewbox-width: root.width / 1px;
         viewbox-height: root.height / 1px;
         commands: root.commands;
-        stroke: root.ink.with-alpha(root.style == MapSpanStyle.overdue ? 0.28 : root.style == MapSpanStyle.continues ? 0.35 : 1);
+        stroke: root.ink.with-alpha(root.style == MapSpanStyle.overdue ? (Theme.dark ? 0.28 : 0.38) : root.style == MapSpanStyle.continues ? 0.35 : 1);
         stroke-width: 6px * root.zoom;
         stroke-line-cap: root.style == MapSpanStyle.written || (root.style == MapSpanStyle.overdue && root.first) ? LineCap.round : LineCap.butt;
         stroke-line-join: LineJoin.round;
@@ -223,11 +228,17 @@ component MapPill inherits Rectangle {
         : self.tone == MapTone.danger ? Theme.color.danger
         : self.tone == MapTone.success ? Theme.color.success
         : self.tone == MapTone.accent ? Theme.color.accent
+        : self.tone == MapTone.purple ? Theme.color.purple
         : Theme.color.text-muted;
+    private property <color> subtle-bg: self.tone == MapTone.warning ? Theme.color.warning-subtle
+        : self.tone == MapTone.danger ? Theme.color.danger-subtle
+        : self.tone == MapTone.success ? Theme.color.success-subtle
+        : self.tone == MapTone.purple ? Theme.color.purple-subtle
+        : Theme.color.surface-raised;
     width: self.filled ? words.preferred-width + 24px : words.preferred-width;
     height: self.filled ? 22px : words.preferred-height;
     border-radius: self.height / 2;
-    background: !self.filled ? transparent : self.tone == MapTone.accent ? Theme.color.accent : self.ink.with-alpha(0.14);
+    background: !self.filled ? transparent : self.tone == MapTone.accent ? Theme.color.accent : self.subtle-bg;
     border-width: self.filled && self.tone != MapTone.accent ? 1px : 0px;
     border-color: self.ink;
     words := Label {
@@ -260,10 +271,16 @@ export component ThreadMap inherits Rectangle {
     /// The column of the position line (where the work has got to); what is
     /// right of it is tinted. Below zero for none.
     in property <float> position: -1;
-    /// A pill at the foot of the position line ("Writing ch 16").
+    /// A pill at the foot (or top when `position-label-top`) of the position line ("Writing ch 16").
     in property <string> position-label;
+    /// Draw `position-label` at the top of the position line (`GofMap.png`) instead of the foot (`Main.png`).
+    in property <bool> position-label-top: false;
     /// The column where the map is cut off (a kit's bound). Below zero for none.
     in property <float> kit-bound: -1;
+    /// Label drawn beside the top of the kit-bound line (e.g. "Kit ends after ch 12").
+    in property <string> kit-bound-label;
+    /// Label drawn below the axis past the kit-bound line (e.g. "13 and later not in this kit").
+    in property <string> kit-after-label;
     /// The id of the selected beat or shared scene ("" for none).
     in-out property <string> selected;
     /// The id of the selected thread. It follows the selected place, and can be
@@ -289,8 +306,8 @@ export component ThreadMap inherits Rectangle {
     in property <length> column-width: 34px * self.scale;
     in property <length> lane-height: 70px * self.scale;
     out property <bool> has-focus: keys.has-focus;
-    out property <length> content-width: self.map-left + max(1, self.columns.length) * self.column-width + 14px;
-    out property <length> content-height: self.map-top + max(1, self.threads.length) * self.lane-height + 28px;
+    out property <length> content-width: self.map-left + max(1, self.columns.length) * self.column-width + 14px + (self.kit-bound >= 0 && (self.kit-bound-label != "" || self.kit-after-label != "") ? 124px : 0px);
+    out property <length> content-height: self.map-top + max(1, self.threads.length) * self.lane-height + 36px;
 
     /// The selection moved to this beat or shared scene ("" when only a thread is selected).
     callback selected-changed(id: string);
@@ -468,7 +485,7 @@ export component ThreadMap inherits Rectangle {
             y: 36px;
             width: (band.to - band.from + 1) * root.column-width;
             height: root.axis-y - 8px - self.y;
-            background: band.shaded ? Theme.color.surface.with-alpha(0.55) : transparent;
+            background: band.shaded ? (Theme.dark ? Theme.color.surface.with-alpha(0.55) : Theme.color.surface-sunken.with-alpha(0.55)) : transparent;
             Label {
                 x: 9px;
                 y: -26px;
@@ -508,6 +525,27 @@ export component ThreadMap inherits Rectangle {
             height: root.axis-y - 8px - self.y;
             background: Theme.color.text;
         }
+        if root.kit-bound >= 0 && root.kit-bound-label != "": Text {
+            x: root.map-left + root.kit-bound * root.column-width + 8px;
+            y: 32px;
+            width: 108px;
+            text: root.kit-bound-label;
+            font-size: 11px;
+            font-weight: 500;
+            color: Theme.color.text-muted;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+        if root.kit-bound >= 0 && root.kit-after-label != "": Text {
+            x: root.map-left + root.kit-bound * root.column-width + 8px;
+            y: root.axis-y + 8px;
+            width: 108px;
+            text: root.kit-after-label;
+            font-size: 10px;
+            color: Theme.color.text-muted;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
 
         // The threads. A thread out of sight gets its soft casing first.
         for stroke in root.layout.strokes: Path {
@@ -532,28 +570,32 @@ export component ThreadMap inherits Rectangle {
             ink: root.threads[stroke.thread].color;
             zoom: root.scale;
         }
-        // A thread that goes on past the map shows only that it does.
+        // A thread that goes on past the map shows only a crisp `>` chevron continuation.
         for stroke in root.layout.strokes: Path {
             visible: stroke.style == MapSpanStyle.continues;
-            x: stroke.end-x;
-            y: stroke.end-y - 7px;
-            width: 14px;
-            height: 14px;
-            viewbox-width: 14;
-            viewbox-height: 14;
-            commands: "M 0 7 L 12 7 M 6 1 L 12 7 L 6 13";
+            x: stroke.end-x + 2px;
+            y: stroke.end-y - 6px;
+            width: 12px;
+            height: 12px;
+            viewbox-width: 12;
+            viewbox-height: 12;
+            commands: "M 3 1.5 L 8.5 6 L 3 10.5";
             stroke: Theme.color.text-muted;
-            stroke-width: 2px;
+            stroke-width: 1.8px;
             stroke-line-cap: LineCap.round;
             stroke-line-join: LineJoin.round;
             fill: transparent;
         }
         // The names of the threads, at their starts. Under the marks, so that where the lanes
-        // are close a beat is still what a click on it gets.
+        // are close a beat is still what a click on it gets. When a kit-bound is active, keep
+        // labels cleanly to the left of the kit-bound line (`Translator.png`).
         for thread[index] in root.threads: Rectangle {
             private property <MapPlace> first: MapRuntime.first-place(MapRuntime.thread-places(root.layout.places, index));
             private property <bool> current: thread.id == root.selected-thread;
-            x: (self.first.id != "" ? self.first.x : root.map-left) - 8px;
+            private property <length> natural-x: (self.first.id != "" ? self.first.x : root.map-left) - 8px;
+            x: root.kit-bound >= 0
+                ? max(8px, min(self.natural-x, root.map-left + root.kit-bound * root.column-width - self.width - 4px))
+                : self.natural-x;
             y: root.map-top + index * root.lane-height - min(34px, 14px + root.lane-height * 0.29);
             width: name.preferred-width + 12px;
             height: 20px;
@@ -585,15 +627,16 @@ export component ThreadMap inherits Rectangle {
             }
         }
 
-        // The selection ring, under the marks.
+        // The selection ring, under the marks (visible accent halo even when unfocused).
         if root.selected != "" && root.chosen.id != "": Rectangle {
             x: root.chosen.x - 14px;
             y: root.chosen.y - (root.chosen.shared ? 16px : 14px);
             width: 28px;
             height: root.chosen.bottom - root.chosen.y + (root.chosen.shared ? 32px : 28px);
             border-radius: 14px;
+            background: Theme.color.accent.with-alpha(keys.has-focus ? 0.14 : 0.08);
             border-width: 2px;
-            border-color: keys.has-focus ? Theme.color.accent : Theme.color.border-strong;
+            border-color: keys.has-focus ? Theme.color.accent : Theme.color.accent.with-alpha(0.68);
         }
 
         // Beats and shared scenes.
@@ -605,6 +648,16 @@ export component ThreadMap inherits Rectangle {
             width: 24px;
             height: place.bottom - place.y + 28px;
             accessible-role: none;
+            if touch.has-hover && place.id != root.selected: Rectangle {
+                x: -1px;
+                y: place.shared ? -1px : 1px;
+                width: parent.width + 2px;
+                height: place.shared ? parent.height + 2px : parent.height - 2px;
+                border-radius: 13px;
+                background: Theme.color.accent.with-alpha(0.10);
+                border-width: 1px;
+                border-color: Theme.color.accent.with-alpha(0.45);
+            }
             if !place.shared && place.kind == MapBeatKind.beat: Rectangle {
                 x: 12px - 5.5px - 1.5px;
                 y: 14px - 5.5px - 1.5px;
@@ -726,8 +779,8 @@ export component ThreadMap inherits Rectangle {
             accessible-role: none;
         }
         if root.position >= 0 && root.position-label != "": MapPill {
-            x: root.map-left + root.position * root.column-width - self.width / 2;
-            y: root.axis-y - 34px;
+            x: clamp(root.map-left + root.position * root.column-width - self.width / 2, 8px, max(8px, flick.content-width - self.width - 8px));
+            y: root.position-label-top ? 42px : root.axis-y - 34px;
             text: root.position-label;
             tone: MapTone.accent;
             filled: true;
@@ -824,7 +877,11 @@ export component ThreadGrid inherits Rectangle {
     /// The accessible name of the grid as a whole.
     in property <string> label;
     in property <[string]> columns;
+    /// Optional chapter titles shown beside each row number (`GofGrid.png`).
+    in property <[string]> column-titles;
     in property <[MapThread]> threads;
+    /// Optional thread spans so offstage stretches render as dashed `offstage` pills (`GofGrid.png`).
+    in property <[MapSpan]> spans;
     in property <[MapBeat]> beats;
     in property <[MapSharedScene]> shared-scenes;
     /// The row of the position line (where the work has got to). Below zero for none.
@@ -833,7 +890,7 @@ export component ThreadGrid inherits Rectangle {
     in-out property <string> selected-thread;
     /// The row the selection is on; kept when an empty cell is selected.
     in-out property <int> selected-row: 0;
-    in property <length> row-height: 44px;
+    in property <length> row-height: 48px;
     in property <length> thread-width: max(150px, (self.width - self.row-header) / max(1, self.threads.length));
     out property <bool> has-focus: keys.has-focus;
 
@@ -843,9 +900,9 @@ export component ThreadGrid inherits Rectangle {
     callback context-requested(id: string, x: length, y: length);
     public function focus-grid() { keys.focus(); }
 
-    private property <length> row-header: 56px;
-    private property <length> header-height: 34px;
-    private property <[MapGridCell]> cells: MapRuntime.grid(self.beats, self.shared-scenes, self.columns.length, self.threads.length);
+    private property <length> row-header: self.column-titles.length > 0 ? 180px : 56px;
+    private property <length> header-height: 36px;
+    private property <[MapGridCell]> cells: MapRuntime.grid-spans(self.spans, self.beats, self.shared-scenes, self.columns.length, self.threads.length);
     private property <int> thread-index: max(0, MapRuntime.thread-index(self.threads, self.selected-thread));
     private property <MapGridCell> cell: self.cells[self.selected-row * self.threads.length + self.thread-index];
     private property <string> spoken;
@@ -931,13 +988,16 @@ export component ThreadGrid inherits Rectangle {
         content-height: max(self.height, root.columns.length * root.row-height);
 
         for column[row] in root.columns: Rectangle {
+            private property <bool> at-position: root.position >= 0 && abs(root.position - row) < 0.5;
             x: 0;
             y: row * root.row-height;
             width: flick.content-width;
             height: root.row-height;
-            // What is past the position line is meant, not there yet.
-            background: root.position >= 0 && row > root.position ? Theme.color.accent.with-alpha(0.05) : transparent;
-            Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.color.border; }
+            // The current writing row is highlighted; what is past it is planned.
+            background: self.at-position ? Theme.color.accent-subtle
+                : root.position >= 0 && row > root.position ? Theme.color.accent.with-alpha(0.04)
+                : transparent;
+            Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.color.border-subtle; }
             for thread[index] in root.threads: holder := Rectangle {
                 private property <MapGridCell> cell: root.cells[row * root.threads.length + index];
                 private property <bool> current: row == root.selected-row && index == root.thread-index;
@@ -946,15 +1006,43 @@ export component ThreadGrid inherits Rectangle {
                 width: root.thread-width;
                 height: root.row-height - 1px;
                 border-width: self.current ? 2px : 0px;
-                border-color: keys.has-focus ? Theme.color.accent : Theme.color.border-strong;
+                border-color: keys.has-focus ? Theme.color.accent : Theme.color.accent.with-alpha(0.65);
                 border-radius: 4px;
                 accessible-role: list-item;
-                accessible-label: column + ", " + thread.label + (self.cell.label != "" ? ". " + self.cell.label : "");
+                accessible-label: column + ", " + thread.label + (self.cell.label != "" ? ". " + self.cell.label : self.cell.offstage ? ". offstage" : "");
                 accessible-item-selectable: true;
                 accessible-item-selected: self.current;
                 accessible-action-default => {
                     root.choose(row, index);
                     if (root.selected != "") { root.activated(root.selected); }
+                }
+                // Offstage stretch with no beat: dashed purple pill (`GofGrid.png`).
+                if self.cell.text == "" && self.cell.offstage: Rectangle {
+                    x: 8px;
+                    y: (parent.height - 22px) / 2;
+                    width: off-label.preferred-width + 18px;
+                    height: 22px;
+                    border-radius: 11px;
+                    background: Theme.color.purple-subtle;
+                    Path {
+                        width: parent.width;
+                        height: parent.height;
+                        viewbox-width: max(1, parent.width / 1px);
+                        viewbox-height: 22;
+                        stroke: Theme.color.purple.with-alpha(0.75);
+                        stroke-width: 1px;
+                        stroke-dash-array: [3px, 2px];
+                        fill: transparent;
+                        commands: "M 11 0.5 L " + (max(22, parent.width / 1px) - 11) + " 0.5 A 10.5 10.5 0 0 1 " + (max(22, parent.width / 1px) - 11) + " 21.5 L 11 21.5 A 10.5 10.5 0 0 1 11 0.5 Z";
+                    }
+                    off-label := Label {
+                        x: 9px;
+                        text: "offstage";
+                        font-size: 11px;
+                        font-weight: 500;
+                        color: Theme.color.purple;
+                        accessible-role: none;
+                    }
                 }
                 // A shared scene has the pill's outline; a thread's own beat its colour at the side.
                 if self.cell.text != "": Rectangle {
@@ -978,14 +1066,28 @@ export component ThreadGrid inherits Rectangle {
                     Text {
                         x: 10px;
                         y: 0;
-                        width: parent.width - 16px;
+                        width: parent.width - 16px - (holder.cell.badge != "" ? 56px : 0px);
                         height: parent.height;
                         text: holder.cell.text;
                         font-size: 12px;
+                        font-italic: holder.cell.planned;
                         color: holder.cell.planned ? Theme.color.text-muted : Theme.color.text;
                         wrap: word-wrap;
                         overflow: elide;
                         vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                    if holder.cell.badge != "": Label {
+                        x: parent.width - 56px;
+                        width: 48px;
+                        height: parent.height;
+                        horizontal-alignment: TextHorizontalAlignment.right;
+                        text: holder.cell.badge;
+                        font-size: 10px;
+                        font-weight: 650;
+                        color: holder.cell.badge-tone == MapTone.success ? Theme.color.success
+                            : holder.cell.badge-tone == MapTone.danger ? Theme.color.danger
+                            : thread.color;
                         accessible-role: none;
                     }
                 }
@@ -1026,22 +1128,47 @@ export component ThreadGrid inherits Rectangle {
         height: root.height - root.header-height;
         background: Theme.color.canvas;
         clip: true;
-        for column[row] in root.columns: Label {
+        for column[row] in root.columns: Rectangle {
             private property <bool> now: root.position >= 0 && abs(root.position - row) < 0.5;
             x: 0;
             y: row * root.row-height + flick.content-y;
-            width: root.row-header - 8px;
+            width: root.row-header;
             height: root.row-height;
-            horizontal-alignment: TextHorizontalAlignment.right;
-            text: column;
-            font-size: 12px;
-            font-weight: row == root.selected-row || self.now ? 700 : 400;
-            color: row == root.selected-row ? Theme.color.accent : self.now ? Theme.color.text : Theme.color.text-muted;
-            accessible-role: none;
+            background: self.now ? Theme.color.accent-subtle : transparent;
+            if self.now: Rectangle {
+                x: 0;
+                y: 0;
+                width: 3px;
+                height: parent.height;
+                background: Theme.color.accent;
+            }
+            Label {
+                x: 6px;
+                width: root.column-titles.length > 0 ? 28px : root.row-header - 14px;
+                height: parent.height;
+                horizontal-alignment: TextHorizontalAlignment.right;
+                text: column;
+                font-size: 12px;
+                font-weight: row == root.selected-row || parent.now ? 700 : 400;
+                color: row == root.selected-row || parent.now ? Theme.color.accent : Theme.color.text-muted;
+                accessible-role: none;
+            }
+            if root.column-titles.length > row: Label {
+                x: 42px;
+                width: root.row-header - 50px;
+                height: parent.height;
+                text: root.column-titles[row];
+                font-size: 11px;
+                font-weight: parent.now ? 650 : 500;
+                color: root.position >= 0 && row > root.position ? Theme.color.text-muted : Theme.color.text;
+                overflow: TextOverflow.elide;
+                accessible-role: none;
+            }
+            Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.color.border-subtle; }
         }
         Rectangle { x: parent.width - 1px; y: 0; width: 1px; height: parent.height; background: Theme.color.border; }
     }
-    // The thread names across the top.
+    // The thread names across the top with colorized labels and 3px bottom accent strips (`GofGrid.png`).
     Rectangle {
         x: root.row-header;
         y: 0;
@@ -1054,29 +1181,45 @@ export component ThreadGrid inherits Rectangle {
             y: 0;
             width: root.thread-width;
             height: parent.height;
-            Rectangle {
-                x: 8px;
-                y: (parent.height - 6px) / 2;
-                width: 18px;
-                height: 6px;
-                border-radius: 3px;
-                background: thread.color;
-            }
             Label {
-                x: 34px;
+                x: 10px;
                 y: 0;
-                width: parent.width - 40px;
-                height: parent.height;
+                width: parent.width - 18px;
+                height: parent.height - 3px;
                 text: thread.label;
                 font-size: 12px;
                 font-weight: thread.id == root.selected-thread ? 700 : 600;
+                color: thread.color;
                 overflow: TextOverflow.elide;
                 accessible-role: none;
+            }
+            Rectangle {
+                x: 0;
+                y: parent.height - 3px;
+                width: parent.width;
+                height: 3px;
+                background: thread.color;
             }
         }
         Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.color.border; }
     }
-    Rectangle { x: 0; y: 0; width: root.row-header; height: root.header-height; background: Theme.color.surface; }
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.row-header;
+        height: root.header-height;
+        background: Theme.color.surface;
+        Label {
+            x: 10px;
+            text: root.column-titles.length > 0 ? "Ch   Chapter" : "Ch";
+            font-size: 11px;
+            font-weight: 600;
+            color: Theme.color.text-muted;
+            accessible-role: none;
+        }
+        Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.color.border; }
+        Rectangle { x: parent.width - 1px; y: 0; width: 1px; height: parent.height; background: Theme.color.border; }
+    }
 
     if root.hover-label != "": Rectangle {
         x: clamp(root.hover-x + 12px, 4px, max(4px, root.width - self.width - 4px));

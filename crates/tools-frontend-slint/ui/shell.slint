@@ -14,6 +14,8 @@ import { SettingsScreen, ShellSettings } from "settings.slint";
 import { ToastLayer, ToastEntry } from "dialogs.slint";
 import { ContextMenu } from "menus.slint";
 import { ShellDock } from "docking.slint";
+import { Badge, BadgeTone } from "badges.slint";
+import { NavBar, NavItem } from "navigation.slint";
 
 /// An icon button in the header toolbar (`headerTools`).
 export struct HeaderTool {
@@ -76,15 +78,24 @@ component CommandTrigger inherits Rectangle {
     if focus.focus-visible: FocusRing { target-width: root.width; target-height: root.height; }
 }
 
-/// `.atelier-header`: brand, menus, header tools, command search and the
-/// settings button.
+/// `.atelier-header`: brand, optional document subtitle, optional top-level NavBar,
+/// menus, header tools, optional context badge, command search and the settings button.
 export component ShellHeader inherits Rectangle {
     in property <string> title-text: "Workspace";
+    /// Optional document/project subtitle beside the app name (e.g. "The Drowned Bell").
+    in property <string> subtitle-text;
+    /// Optional top-level view tabs integrated into the header (`Main.png` / `Translator.png`).
+    in property <[NavItem]> nav-items;
+    in-out property <string> active-nav;
+    /// Optional status pill on the right (e.g. "Writing ch 16" or "Kit · through ch 12 · read-only").
+    in property <string> context-badge;
+    in property <BadgeTone> context-badge-tone: BadgeTone.neutral;
     in property <[HeaderTool]> header-tools;
     in property <string> command-shortcut-hint: "Ctrl K";
     /// The settings button; shown once a settings screen is installed.
     in property <bool> show-settings: ShellSettings.available;
     callback header-tool-clicked(id: string);
+    callback nav-selected(id: string);
     /// Opens a menu of the menu bar (parity scenarios and tests).
     public function show-menu(index: int) { menus.show-menu(index); }
     min-height: Theme.header-height;
@@ -110,6 +121,20 @@ export component ShellHeader inherits Rectangle {
                 max-width: 170px;
                 min-width: 0px;
             }
+            if root.subtitle-text != "": Label {
+                text: root.subtitle-text;
+                font-weight: 400;
+                color: Theme.color.text-muted;
+                overflow: elide;
+                max-width: 220px;
+                min-width: 0px;
+            }
+        }
+        if root.nav-items.length > 0: NavBar {
+            horizontal-stretch: 0;
+            items: root.nav-items;
+            active <=> root.active-nav;
+            selected(id) => { root.nav-selected(id); }
         }
         menus := MenuBar { horizontal-stretch: 0; }
         Rectangle { horizontal-stretch: 1; }
@@ -118,6 +143,11 @@ export component ShellHeader inherits Rectangle {
             cross-axis-alignment: center;
             accessible-role: groupbox;
             accessible-label: "Application tools";
+            if root.context-badge != "": Badge {
+                text: root.context-badge;
+                tone: root.context-badge-tone;
+                compact: true;
+            }
             for tool in root.header-tools: IconButton {
                 icon: tool.icon;
                 label: tool.label;
@@ -165,12 +195,18 @@ export component StatusBar inherits Rectangle {
 export component WorkspaceShell inherits Window {
     /// The project or document name in the header (`title` in WorkspaceShell.tsx).
     in property <string> title-text: "Workspace";
+    in property <string> subtitle-text;
+    in property <[NavItem]> nav-items;
+    in-out property <string> active-nav;
+    in property <string> context-badge;
+    in property <BadgeTone> context-badge-tone: BadgeTone.neutral;
     in property <[HeaderTool]> header-tools;
     /// Status bar items; the shell spaces them and draws separators.
     in property <[string]> status;
     /// "Ctrl K" (or "⌘K" on macOS).
     in property <string> command-shortcut-hint: "Ctrl K";
     callback header-tool-clicked(id: string);
+    callback nav-selected(id: string);
 
     background: Theme.color.canvas;
     default-font-family: Theme.font-sans;
@@ -229,9 +265,15 @@ export component WorkspaceShell inherits Window {
             height: 100%;
             ShellHeader {
                 title-text: root.title-text;
+                subtitle-text: root.subtitle-text;
+                nav-items: root.nav-items;
+                active-nav <=> root.active-nav;
+                context-badge: root.context-badge;
+                context-badge-tone: root.context-badge-tone;
                 header-tools: root.header-tools;
                 command-shortcut-hint: root.command-shortcut-hint;
                 header-tool-clicked(id) => { root.header-tool-clicked(id); }
+                nav-selected(id) => { root.nav-selected(id); }
             }
             Rectangle {
                 vertical-stretch: 1;

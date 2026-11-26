@@ -1,0 +1,675 @@
+// Visual showcase for the jethaforge Slint design system across Dark and Light themes.
+import {
+    Theme, WorkspaceShell, Label, Paragraph, Icon, Icons, FitScrollArea,
+    Button, ButtonVariant, ControlSize, Checkbox, Switch, TextField, Select,
+    BadgeTone, BannerTone, Badge, StatusPill, Chip, Banner, CalloutCard,
+    PaneHeader, SectionHeader, Card, CollapsibleSection, EmptyState,
+    NavItem, NavBar, SegmentedOption, SegmentedControl, PositionScrubber,
+    SplitOrientation, SplitHandle, HorizontalSplitPane, KeyListItem, KeyList,
+    PathField, Popover, InlineOffer,
+    DiffRow, InlineDiffKind, InlineDiffSpan, DiffBlock, InlineDiff,
+    ThreadMap, ThreadGrid, MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene,
+    MapNote, MapBand, MapSpanStyle, MapBeatKind, MapTone,
+} from "@jethaforge";
+
+export {
+    Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings, ShellAction,
+    MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind,
+    SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock,
+    DockPanelView, DockTab, DockSeparatorView, ShellViewports, ViewportFrame,
+    EditorMark, MarkStyle, MapRuntime, MapThread, MapSpan, MapBeat, MapSharedScene,
+    MapNote, MapBand, MapStroke, MapPlace, MapLayout, MapMove, MapGridCell,
+    MapSpanStyle, MapBeatKind, MapTone, BadgeTone, BannerTone, NavItem,
+    SegmentedOption, SplitOrientation, KeyListItem, DiffRow, InlineDiffKind,
+    InlineDiffSpan,
+} from "@jethaforge";
+
+export component GalleryWindow inherits WorkspaceShell {
+    min-width: 1200px;
+    min-height: 760px;
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    in-out property <string> current-nav: "components";
+    active-nav <=> self.current-nav;
+    title-text: self.current-nav == "kit" ? "Housecat" : "Byron";
+    subtitle-text: self.current-nav == "kit" ? "The Drowned Bell · EN → JA" : "The Drowned Bell";
+    context-badge: self.current-nav == "kit" ? "Kit · through ch 12 · read-only" : "Writing ch 16";
+    context-badge-tone: self.current-nav == "kit" ? BadgeTone.accent : BadgeTone.neutral;
+    status: [
+        Theme.dark ? "Dark theme" : "Light theme",
+        "jethaForge Design System Gallery",
+        "1440×900",
+    ];
+    nav-items: [
+        { id: "components", label: "Components", icon: Icons.layout-grid, badge: "13", badge-tone: BadgeTone.accent },
+        { id: "map", label: "Story Lines", icon: Icons.story-lines },
+        { id: "grid", label: "Grid", icon: Icons.columns },
+        { id: "kit", label: "Translator Kit", icon: Icons.package, badge: "ch 12", badge-tone: BadgeTone.purple },
+    ];
+
+    in property <styled-text> styled-diff;
+    in-out property <bool> popover-open: false;
+    in-out property <string> seg-mode: "map";
+    in-out property <string> scope-mode: "reader";
+    in-out property <int> scrub-index: 8;
+    in-out property <bool> chip-foreshadow: true;
+    in-out property <bool> chip-reveal: true;
+    in-out property <bool> chip-clue: false;
+    in-out property <bool> later-expanded: true;
+    in-out property <string> selected-thread-item: "tide-clock";
+    in-out property <string> vault-path: "B:/writing/the-drowned-bell/vault";
+    in-out property <length> left-width: 248px;
+    in-out property <length> right-width: 300px;
+    in-out property <string> selected-beat: "salt-office";
+    in-out property <string> selected-thread: "corran";
+    in-out property <string> kit-selected: "kit-salt";
+    in-out property <string> kit-thread: "corran";
+    callback toggle-theme();
+
+    header-tools: [
+        { id: "theme", label: "Toggle light/dark theme", icon: Theme.dark ? Icons.eye : Icons.eye-off },
+    ];
+    header-tool-clicked(id) => {
+        if (id == "theme") { root.toggle-theme(); }
+    }
+
+    property <[string]> positions: [
+        "Reader at 1.1.1", "Reader at 1.2.1", "Reader at 1.3.1", "Reader at 1.4.1",
+        "Reader at 1.5.1", "Reader at 1.6.1", "Reader at 1.7.1", "Reader at 1.8.1",
+        "Reader at 1.9.1", "Reader at 1.9.2", "Reader at 1.10.1", "Reader at 1.11.1",
+        "Reader at 1.12.1", "Reader at 1.13.1", "Reader at 1.14.1", "Reader at 1.15.1",
+        "Reader at 1.16.1",
+    ];
+    property <[string]> story-columns: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24"];
+    property <[string]> chapter-titles: [
+        "The Wreck", "The Quay", "Low Water", "The Ledger", "The Quarrel", "Harbour Notice",
+        "Soundings", "The Tide Clock", "Ilse's Favour", "Disputed Count", "Key Without Lock", "The Salt Office",
+        "Harbourmaster", "Kept Secret", "The Count", "Quay at Low Water", "The Lock Found", "The Letter",
+        "Pilot's Confession", "Clock Pays Off", "Ledger Key", "Corran Resolved", "Mara & Ilse", "Aftermath",
+    ];
+    property <[MapBand]> story-bands: [
+        { from: 0, to: 7, label: "Part I · The Drowned Bell", shaded: true },
+        { from: 8, to: 15, label: "Part II · Salt and Paper" },
+        { from: 16, to: 23, label: "Part III · Planned", shaded: true },
+    ];
+    property <[MapThread]> story-threads: [
+        { id: "corran", label: "Who sank the Corran", color: Theme.color.thread-1, summary: "Who sank the Corran. Open, pays off in chapter 22" },
+        { id: "mara-ilse", label: "Mara & Ilse", color: Theme.color.thread-2, summary: "Mara and Ilse. Open, pays off in chapter 23" },
+        { id: "tide-clock", label: "The tide clock", color: Theme.color.thread-3, summary: "The tide clock. Overdue, 8 chapters without a beat" },
+        { id: "harbour-vote", label: "Harbour vote", color: Theme.color.thread-4, summary: "Harbour vote. Paid in chapter 15" },
+        { id: "ledger-key", label: "The ledger key", color: Theme.color.thread-5, summary: "The ledger key. Open, pays off in chapter 21" },
+        { id: "ilses-debt", label: "Ilse's debt", color: Theme.color.thread-6, summary: "Ilse's debt. Dropped, last beat in chapter 7" },
+    ];
+    property <[MapSpan]> story-spans: [
+        { thread: 0, from: 0, to: 15, style: MapSpanStyle.written },
+        { thread: 0, from: 15, to: 21, style: MapSpanStyle.planned },
+        { thread: 1, from: 1, to: 8, style: MapSpanStyle.written },
+        { thread: 1, from: 9, to: 12, style: MapSpanStyle.written, fixed: true, lane: 0.514 },
+        { thread: 1, from: 13, to: 15, style: MapSpanStyle.written },
+        { thread: 1, from: 15, to: 22, style: MapSpanStyle.planned },
+        { thread: 2, from: 2, to: 7, style: MapSpanStyle.written },
+        { thread: 2, from: 7, to: 15, style: MapSpanStyle.overdue },
+        { thread: 2, from: 15, to: 19, style: MapSpanStyle.planned },
+        { thread: 3, from: 5, to: 14, style: MapSpanStyle.written },
+        { thread: 4, from: 10, to: 15, style: MapSpanStyle.written },
+        { thread: 4, from: 15, to: 20, style: MapSpanStyle.planned },
+        { thread: 4, from: 2, to: 9, style: MapSpanStyle.offstage },
+        { thread: 5, from: 3, to: 8.06, style: MapSpanStyle.written },
+    ];
+    property <[MapBeat]> story-beats: [
+        { id: "corran-1", thread: 0, at: 0, kind: MapBeatKind.raised, label: "Chapter 1. The wreck is found", text: "Wreck is found" },
+        { id: "corran-4", thread: 0, at: 3, kind: MapBeatKind.beat, label: "Chapter 4. Salvage crew silent", text: "Salvage crew silent" },
+        { id: "corran-7", thread: 0, at: 6, kind: MapBeatKind.beat, label: "Chapter 7. Second soundings", text: "Second soundings" },
+        { id: "corran-19", thread: 0, at: 18, kind: MapBeatKind.beat, planned: true, label: "Chapter 19. Pilot's confession", text: "Pilot's confession" },
+        { id: "corran-22", thread: 0, at: 21, kind: MapBeatKind.paid, planned: true, label: "Chapter 22. Corran paid off", text: "Who sank the Corran" },
+        { id: "mara-2", thread: 1, at: 1, kind: MapBeatKind.raised, label: "Chapter 2. They meet at the quay", text: "Meet at the quay" },
+        { id: "mara-5", thread: 1, at: 4, kind: MapBeatKind.beat, label: "Chapter 5. Quarrel over ledger", text: "Quarrel over ledger" },
+        { id: "mara-9", thread: 1, at: 8, kind: MapBeatKind.beat, label: "Chapter 9. Ilse asks a favour", text: "Ilse asks a favour" },
+        { id: "mara-14", thread: 1, at: 13, kind: MapBeatKind.beat, label: "Chapter 14. Mara keeps secret", text: "Mara keeps secret" },
+        { id: "mara-18", thread: 1, at: 17, kind: MapBeatKind.beat, planned: true, label: "Chapter 18. The letter", text: "The letter" },
+        { id: "mara-23", thread: 1, at: 22, kind: MapBeatKind.paid, planned: true, label: "Chapter 23. Mara & Ilse paid", text: "Reconciliation" },
+        { id: "clock-3", thread: 2, at: 2, kind: MapBeatKind.raised, label: "Chapter 3. Clock stops", text: "Clock stops at turn" },
+        { id: "clock-8", thread: 2, at: 7, kind: MapBeatKind.beat, label: "Chapter 8. Runs backwards", text: "Runs backwards" },
+        { id: "clock-20", thread: 2, at: 19, kind: MapBeatKind.paid, planned: true, label: "Chapter 20. Clock paid off", text: "Tide clock mechanism" },
+        { id: "vote-6", thread: 3, at: 5, kind: MapBeatKind.raised, label: "Chapter 6. Notice goes up", text: "Notice goes up" },
+        { id: "vote-10", thread: 3, at: 9, kind: MapBeatKind.beat, label: "Chapter 10. Count disputed", text: "Count disputed" },
+        { id: "vote-13", thread: 3, at: 12, kind: MapBeatKind.beat, label: "Chapter 13. Harbourmaster flips", text: "Harbourmaster flips" },
+        { id: "vote-15", thread: 3, at: 14, kind: MapBeatKind.paid, label: "Chapter 15. Vote decided", text: "Vote decided" },
+        { id: "key-11", thread: 4, at: 10, kind: MapBeatKind.raised, label: "Chapter 11. Key with no lock", text: "Key with no lock" },
+        { id: "key-17", thread: 4, at: 16, kind: MapBeatKind.beat, planned: true, label: "Chapter 17. Lock found", text: "Lock found" },
+        { id: "key-21", thread: 4, at: 20, kind: MapBeatKind.paid, planned: true, label: "Chapter 21. Key paid off", text: "Vault opened" },
+        { id: "debt-4", thread: 5, at: 3, kind: MapBeatKind.raised, label: "Chapter 4. Note of hand", text: "Note of hand" },
+        { id: "debt-7", thread: 5, at: 6, kind: MapBeatKind.beat, label: "Chapter 7. Debt called in", text: "Debt called in" },
+        { id: "debt-dropped", thread: 5, at: 8.06, kind: MapBeatKind.dropped, label: "Dropped after chapter 7", text: "Dropped" },
+    ];
+    property <[MapSharedScene]> story-shared: [
+        { id: "salt-office", at: 11, threads: [0, 1], label: "Chapter 12. Shared scene: The Salt Office", text: "The Salt Office" },
+        { id: "the-quay", at: 15, threads: [0, 1], label: "Chapter 16. Shared scene: The quay at low water", text: "Quay at low water" },
+        { id: "the-count", at: 14, threads: [3, 4], label: "Chapter 15. Shared scene: The count", text: "The count" },
+    ];
+    property <[MapNote]> story-notes: [
+        { at: 8.4, lane: 1.62, text: "8 chapters, no beat", tone: MapTone.warning, pill: true },
+        { at: 3.1, lane: 4.35, text: "Offstage · carried by Corran", tone: MapTone.purple, pill: true },
+        { at: 11.1, lane: 3.32, text: "Paid · ch 15", tone: MapTone.success },
+        { at: 8.65, lane: 5, text: "Dropped after ch 7", tone: MapTone.danger },
+    ];
+
+    // Kit-bounded projection (Translator.png)
+    property <[string]> kit-columns: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
+    property <[MapBand]> kit-bands: [
+        { from: 0, to: 7, label: "Part I · The Drowned Bell", shaded: true },
+        { from: 8, to: 11, label: "Part II" },
+    ];
+    property <[MapThread]> kit-threads: [
+        { id: "corran", label: "Who sank the Corran", color: Theme.color.thread-1, summary: "Who sank the Corran" },
+        { id: "mara-ilse", label: "Mara & Ilse", color: Theme.color.thread-2, summary: "Mara & Ilse" },
+        { id: "tide-clock", label: "The tide clock", color: Theme.color.thread-3, summary: "The tide clock" },
+        { id: "harbour-vote", label: "Harbour vote", color: Theme.color.thread-4, summary: "Harbour vote" },
+        { id: "ledger-key", label: "Thread 5 · name withheld", color: Theme.color.thread-5, summary: "Thread 5, name withheld" },
+        { id: "ilses-debt", label: "Ilse's debt", color: Theme.color.thread-6, summary: "Ilse's debt" },
+    ];
+    property <[MapSpan]> kit-spans: [
+        { thread: 0, from: 0, to: 11.6, style: MapSpanStyle.written },
+        { thread: 0, from: 11.6, to: 12.2, style: MapSpanStyle.continues },
+        { thread: 1, from: 1, to: 8, style: MapSpanStyle.written },
+        { thread: 1, from: 9, to: 11.6, style: MapSpanStyle.written, fixed: true, lane: 0.514 },
+        { thread: 1, from: 11.6, to: 12.2, style: MapSpanStyle.continues, fixed: true, lane: 0.514 },
+        { thread: 2, from: 2, to: 11.6, style: MapSpanStyle.written },
+        { thread: 2, from: 11.6, to: 12.2, style: MapSpanStyle.continues },
+        { thread: 3, from: 5, to: 11.6, style: MapSpanStyle.written },
+        { thread: 3, from: 11.6, to: 12.2, style: MapSpanStyle.continues },
+        { thread: 4, from: 10, to: 11.6, style: MapSpanStyle.written },
+        { thread: 4, from: 11.6, to: 12.2, style: MapSpanStyle.continues },
+        { thread: 5, from: 3, to: 11.6, style: MapSpanStyle.written },
+        { thread: 5, from: 11.6, to: 12.2, style: MapSpanStyle.continues },
+    ];
+    property <[MapBeat]> kit-beats: [
+        { id: "k-c1", thread: 0, at: 0, kind: MapBeatKind.raised, label: "Chapter 1. Wreck found" },
+        { id: "k-c4", thread: 0, at: 3, kind: MapBeatKind.beat, label: "Chapter 4. Salvage crew" },
+        { id: "k-c7", thread: 0, at: 6, kind: MapBeatKind.beat, label: "Chapter 7. Soundings" },
+        { id: "k-m2", thread: 1, at: 1, kind: MapBeatKind.raised, label: "Chapter 2. Quay" },
+        { id: "k-m5", thread: 1, at: 4, kind: MapBeatKind.beat, label: "Chapter 5. Quarrel" },
+        { id: "k-m9", thread: 1, at: 8, kind: MapBeatKind.beat, label: "Chapter 9. Favour" },
+        { id: "k-t3", thread: 2, at: 2, kind: MapBeatKind.raised, label: "Chapter 3. Tide clock" },
+        { id: "k-t8", thread: 2, at: 7, kind: MapBeatKind.beat, label: "Chapter 8. Backwards" },
+        { id: "k-v6", thread: 3, at: 5, kind: MapBeatKind.raised, label: "Chapter 6. Harbour vote" },
+        { id: "k-v10", thread: 3, at: 9, kind: MapBeatKind.beat, label: "Chapter 10. Disputed" },
+        { id: "k-l11", thread: 4, at: 10, kind: MapBeatKind.raised, label: "Chapter 11. Thread 5" },
+        { id: "k-d4", thread: 5, at: 3, kind: MapBeatKind.raised, label: "Chapter 4. Debt" },
+        { id: "k-d7", thread: 5, at: 6, kind: MapBeatKind.beat, label: "Chapter 7. Called in" },
+    ];
+    property <[MapSharedScene]> kit-shared: [
+        { id: "kit-salt", at: 11, threads: [0, 1], label: "Chapter 12. Shared scene: The Salt Office" },
+    ];
+
+    // TAB 1: COMPONENTS GALLERY
+    if root.current-nav == "components": HorizontalLayout {
+        width: 100%;
+        height: 100%;
+
+        // Left sidebar: KeyList + SectionHeader + CollapsibleSection
+        Rectangle {
+            width: root.left-width;
+            background: Theme.color.surface;
+            VerticalLayout {
+                PaneHeader {
+                    title: "Threads & Queue";
+                    icon: Icons.story-lines;
+                    badge: "6";
+                    badge-tone: BadgeTone.accent;
+                    Button { text: "New"; size: ControlSize.xs; variant: ButtonVariant.outline; }
+                }
+                VerticalLayout {
+                    padding: Theme.space-2;
+                    spacing: Theme.space-2;
+                    vertical-stretch: 1;
+                    SectionHeader {
+                        title: "THREADS";
+                        count: 6;
+                    }
+                    KeyList {
+                        vertical-stretch: 1;
+                        label: "Story threads";
+                        selected <=> root.selected-thread-item;
+                        takes-delete: true;
+                        items: [
+                            { id: "corran", title: "Who sank the Corran", subtitle: "Open · pays ch 22", dot-color: Theme.color.thread-1, badge: "Open", badge-tone: BadgeTone.accent },
+                            { id: "mara-ilse", title: "Mara & Ilse", subtitle: "Open · pays ch 23", dot-color: Theme.color.thread-2 },
+                            { id: "tide-clock", title: "The tide clock", subtitle: "Overdue · 8 chapters without a beat", dot-color: Theme.color.thread-3, badge: "Overdue", badge-tone: BadgeTone.warning, row-tone: BadgeTone.warning },
+                            { id: "harbour-vote", title: "Harbour vote", subtitle: "Paid · ch 15", dot-color: Theme.color.thread-4, badge: "Paid", badge-tone: BadgeTone.success },
+                            { id: "ledger-key", title: "The ledger key", subtitle: "Offstage ch 3–10 · on purpose", dot-color: Theme.color.thread-5, badge: "Offstage", badge-tone: BadgeTone.purple, row-tone: BadgeTone.purple },
+                            { id: "ilses-debt", title: "Ilse's debt", subtitle: "Dropped · last beat ch 7", dot-color: Theme.color.thread-6, badge: "Dropped", badge-tone: BadgeTone.danger },
+                        ];
+                    }
+                    CollapsibleSection {
+                        title: "Later";
+                        count: 2;
+                        dashed: true;
+                        expanded <=> root.later-expanded;
+                        Card {
+                            dashed: true;
+                            card-padding: 8px;
+                            Label { text: "The bell rings on its own"; font-size: 11px; }
+                        }
+                        Card {
+                            dashed: true;
+                            card-padding: 8px;
+                            Label { text: "A second ledger in Ilse's hand"; font-size: 11px; }
+                        }
+                    }
+                }
+            }
+        }
+
+        SplitHandle {
+            orientation: SplitOrientation.horizontal;
+            size <=> root.left-width;
+            min-size: 200px;
+            max-size: 380px;
+            default-size: 248px;
+            label: "Resize left sidebar";
+        }
+
+        // Center showcase
+        FitScrollArea {
+            horizontal-stretch: 1;
+            content-padding: Theme.space-4;
+            VerticalLayout {
+                spacing: Theme.space-4;
+                alignment: start;
+
+                // Row 1: SegmentedControl + PositionScrubber
+                HorizontalLayout {
+                    spacing: Theme.space-4;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: start;
+                        spacing: Theme.space-2;
+                        SectionHeader { title: "SEGMENTED CONTROLS & BADGES"; }
+                        Card {
+                            HorizontalLayout {
+                                spacing: Theme.space-3;
+                                alignment: start;
+                                cross-axis-alignment: center;
+                                SegmentedControl {
+                                    label: "Story view";
+                                    value <=> root.seg-mode;
+                                    options: [
+                                        { id: "map", label: "Map", icon: Icons.map },
+                                        { id: "grid", label: "Grid", icon: Icons.columns },
+                                    ];
+                                }
+                                SegmentedControl {
+                                    label: "Scope";
+                                    value <=> root.scope-mode;
+                                    options: [
+                                        { id: "author", label: "Author" },
+                                        { id: "reader", label: "Reader at…" },
+                                    ];
+                                }
+                                Button {
+                                    text: "Open InlineOffer";
+                                    size: ControlSize.xs;
+                                    variant: ButtonVariant.outline;
+                                    clicked => { root.popover-open = !root.popover-open; }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Badge { text: "102"; tone: BadgeTone.success; mono: true; }
+                                Badge { text: "100"; tone: BadgeTone.accent; mono: true; }
+                                Badge { text: "84"; tone: BadgeTone.warning; mono: true; }
+                                Badge { text: "MT"; tone: BadgeTone.purple; mono: true; }
+                                Badge { text: "r4"; tone: BadgeTone.neutral; mono: true; }
+                                Badge { text: "preferred"; tone: BadgeTone.success; }
+                                Badge { text: "forbidden"; tone: BadgeTone.danger; }
+                                Badge { text: "offstage"; tone: BadgeTone.purple; dashed: true; }
+                                StatusPill { text: "Corran"; dot-color: Theme.color.thread-1; }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Chip { text: "Foreshadow"; tone: BadgeTone.warning; selected <=> root.chip-foreshadow; clicked => { root.chip-foreshadow = !root.chip-foreshadow; } }
+                                Chip { text: "Reveal"; tone: BadgeTone.accent; selected <=> root.chip-reveal; clicked => { root.chip-reveal = !root.chip-reveal; } }
+                                Chip { text: "Clue"; tone: BadgeTone.success; selected <=> root.chip-clue; clicked => { root.chip-clue = !root.chip-clue; } }
+                                Chip { text: "Mara Venn"; dot-color: Theme.color.thread-2; removable: true; }
+                                Chip { text: "Teodor Hale"; dot-color: Theme.color.thread-1; removable: true; }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: Theme.space-2;
+                        SectionHeader { title: "POSITION SCRUBBER (B-22) & PATH FIELD"; }
+                        PositionScrubber {
+                            positions: root.positions;
+                            index <=> root.scrub-index;
+                            range-label: "ch 1 – 24";
+                        }
+                        Card {
+                            PathField {
+                                label: "Obsidian vault folder";
+                                text <=> root.vault-path;
+                                helper-text: "Respects active reader/translator scope on export.";
+                            }
+                        }
+                    }
+                }
+
+                // Row 2: Banners & CalloutCards
+                SectionHeader { title: "BANNERS & CALLOUT CARDS"; }
+                HorizontalLayout {
+                    spacing: Theme.space-3;
+                    Banner {
+                        horizontal-stretch: 1;
+                        tone: BannerTone.info;
+                        show-icon: true;
+                        title: "Kit projection active";
+                        body: "Threads are cut at the kit's bound (ch 12), and withheld notes stay hidden.";
+                    }
+                    Banner {
+                        horizontal-stretch: 1;
+                        tone: BannerTone.warning;
+                        show-icon: true;
+                        title: "Early-name continuity check";
+                        body: "\"Hale\" appears in ch 4 before his name reveal in ch 9.2.";
+                        primary-action: "Replace with alias";
+                        secondary-action: "Move reveal";
+                    }
+                    CalloutCard {
+                        horizontal-stretch: 1;
+                        tone: BannerTone.purple;
+                        dashed: true;
+                        title: "FORESHADOW ON THE TIDE CLOCK";
+                        body: "Author withheld this note as a spoiler. Keep the wording close; it pays off after this kit.";
+                    }
+                }
+
+                // Row 3: DiffBlock & InlineDiff + EmptyState
+                HorizontalLayout {
+                    spacing: Theme.space-4;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: Theme.space-2;
+                        SectionHeader { title: "DIFF BLOCK & INLINE WORD DIFF"; }
+                        DiffBlock {
+                            title: "Character Voice Revision (r3 → r4)";
+                            before-label: "r3";
+                            after-label: "r4";
+                            rows: [
+                                { field: "REGISTER", before: "Polite clerk's deference (敬語)", after: "Guarded peer-to-peer (常体)" },
+                                { field: "SPEECH NOTE", before: "Avoids naming Teodor directly", after: "Uses 'Captain Hale' after ch 9.2" },
+                            ];
+                        }
+                        InlineDiff {
+                            spans: [
+                                { kind: InlineDiffKind.equal, text: "The" },
+                                { kind: InlineDiffKind.removed, text: "old pilot" },
+                                { kind: InlineDiffKind.added, text: "Teodor Hale" },
+                                { kind: InlineDiffKind.equal, text: "watched the" },
+                                { kind: InlineDiffKind.removed, text: "harbour" },
+                                { kind: InlineDiffKind.added, text: "drowned" },
+                                { kind: InlineDiffKind.equal, text: "bell toll." },
+                            ];
+                        }
+                        InlineDiff {
+                            use-styled: true;
+                            styled: root.styled-diff;
+                            plain-text: "Word diff between old pilot and Teodor Hale";
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: Theme.space-2;
+                        SectionHeader { title: "EMPTY STATE & LUCIDE ICON SET (49)"; }
+                        EmptyState {
+                            dashed: true;
+                            icon: Icons.book-open;
+                            title: "No translation kits imported yet";
+                            description: "Import a read-only .byron kit folder to inspect Story Lines, character voices and load-bearing notes.";
+                            primary-action: "Import Byron kit";
+                            secondary-action: "Open sample project";
+                        }
+                        Card {
+                            card-padding: 10px;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                alignment: space-between;
+                                Icon { icon: Icons.book-open; size: 16px; }
+                                Icon { icon: Icons.book-marked; size: 16px; }
+                                Icon { icon: Icons.file-text; size: 16px; }
+                                Icon { icon: Icons.folder-open; size: 16px; }
+                                Icon { icon: Icons.story-lines; size: 16px; color: Theme.color.accent; }
+                                Icon { icon: Icons.map; size: 16px; }
+                                Icon { icon: Icons.columns; size: 16px; }
+                                Icon { icon: Icons.users; size: 16px; }
+                                Icon { icon: Icons.package; size: 16px; color: Theme.color.purple; }
+                                Icon { icon: Icons.history; size: 16px; }
+                                Icon { icon: Icons.sparkles; size: 16px; color: Theme.color.warning; }
+                                Icon { icon: Icons.languages; size: 16px; }
+                                Icon { icon: Icons.shield-check; size: 16px; color: Theme.color.success; }
+                                Icon { icon: Icons.lock; size: 16px; }
+                                Icon { icon: Icons.filter; size: 16px; }
+                                Icon { icon: Icons.link; size: 16px; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        SplitHandle {
+            orientation: SplitOrientation.horizontal;
+            reverse: true;
+            size <=> root.right-width;
+            min-size: 240px;
+            max-size: 420px;
+            default-size: 300px;
+            label: "Resize inspector";
+        }
+
+        // Right inspector matching Main.png & Translator.png
+        Rectangle {
+            width: root.right-width;
+            background: Theme.color.surface;
+            VerticalLayout {
+                PaneHeader {
+                    title: "The Salt Office";
+                    badge: "ch 12";
+                    badge-tone: BadgeTone.accent;
+                    hint: "2 threads";
+                }
+                VerticalLayout {
+                    padding: Theme.space-3;
+                    spacing: Theme.space-3;
+                    alignment: start;
+                    Card {
+                        raised: true;
+                        left-bar: Theme.color.thread-1;
+                        Label { text: "Who sank the Corran"; font-weight: 650; color: Theme.color.thread-1; }
+                        Paragraph { text: "Mara finds the Corran's hull number in the salvage ledger."; font-size: 12px; }
+                        Label { text: "Reveal · the reader learns this here"; font-size: 11px; color: Theme.color.text-muted; }
+                    }
+                    Card {
+                        raised: true;
+                        left-bar: Theme.color.thread-2;
+                        Label { text: "Mara & Ilse"; font-weight: 650; color: Theme.color.thread-2; }
+                        Paragraph { text: "Ilse covers for her in front of the harbourmaster."; font-size: 12px; }
+                        Label { text: "Pays off the setup at ch 9"; font-size: 11px; color: Theme.color.text-muted; }
+                    }
+                    CalloutCard {
+                        tone: BannerTone.neutral;
+                        title: "LOAD-BEARING HERE";
+                        body: "\"hull number\" must read the same as when it first appears in ch 4.\nGlossary: 船体番号";
+                    }
+                    CalloutCard {
+                        tone: BannerTone.purple;
+                        title: "CHECKER";
+                        body: "The ledger key is marked offstage ch 3–10, carried by Who sank the Corran, so it is not flagged overdue.";
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button { text: "Open in Desk"; size: ControlSize.sm; variant: ButtonVariant.primary; }
+                        Button { text: "Add a beat"; size: ControlSize.sm; variant: ButtonVariant.outline; }
+                    }
+                }
+            }
+        }
+    }
+
+    // TAB 2: AUTHOR STORY LINES MAP (Main.png + GofMap.png)
+    if root.current-nav == "map": HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        Rectangle {
+            width: 240px;
+            background: Theme.color.surface;
+            VerticalLayout {
+                PaneHeader { title: "Threads"; badge: "6"; badge-tone: BadgeTone.neutral; }
+                KeyList {
+                    vertical-stretch: 1;
+                    selected <=> root.selected-thread;
+                    items: [
+                        { id: "corran", title: "Who sank the Corran", subtitle: "Open · pays ch 22", dot-color: Theme.color.thread-1 },
+                        { id: "mara-ilse", title: "Mara & Ilse", subtitle: "Open · pays ch 23", dot-color: Theme.color.thread-2 },
+                        { id: "tide-clock", title: "The tide clock", subtitle: "Overdue · 8 ch without beat", dot-color: Theme.color.thread-3, row-tone: BadgeTone.warning },
+                        { id: "harbour-vote", title: "Harbour vote", subtitle: "Paid · ch 15", dot-color: Theme.color.thread-4 },
+                        { id: "ledger-key", title: "The ledger key", subtitle: "Offstage ch 3–10", dot-color: Theme.color.thread-5, row-tone: BadgeTone.purple },
+                        { id: "ilses-debt", title: "Ilse's debt", subtitle: "Dropped · ch 7", dot-color: Theme.color.thread-6 },
+                    ];
+                }
+            }
+            Rectangle { x: parent.width - 1px; width: 1px; background: Theme.color.border; }
+        }
+        ThreadMap {
+            horizontal-stretch: 1;
+            label: "Story lines";
+            columns: root.story-columns;
+            bands: root.story-bands;
+            position: 15;
+            position-label: "Writing ch 16";
+            threads: root.story-threads;
+            spans: root.story-spans;
+            beats: root.story-beats;
+            shared-scenes: root.story-shared;
+            notes: root.story-notes;
+            selected <=> root.selected-beat;
+            selected-thread <=> root.selected-thread;
+        }
+    }
+
+    // TAB 3: STORY LINES GRID (GofGrid.png)
+    if root.current-nav == "grid": ThreadGrid {
+        width: 100%;
+        height: 100%;
+        label: "Story lines as a grid";
+        columns: root.story-columns;
+        column-titles: root.chapter-titles;
+        position: 15;
+        threads: root.story-threads;
+        spans: root.story-spans;
+        beats: root.story-beats;
+        shared-scenes: root.story-shared;
+        selected <=> root.selected-beat;
+        selected-thread <=> root.selected-thread;
+    }
+
+    // TAB 4: TRANSLATOR KIT MAP (Translator.png / GofKit.png)
+    if root.current-nav == "kit": VerticalLayout {
+        width: 100%;
+        height: 100%;
+        Rectangle {
+            height: 36px;
+            background: Theme.color.surface;
+            HorizontalLayout {
+                padding-left: Theme.space-4;
+                padding-right: Theme.space-4;
+                cross-axis-alignment: center;
+                Label {
+                    text: "From the author's kit. Threads are cut at the kit's bound, and the author has withheld one thread name and some notes.";
+                    font-size: 12px;
+                    color: Theme.color.text-muted;
+                }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.color.border; }
+        }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            ThreadMap {
+                horizontal-stretch: 1;
+                label: "Translator kit story lines";
+                columns: root.kit-columns;
+                bands: root.kit-bands;
+                kit-bound: 11.6;
+                kit-bound-label: "Kit ends after ch 12";
+                kit-after-label: "13 and later not in this kit";
+                threads: root.kit-threads;
+                spans: root.kit-spans;
+                beats: root.kit-beats;
+                shared-scenes: root.kit-shared;
+                selected <=> root.kit-selected;
+                selected-thread <=> root.kit-thread;
+            }
+            Rectangle {
+                width: 300px;
+                background: Theme.color.surface;
+                Rectangle { x: 0; width: 1px; background: Theme.color.border; }
+                VerticalLayout {
+                    padding: Theme.space-4;
+                    spacing: Theme.space-3;
+                    alignment: start;
+                    Label { text: "Shared scene · chapter 12 · 38 segments"; font-size: 11px; color: Theme.color.text-muted; }
+                    Label { text: "The Salt Office"; font-size: 16px; font-weight: 700; }
+                    Card {
+                        raised: true;
+                        left-bar: Theme.color.thread-1;
+                        Label { text: "Who sank the Corran"; font-weight: 650; color: Theme.color.thread-1; }
+                        Paragraph { text: "Mara finds the Corran's hull number in the salvage ledger."; font-size: 12px; }
+                    }
+                    Card {
+                        raised: true;
+                        left-bar: Theme.color.thread-2;
+                        Label { text: "Mara & Ilse"; font-weight: 650; color: Theme.color.thread-2; }
+                        Paragraph { text: "Ilse covers for her in front of the harbourmaster."; font-size: 12px; }
+                    }
+                    CalloutCard {
+                        tone: BannerTone.neutral;
+                        title: "LOAD-BEARING HERE";
+                        body: "\"hull number\" must read the same as when it first appears in ch 4.\nGlossary: 船体番号";
+                    }
+                    CalloutCard {
+                        tone: BannerTone.neutral;
+                        dashed: true;
+                        title: "FORESHADOW ON THE TIDE CLOCK";
+                        body: "The author withheld this note as a spoiler. Keep the wording close; it pays off after this kit.";
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button { text: "Go to segments"; size: ControlSize.sm; variant: ButtonVariant.primary; }
+                        Button { text: "Ask the author"; size: ControlSize.sm; variant: ButtonVariant.outline; }
+                    }
+                }
+            }
+        }
+    }
+
+    InlineOffer {
+        open <=> root.popover-open;
+        anchor-x: 420px;
+        anchor-y: 128px;
+        title: "Link alias to Canon?";
+        Paragraph {
+            text: "\"the old pilot\" matches Teodor Hale's pre-reveal alias (valid before ch 9.2).";
+            font-size: 12px;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Button { text: "Ignore"; size: ControlSize.xs; variant: ButtonVariant.ghost; clicked => { root.popover-open = false; } }
+            Button { text: "Link alias"; size: ControlSize.xs; variant: ButtonVariant.primary; clicked => { root.popover-open = false; } }
+        }
+    }
+}

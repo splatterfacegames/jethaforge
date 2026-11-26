@@ -12,8 +12,61 @@ const version = JSON.parse(readFileSync(join(lucide, "package.json"), "utf8")).v
 const out = join(here, "..", "ui", "icons");
 mkdirSync(out, { recursive: true });
 
-// Every lucide icon referenced by packages/ui and packages/viewports.
-const icons = ["box", "search", "settings-2", "x", "loader-circle", "circle-check", "circle-alert", "triangle-alert", "info"];
+// Lucide stroke icons used by packages/ui, packages/viewports and the Slint design system.
+const icons = [
+  // Core shell & status
+  "box",
+  "search",
+  "settings-2",
+  "x",
+  "loader-circle",
+  "circle-check",
+  "circle-alert",
+  "triangle-alert",
+  "info",
+  // Views & domains
+  "book-open",
+  "book-marked",
+  "file-text",
+  "folder-open",
+  "list",
+  "layout-grid",
+  "map",
+  "users",
+  "package",
+  "rotate-ccw-clock",
+  "sparkles",
+  "languages",
+  "shield-check",
+  "message-square",
+  "git-branch",
+  // Controls & affordances
+  "plus",
+  "minus",
+  "trash",
+  "pencil",
+  "check",
+  "copy",
+  "undo-2",
+  "refresh-cw",
+  "save",
+  "download",
+  "upload",
+  "external-link",
+  "funnel",
+  "lock",
+  "lock-open",
+  "eye",
+  "eye-off",
+  "key-round",
+  "bookmark",
+  "tag",
+  "link",
+  "chevron-down",
+  "chevron-right",
+  "chevron-left",
+  "columns-2",
+];
 
 const escape = (value) => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 for (const name of icons) {

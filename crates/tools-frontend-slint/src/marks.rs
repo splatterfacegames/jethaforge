@@ -437,6 +437,92 @@ pub fn styled(text: &str, marks: &[Mark], colors: &MarkColors) -> slint::StyledT
         .unwrap_or_else(|_| slint::StyledText::from_plain_text(text))
 }
 
+/// One token of a word-level inline diff.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DiffToken {
+    Equal(String),
+    Removed(String),
+    Added(String),
+}
+
+/// Computes a word-level diff between `before` and `after` using LCS over
+/// whitespace-delimited tokens, merging consecutive tokens of the same kind.
+pub fn word_diff(before: &str, after: &str) -> Vec<DiffToken> {
+    let a: Vec<&str> = before.split_inclusive(char::is_whitespace).collect();
+    let b: Vec<&str> = after.split_inclusive(char::is_whitespace).collect();
+    let (n, m) = (a.len(), b.len());
+    let mut dp = vec![vec![0usize; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            dp[i][j] = if a[i] == b[j] {
+                dp[i + 1][j + 1] + 1
+            } else {
+                dp[i + 1][j].max(dp[i][j + 1])
+            };
+        }
+    }
+    let mut raw: Vec<DiffToken> = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while i < n || j < m {
+        if i < n && j < m && a[i] == b[j] {
+            raw.push(DiffToken::Equal(a[i].to_owned()));
+            i += 1;
+            j += 1;
+        } else if i < n && (j == m || dp[i + 1][j] >= dp[i][j + 1]) {
+            raw.push(DiffToken::Removed(a[i].to_owned()));
+            i += 1;
+        } else {
+            raw.push(DiffToken::Added(b[j].to_owned()));
+            j += 1;
+        }
+    }
+    let mut merged: Vec<DiffToken> = Vec::with_capacity(raw.len());
+    for token in raw {
+        match (merged.last_mut(), token) {
+            (Some(DiffToken::Equal(prev)), DiffToken::Equal(s))
+            | (Some(DiffToken::Removed(prev)), DiffToken::Removed(s))
+            | (Some(DiffToken::Added(prev)), DiffToken::Added(s)) => prev.push_str(&s),
+            (_, next) => merged.push(next),
+        }
+    }
+    merged
+}
+
+/// Renders a word-level diff between `before` and `after` as a `StyledText` for
+/// `InlineDiff.styled` (red strikethrough removals, green underlined additions).
+pub fn inline_diff_styled(before: &str, after: &str, palette: &Palette) -> slint::StyledText {
+    let mut md = String::new();
+    let danger = hex(palette.danger);
+    let success = hex(palette.success);
+    let wrap_trimmed = |out: &mut String, text: &str, open: &str, close: &str| {
+        let lead_len = text.len() - text.trim_start_matches(char::is_whitespace).len();
+        let trimmed = text[lead_len..].trim_end_matches(char::is_whitespace);
+        let trail_start = lead_len + trimmed.len();
+        escape_into(out, &text[..lead_len]);
+        if !trimmed.is_empty() {
+            out.push_str(open);
+            escape_into(out, trimmed);
+            out.push_str(close);
+        }
+        escape_into(out, &text[trail_start..]);
+    };
+    for token in word_diff(before, after) {
+        match token {
+            DiffToken::Equal(text) => escape_into(&mut md, &text),
+            DiffToken::Removed(text) => {
+                let open = format!("<font color=\"{danger}\">~~");
+                wrap_trimmed(&mut md, &text, &open, "~~</font>");
+            }
+            DiffToken::Added(text) => {
+                let open = format!("<font color=\"{success}\"><u>");
+                wrap_trimmed(&mut md, &text, &open, "</u></font>");
+            }
+        }
+    }
+    slint::StyledText::from_markdown(&md)
+        .unwrap_or_else(|_| slint::StyledText::from_plain_text(after))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -544,5 +630,24 @@ mod tests {
             "the markdown parsed"
         );
         assert_ne!(styled, slint::StyledText::default());
+    }
+
+    #[test]
+    fn word_diff_marks_removed_and_added_tokens() {
+        let tokens = word_diff("The old pilot watched.", "Teodor Hale watched.");
+        assert_eq!(
+            tokens,
+            vec![
+                DiffToken::Removed("The old pilot ".into()),
+                DiffToken::Added("Teodor Hale ".into()),
+                DiffToken::Equal("watched.".into()),
+            ]
+        );
+        let rendered = inline_diff_styled(
+            "The old pilot watched.",
+            "Teodor Hale watched.",
+            &crate::tokens::DARK,
+        );
+        assert_ne!(rendered, slint::StyledText::default());
     }
 }

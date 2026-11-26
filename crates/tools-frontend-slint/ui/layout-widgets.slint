@@ -1,0 +1,602 @@
+// Split panes, unified keyboard/NVDA lists, path fields and anchored popovers.
+import { Theme } from "theme/theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { Label } from "text.slint";
+import { FocusRing, ButtonFocus, Announcement } from "primitives.slint";
+import { Button, ButtonVariant, ControlSize, TextField, FieldState } from "controls.slint";
+import { Badge, BadgeTone, EmptyState } from "badges.slint";
+import { ShellRuntime } from "runtime.slint";
+
+/// Orientation of a `SplitHandle`.
+/// `horizontal` is a vertical bar that resizes side-by-side panes horizontally.
+/// `vertical` is a horizontal bar that resizes stacked panes vertically.
+export enum SplitOrientation { horizontal, vertical }
+
+/// A draggable, keyboard-accessible splitter bar for 2-pane or 3-pane layouts.
+/// Bind `size <=> root.pane-width`; set `reverse: true` for right/bottom panes.
+/// Double-click resets to `default-size`.
+export component SplitHandle inherits Rectangle {
+    in property <SplitOrientation> orientation: SplitOrientation.horizontal;
+    in-out property <length> size: 260px;
+    in property <length> min-size: 140px;
+    in property <length> max-size: 640px;
+    in property <length> default-size: 260px;
+    /// When true, dragging left/up grows `size` (for right or bottom inspector panes).
+    in property <bool> reverse: false;
+    in property <string> label: "Resize pane";
+    callback resized(size: length);
+
+    private property <bool> horiz: self.orientation == SplitOrientation.horizontal;
+    private property <bool> active: touch.has-hover || touch.pressed || keys.has-focus;
+    min-width: self.horiz ? 5px : 0px;
+    preferred-width: self.horiz ? 5px : 10000px;
+    max-width: self.horiz ? 5px : 100000px;
+    min-height: self.horiz ? 0px : 5px;
+    preferred-height: self.horiz ? 10000px : 5px;
+    max-height: self.horiz ? 100000px : 5px;
+    horizontal-stretch: self.horiz ? 0 : 1;
+    vertical-stretch: self.horiz ? 1 : 0;
+    background: transparent;
+    accessible-role: slider;
+    accessible-label: self.label;
+    accessible-value: round(self.size / 1px) + " px";
+    accessible-value-minimum: self.min-size / 1px;
+    accessible-value-maximum: self.max-size / 1px;
+    forward-focus: keys;
+
+    function apply(next: length) {
+        let clamped = clamp(next, self.min-size, max(self.min-size, self.max-size));
+        if (clamped != self.size) {
+            self.size = clamped;
+            self.resized(clamped);
+        }
+    }
+
+    // Visual divider line: 1px subtle border at rest, 2px crisp accent on hover/drag/focus.
+    Rectangle {
+        x: root.horiz ? (root.active ? 1.5px : 2px) : 0px;
+        y: root.horiz ? 0px : (root.active ? 1.5px : 2px);
+        width: root.horiz ? (root.active ? 2px : 1px) : parent.width;
+        height: root.horiz ? parent.height : (root.active ? 2px : 1px);
+        background: root.active ? Theme.color.accent : Theme.color.border;
+        animate background { duration: Theme.hover-transition; }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            let dir = root.reverse ? -1 : 1;
+            let step = event.modifiers.shift ? 48px : 16px;
+            if (root.horiz && event.text == Key.RightArrow) { root.apply(root.size + step * dir); return accept; }
+            if (root.horiz && event.text == Key.LeftArrow) { root.apply(root.size - step * dir); return accept; }
+            if (!root.horiz && event.text == Key.DownArrow) { root.apply(root.size + step * dir); return accept; }
+            if (!root.horiz && event.text == Key.UpArrow) { root.apply(root.size - step * dir); return accept; }
+            if (event.text == Key.Home) { root.apply(root.min-size); return accept; }
+            if (event.text == Key.End) { root.apply(root.max-size); return accept; }
+            if (event.text == Key.Return || event.text == " ") { root.apply(root.default-size); return accept; }
+            reject
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.horiz ? MouseCursor.col-resize : MouseCursor.row-resize;
+        private property <length> start-size;
+        private property <length> start-pos;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                keys.focus();
+                self.start-size = root.size;
+                self.start-pos = root.horiz ? self.absolute-position.x + self.mouse-x : self.absolute-position.y + self.mouse-y;
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                let now = root.horiz ? self.absolute-position.x + self.mouse-x : self.absolute-position.y + self.mouse-y;
+                let delta = (now - self.start-pos) * (root.reverse ? -1 : 1);
+                root.apply(self.start-size + delta);
+            }
+        }
+        double-clicked => { root.apply(root.default-size); }
+    }
+}
+
+/// Side-by-side split container with an integrated draggable & keyboard-accessible splitter.
+/// Place two panes inside and bind the first pane's width to `split.pane-size` (and the second to `horizontal-stretch: 1`).
+export component HorizontalSplitPane inherits Rectangle {
+    in-out property <length> first-size: 260px;
+    in property <length> min-first: 140px;
+    in property <length> max-first: 640px;
+    in property <length> min-second: 180px;
+    in property <length> default-size: 260px;
+    in property <string> splitter-label: "Resize panes";
+    out property <length> effective-max: min(self.max-first, max(self.min-first, self.width - self.min-second));
+    out property <length> pane-size: clamp(self.first-size, self.min-first, self.effective-max);
+    callback resized(size: length);
+
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        spacing: 1px;
+        @children
+    }
+    SplitHandle {
+        x: root.pane-size - 2px;
+        y: 0px;
+        z: 20;
+        width: 5px;
+        height: root.height;
+        orientation: SplitOrientation.horizontal;
+        size <=> root.first-size;
+        min-size: root.min-first;
+        max-size: root.effective-max;
+        default-size: root.default-size;
+        label: root.splitter-label;
+        resized(s) => { root.resized(s); }
+    }
+}
+
+/// Top/bottom split container with an integrated draggable & keyboard-accessible splitter.
+/// Place two panes inside and bind the top pane's height to `split.pane-size` (and the bottom to `vertical-stretch: 1`).
+export component VerticalSplitPane inherits Rectangle {
+    in-out property <length> first-size: 240px;
+    in property <length> min-first: 100px;
+    in property <length> max-first: 600px;
+    in property <length> min-second: 120px;
+    in property <length> default-size: 240px;
+    in property <string> splitter-label: "Resize panes";
+    out property <length> effective-max: min(self.max-first, max(self.min-first, self.height - self.min-second));
+    out property <length> pane-size: clamp(self.first-size, self.min-first, self.effective-max);
+    callback resized(size: length);
+
+    VerticalLayout {
+        width: 100%;
+        height: 100%;
+        spacing: 1px;
+        @children
+    }
+    SplitHandle {
+        x: 0px;
+        y: root.pane-size - 2px;
+        z: 20;
+        width: root.width;
+        height: 5px;
+        orientation: SplitOrientation.vertical;
+        size <=> root.first-size;
+        min-size: root.min-first;
+        max-size: root.effective-max;
+        default-size: root.default-size;
+        label: root.splitter-label;
+        resized(s) => { root.resized(s); }
+    }
+}
+
+/// One row of a `KeyList`.
+export struct KeyListItem {
+    id: string,
+    title: string,
+    subtitle: string,
+    meta: string,
+    badge: string,
+    badge-tone: BadgeTone,
+    dot-color: color,
+    row-tone: BadgeTone,
+}
+
+/// Unified keyboard-navigable, NVDA-announced list replacing per-app `EntryList`/`KeyList`/`KitList`.
+/// Supports Up/Down/PageUp/PageDown/Home/End, Enter/Space activation, optional Delete,
+/// thread/status color dots, badges, row tones (`warning` for overdue, `purple` for offstage),
+/// and a built-in empty state.
+export component KeyList inherits Rectangle {
+    in property <[KeyListItem]> items;
+    in-out property <string> selected;
+    in property <string> label: "List";
+    in property <bool> takes-delete: false;
+    in property <bool> compact: false;
+    in property <string> empty-title: "Nothing here";
+    in property <string> empty-description;
+    in property <image> empty-icon;
+    out property <bool> has-focus: keys.has-focus;
+    callback selected-changed(id: string);
+    callback activated(id: string);
+    callback deleted(id: string);
+    public function focus-list() { keys.focus(); }
+
+    private property <int> current-index: -1;
+    private property <string> spoken;
+    private property <length> row-est: self.compact ? 36px : 48px;
+
+    function announce-item(item: KeyListItem) -> string {
+        item.title
+            + (item.subtitle != "" ? ", " + item.subtitle : "")
+            + (item.badge != "" ? ", " + item.badge : "")
+            + (item.meta != "" ? ", " + item.meta : "")
+    }
+    function select-at(index: int) {
+        if (self.items.length == 0) { return; }
+        let clamped = clamp(index, 0, self.items.length - 1);
+        self.current-index = clamped;
+        let item = self.items[clamped];
+        self.spoken = self.announce-item(item);
+        if (item.id != self.selected) {
+            self.selected = item.id;
+            self.selected-changed(item.id);
+        }
+        // Keep the selected row visible inside the scroll area.
+        let top = clamped * self.row-est;
+        let bottom = top + self.row-est;
+        if (top + flick.content-y < 0px) { flick.content-y = -top; }
+        if (bottom + flick.content-y > flick.height) { flick.content-y = max(flick.height - flick.content-height, flick.height - bottom); }
+    }
+
+    background: transparent;
+    clip: true;
+
+    keys := FocusScope {
+        accessible-role: list;
+        accessible-label: root.label;
+        accessible-description: root.spoken;
+        focus-changed-event => {
+            if (self.has-focus && root.items.length > 0 && root.selected == "") {
+                root.select-at(0);
+            }
+        }
+        key-pressed(event) => {
+            if (root.items.length == 0) { return reject; }
+            if (event.text == Key.DownArrow) { root.select-at(root.current-index < 0 ? 0 : root.current-index + 1); return accept; }
+            if (event.text == Key.UpArrow) { root.select-at(root.current-index < 0 ? root.items.length - 1 : root.current-index - 1); return accept; }
+            if (event.text == Key.PageDown) { root.select-at(root.current-index + 8); return accept; }
+            if (event.text == Key.PageUp) { root.select-at(root.current-index - 8); return accept; }
+            if (event.text == Key.Home) { root.select-at(0); return accept; }
+            if (event.text == Key.End) { root.select-at(root.items.length - 1); return accept; }
+            if (event.text == Key.Return || event.text == " ") {
+                if (root.selected != "") { root.activated(root.selected); return accept; }
+            }
+            if (root.takes-delete && (event.text == Key.Delete || event.text == Key.Backspace)) {
+                if (root.selected != "") { root.deleted(root.selected); return accept; }
+            }
+            reject
+        }
+    }
+
+    if root.items.length == 0: EmptyState {
+        width: root.width;
+        icon: root.empty-icon;
+        title: root.empty-title;
+        description: root.empty-description;
+    }
+
+    flick := Flickable {
+        visible: root.items.length > 0;
+        width: root.width;
+        height: root.height;
+        interactive: false;
+        content-width: self.width;
+        content-height: max(self.height, list-col.preferred-height);
+
+        list-col := VerticalLayout {
+            width: flick.width;
+            alignment: start;
+            spacing: 2px;
+            padding: 4px;
+            for item[index] in root.items: row := Rectangle {
+                property <bool> is-selected: item.id == root.selected;
+                init => { if (self.is-selected) { root.current-index = index; } }
+                changed is-selected => { if (self.is-selected) { root.current-index = index; } }
+
+                private property <color> tone-bg: item.row-tone == BadgeTone.warning ? Theme.color.warning-subtle
+                    : item.row-tone == BadgeTone.danger ? Theme.color.danger-subtle
+                    : item.row-tone == BadgeTone.success ? Theme.color.success-subtle
+                    : item.row-tone == BadgeTone.purple ? Theme.color.purple-subtle
+                    : item.row-tone == BadgeTone.accent ? Theme.color.accent-subtle
+                    : item.row-tone == BadgeTone.info ? Theme.color.info-subtle
+                    : transparent;
+                private property <color> tone-border: item.row-tone == BadgeTone.warning ? Theme.color.warning.with-alpha(0.45)
+                    : item.row-tone == BadgeTone.danger ? Theme.color.danger.with-alpha(0.45)
+                    : item.row-tone == BadgeTone.success ? Theme.color.success.with-alpha(0.45)
+                    : item.row-tone == BadgeTone.purple ? Theme.color.purple.with-alpha(0.45)
+                    : item.row-tone == BadgeTone.accent ? Theme.color.accent.with-alpha(0.45)
+                    : transparent;
+
+                border-radius: Theme.radius-sm;
+                background: self.is-selected ? Theme.color.accent-subtle
+                    : row-touch.has-hover ? Theme.color.surface-hover
+                    : self.tone-bg;
+                border-width: self.is-selected || self.tone-border != transparent ? 1px : 0px;
+                border-color: self.is-selected ? Theme.color.accent.with-alpha(0.6) : self.tone-border;
+                min-height: row-layout.preferred-height;
+                preferred-height: row-layout.preferred-height;
+                accessible-role: list-item;
+                accessible-label: root.announce-item(item);
+                accessible-item-selectable: true;
+                accessible-item-selected: self.is-selected;
+                accessible-action-default => {
+                    root.select-at(index);
+                    root.activated(item.id);
+                }
+
+                // Selected left indicator strip
+                if row.is-selected: Rectangle {
+                    x: 0px;
+                    y: 4px;
+                    width: 3px;
+                    height: max(0px, parent.height - 8px);
+                    border-radius: 1.5px;
+                    background: Theme.color.accent;
+                }
+
+                row-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.select-at(index);
+                        keys.focus();
+                    }
+                    double-clicked => {
+                        root.select-at(index);
+                        root.activated(item.id);
+                    }
+                }
+
+                row-layout := HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: root.compact ? 6px : 8px;
+                    padding-bottom: root.compact ? 6px : 8px;
+                    spacing: 8px;
+                    cross-axis-alignment: center;
+                    if item.dot-color != transparent: Rectangle {
+                        width: 12px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: item.dot-color;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        alignment: center;
+                        Label {
+                            text: item.title;
+                            font-size: 12px;
+                            font-weight: row.is-selected ? 600 : 500;
+                            color: Theme.color.text;
+                            overflow: elide;
+                            accessible-role: none;
+                        }
+                        if item.subtitle != "": Label {
+                            text: item.subtitle;
+                            font-size: 11px;
+                            color: item.row-tone == BadgeTone.warning ? Theme.color.warning
+                                : item.row-tone == BadgeTone.danger ? Theme.color.danger
+                                : item.row-tone == BadgeTone.purple ? Theme.color.purple
+                                : Theme.color.text-muted;
+                            overflow: elide;
+                            accessible-role: none;
+                        }
+                    }
+                    if item.meta != "": Label {
+                        text: item.meta;
+                        font-size: 10px;
+                        font-family: Theme.font-mono;
+                        color: Theme.color.text-muted;
+                        accessible-role: none;
+                    }
+                    if item.badge != "": Badge {
+                        text: item.badge;
+                        tone: item.badge-tone;
+                        compact: true;
+                    }
+                }
+            }
+        }
+    }
+
+    // Focus rail on the left edge (never clipped by parent panels).
+    if keys.has-focus: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 2px;
+        height: root.height;
+        background: Theme.color.accent;
+    }
+    Announcement { text: root.spoken; }
+}
+
+/// Labeled file/folder path field with an aligned native `Browse…` button.
+export component PathField inherits VerticalLayout {
+    in property <string> label;
+    in-out property <string> text;
+    in property <string> placeholder: "Choose a path…";
+    in property <string> helper-text;
+    in property <string> error-message;
+    in property <string> browse-text: "Browse…";
+    in property <bool> enabled: true;
+    in property <bool> read-only: false;
+    in property <ControlSize> size: ControlSize.sm;
+    callback edited(text: string);
+    callback accepted(text: string);
+    callback browse-clicked();
+    public function focus-input() { field.focus-input(); }
+
+    alignment: start;
+    spacing: 6px;
+
+    if root.label != "": Label {
+        text: root.label;
+        font-size: 13px;
+        font-weight: 500;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        cross-axis-alignment: center;
+        field := TextField {
+            horizontal-stretch: 1;
+            label: "";
+            text <=> root.text;
+            placeholder: root.placeholder;
+            enabled: root.enabled;
+            read-only: root.read-only;
+            size: root.size;
+            state: root.error-message != "" ? FieldState.error : FieldState.default;
+            edited(t) => { root.edited(t); }
+            accepted(t) => { root.accepted(t); }
+        }
+        Button {
+            text: root.browse-text;
+            left-icon: Icons.folder-open;
+            variant: ButtonVariant.outline;
+            size: root.size;
+            enabled: root.enabled;
+            clicked => { root.browse-clicked(); }
+        }
+    }
+    if root.error-message != "" || root.helper-text != "": Label {
+        text: root.error-message != "" ? root.error-message : root.helper-text;
+        font-size: 11px;
+        color: root.error-message != "" ? Theme.color.danger : Theme.color.text-muted;
+        accessible-description: root.error-message != "" ? "alert" : "";
+    }
+}
+
+/// Anchored floating popover card clamped inside the window bounds.
+/// Used for inline alias-linking offers (B-14), early-name fix menus (B-15),
+/// quick notebook entries (B-18) and glossary autocomplete (H-15).
+export component Popover {
+    in-out property <bool> open: false;
+    in property <length> anchor-x: 0px;
+    in property <length> anchor-y: 0px;
+    in property <length> popover-max-width: 340px;
+    in property <string> title;
+    in property <string> label: self.title != "" ? self.title : "Popover";
+    in property <bool> accent-border: false;
+    in property <bool> show-close-button: true;
+    in property <bool> content-takes-focus: false;
+    callback close-requested();
+    width: 0px;
+    height: 0px;
+
+    private property <length> area-w: ShellRuntime.window-width > 0 ? ShellRuntime.window-width : max(self.width, self.popover-max-width + 16px);
+    private property <length> area-h: ShellRuntime.window-height > 0 ? ShellRuntime.window-height : max(self.height, 400px);
+    private property <length> origin-x: ShellRuntime.window-width > 0 ? self.absolute-position.x : 0px;
+    private property <length> origin-y: ShellRuntime.window-height > 0 ? self.absolute-position.y : 0px;
+    private property <bool> popup-shown: popup.is-open;
+
+    function sync() {
+        if (self.open) {
+            popup.show();
+        } else {
+            popup.close();
+        }
+    }
+    init => { if (self.open) { popup.show(); } }
+    changed open => { self.sync(); }
+    changed popup-shown => {
+        if (!self.popup-shown && self.open) {
+            self.open = false;
+            self.close-requested();
+        }
+    }
+
+    popup := PopupWindow {
+        private property <length> card-w: min(root.popover-max-width, max(180px, root.area-w - 16px));
+        private property <length> card-h: min(body.preferred-height + 2px, max(80px, root.area-h - 16px));
+        x: max(8px, min(root.anchor-x, root.area-w - self.card-w - 8px)) - root.origin-x;
+        y: max(8px, min(root.anchor-y, root.area-h - self.card-h - 8px)) - root.origin-y;
+        width: self.card-w;
+        height: self.card-h;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        Rectangle {
+            background: Theme.color.surface-raised;
+            border-width: 1px;
+            border-color: root.accent-border ? Theme.color.accent : Theme.color.border-strong;
+            border-radius: Theme.radius-md;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: Theme.color.shadow;
+            accessible-role: groupbox;
+            accessible-label: root.label;
+            accessible-description: "popover";
+            clip: true;
+
+            TouchArea { }
+            FocusScope {
+                init => { if (!root.content-takes-focus) { self.focus(); } }
+                capture-key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.open = false;
+                        root.close-requested();
+                        return accept;
+                    }
+                    reject
+                }
+                body := VerticalLayout {
+                    padding: 1px;
+                    if root.title != "" || root.show-close-button: Rectangle {
+                        height: 30px;
+                        background: Theme.color.surface;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 6px;
+                            spacing: 6px;
+                            cross-axis-alignment: center;
+                            Label {
+                                horizontal-stretch: 1;
+                                text: root.title;
+                                font-size: 11px;
+                                font-weight: 650;
+                                overflow: elide;
+                            }
+                            if root.show-close-button: Rectangle {
+                                width: 20px;
+                                height: 20px;
+                                border-radius: Theme.radius-sm;
+                                background: close-touch.has-hover ? Theme.color.surface-hover : transparent;
+                                accessible-role: button;
+                                accessible-label: "Close popover";
+                                accessible-action-default => { root.open = false; root.close-requested(); }
+                                Icon { icon: Icons.close; size: 12px; color: Theme.color.text-muted; }
+                                close-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.open = false; root.close-requested(); }
+                                }
+                            }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.color.border; }
+                    }
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+                        @children
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Accent-bordered `Popover` for inline offers (alias linking, early-name fix).
+export component InlineOffer {
+    in-out property <bool> open: false;
+    in property <length> anchor-x: 0px;
+    in property <length> anchor-y: 0px;
+    in property <length> popover-max-width: 340px;
+    in property <string> title;
+    in property <string> label: self.title != "" ? self.title : "Offer";
+    in property <bool> show-close-button: true;
+    in property <bool> content-takes-focus: false;
+    callback close-requested();
+    width: 0px;
+    height: 0px;
+
+    Popover {
+        open <=> root.open;
+        anchor-x: root.anchor-x;
+        anchor-y: root.anchor-y;
+        popover-max-width: root.popover-max-width;
+        title: root.title;
+        label: root.label;
+        accent-border: true;
+        show-close-button: root.show-close-button;
+        content-takes-focus: root.content-takes-focus;
+        close-requested => { root.close-requested(); }
+        @children
+    }
+}

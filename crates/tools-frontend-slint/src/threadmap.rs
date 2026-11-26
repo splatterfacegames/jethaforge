@@ -552,7 +552,11 @@ macro_rules! thread_map {
                         .iter()
                         .map(|place| map::Place {
                             id: place.id.to_string(),
-                            threads: place.threads.iter().map(|thread| thread.max(0) as usize).collect(),
+                            threads: place
+                                .threads
+                                .iter()
+                                .map(|thread| thread.max(0) as usize)
+                                .collect(),
                             at: place.at,
                             lane: 0.0,
                             lane_to: 0.0,
@@ -562,7 +566,12 @@ macro_rules! thread_map {
                 }
                 let runtime = self.global::<MapRuntime>();
                 runtime.on_layout(|spans, beats, shared, column, lane, left, top| {
-                    let metrics = map::Metrics { column, lane, left, top };
+                    let metrics = map::Metrics {
+                        column,
+                        lane,
+                        left,
+                        top,
+                    };
                     let spans: Vec<map::Span> = spans
                         .iter()
                         .map(|span| map::Span {
@@ -597,7 +606,15 @@ macro_rules! thread_map {
                         .collect();
                     let scenes: Vec<map::SharedScene> = shared
                         .iter()
-                        .map(|scene| map::SharedScene { id: scene.id.to_string(), at: scene.at, threads: scene.threads.iter().map(|thread| thread.max(0) as usize).collect() })
+                        .map(|scene| map::SharedScene {
+                            id: scene.id.to_string(),
+                            at: scene.at,
+                            threads: scene
+                                .threads
+                                .iter()
+                                .map(|thread| thread.max(0) as usize)
+                                .collect(),
+                        })
                         .collect();
                     let resolved = map::resolve(&spans, &scenes, metrics);
                     let strokes: Vec<MapStroke> = map::strokes(&resolved, metrics)
@@ -623,10 +640,21 @@ macro_rules! thread_map {
                         .enumerate()
                         .map(|(index, place)| {
                             let beat = beats.get(index).filter(|_| place.beat.is_some());
-                            let scene = index.checked_sub(beats.len()).and_then(|index| shared.iter().filter(|scene| scene.threads.row_count() > 0).nth(index));
+                            let scene = index.checked_sub(beats.len()).and_then(|index| {
+                                shared
+                                    .iter()
+                                    .filter(|scene| scene.threads.row_count() > 0)
+                                    .nth(index)
+                            });
                             MapPlace {
                                 id: place.id.into(),
-                                threads: ModelRc::new(VecModel::from(place.threads.iter().map(|&thread| thread as i32).collect::<Vec<_>>())),
+                                threads: ModelRc::new(VecModel::from(
+                                    place
+                                        .threads
+                                        .iter()
+                                        .map(|&thread| thread as i32)
+                                        .collect::<Vec<_>>(),
+                                )),
                                 at: place.at,
                                 shared: place.beat.is_none(),
                                 kind: beat.map_or(MapBeatKind::Beat, |beat| beat.kind),
@@ -634,11 +662,17 @@ macro_rules! thread_map {
                                 x: metrics.x(place.at),
                                 y: metrics.y(place.lane),
                                 bottom: metrics.y(place.lane_to),
-                                label: beat.map(|beat| beat.label.clone()).or_else(|| scene.map(|scene| scene.label.clone())).unwrap_or_default(),
+                                label: beat
+                                    .map(|beat| beat.label.clone())
+                                    .or_else(|| scene.map(|scene| scene.label.clone()))
+                                    .unwrap_or_default(),
                             }
                         })
                         .collect();
-                    MapLayout { strokes: ModelRc::new(VecModel::from(strokes)), places: ModelRc::new(VecModel::from(places)) }
+                    MapLayout {
+                        strokes: ModelRc::new(VecModel::from(strokes)),
+                        places: ModelRc::new(VecModel::from(places)),
+                    }
                 });
                 runtime.on_step(|model, thread_count, selected, thread, at, direction| {
                     let way = match direction {
@@ -649,83 +683,232 @@ macro_rules! thread_map {
                         4 => map::Step::ThreadBefore,
                         _ => map::Step::ThreadAfter,
                     };
-                    let (id, thread) = map::step(&places(&model), thread_count.max(0) as usize, &selected, thread.max(0) as usize, at, way);
-                    MapMove { id: id.unwrap_or_default().into(), thread: thread as i32 }
+                    let (id, thread) = map::step(
+                        &places(&model),
+                        thread_count.max(0) as usize,
+                        &selected,
+                        thread.max(0) as usize,
+                        at,
+                        way,
+                    );
+                    MapMove {
+                        id: id.unwrap_or_default().into(),
+                        thread: thread as i32,
+                    }
                 });
-                runtime.on_nearest(|model, thread, at| map::nearest(&places(&model), thread.max(0) as usize, at).map(|place| place.id.clone()).unwrap_or_default().into());
+                runtime.on_nearest(|model, thread, at| {
+                    map::nearest(&places(&model), thread.max(0) as usize, at)
+                        .map(|place| place.id.clone())
+                        .unwrap_or_default()
+                        .into()
+                });
                 runtime.on_thread_places(|model, thread| {
-                    let mut on: Vec<MapPlace> = model.iter().filter(|place| place.threads.iter().any(|other| other == thread)).collect();
+                    let mut on: Vec<MapPlace> = model
+                        .iter()
+                        .filter(|place| place.threads.iter().any(|other| other == thread))
+                        .collect();
                     on.sort_by(|a, b| a.at.total_cmp(&b.at));
                     ModelRc::new(VecModel::from(on))
                 });
-                runtime.on_place(|model, id| model.iter().find(|place| place.id == id).unwrap_or_default());
-                runtime.on_place_on(|place, thread| place.threads.iter().any(|other| other == thread));
+                runtime.on_place(|model, id| {
+                    model
+                        .iter()
+                        .find(|place| place.id == id)
+                        .unwrap_or_default()
+                });
+                runtime
+                    .on_place_on(|place, thread| place.threads.iter().any(|other| other == thread));
                 runtime.on_first_place(|model| model.iter().next().unwrap_or_default());
                 runtime.on_thread_at(|strokes, x, y, tolerance| {
                     // The strokes come back as their commands: "M x y L x y ...".
                     let strokes: Vec<map::Stroke> = strokes
                         .iter()
                         .map(|stroke| {
-                            let numbers: Vec<f32> = stroke.commands.split_whitespace().filter_map(|part| part.parse().ok()).collect();
+                            let numbers: Vec<f32> = stroke
+                                .commands
+                                .split_whitespace()
+                                .filter_map(|part| part.parse().ok())
+                                .collect();
                             map::Stroke {
                                 thread: stroke.thread.max(0) as usize,
                                 style: map::SpanStyle::Written,
                                 commands: String::new(),
                                 first: stroke.first,
                                 end: (stroke.end_x, stroke.end_y),
-                                points: numbers.chunks_exact(2).map(|pair| (pair[0], pair[1])).collect(),
+                                points: numbers
+                                    .chunks_exact(2)
+                                    .map(|pair| (pair[0], pair[1]))
+                                    .collect(),
                             }
                         })
                         .collect();
                     map::thread_at(&strokes, x, y, tolerance).map_or(-1, |thread| thread as i32)
                 });
-                runtime.on_grid(|beats, shared, columns, threads| {
+                let build_grid = |spans: &[MapSpan],
+                                  beats: &ModelRc<MapBeat>,
+                                  shared: &ModelRc<MapSharedScene>,
+                                  columns: i32,
+                                  threads: i32|
+                 -> ModelRc<MapGridCell> {
                     let beats: Vec<MapBeat> = beats.iter().collect();
                     let shared: Vec<MapSharedScene> = shared.iter().collect();
-                    let marks: Vec<map::Beat> = beats.iter().map(|beat| map::Beat { id: beat.id.to_string(), thread: beat.thread.max(0) as usize, at: beat.at, kind: map::BeatKind::Beat }).collect();
+                    let marks: Vec<map::Beat> = beats
+                        .iter()
+                        .map(|beat| map::Beat {
+                            id: beat.id.to_string(),
+                            thread: beat.thread.max(0) as usize,
+                            at: beat.at,
+                            kind: map::BeatKind::Beat,
+                        })
+                        .collect();
                     let scenes: Vec<map::SharedScene> = shared
                         .iter()
-                        .map(|scene| map::SharedScene { id: scene.id.to_string(), at: scene.at, threads: scene.threads.iter().map(|thread| thread.max(0) as usize).collect() })
+                        .map(|scene| map::SharedScene {
+                            id: scene.id.to_string(),
+                            at: scene.at,
+                            threads: scene
+                                .threads
+                                .iter()
+                                .map(|thread| thread.max(0) as usize)
+                                .collect(),
+                        })
                         .collect();
-                    let cells: Vec<MapGridCell> = map::grid(&marks, &scenes, columns.max(0) as usize, threads.max(0) as usize)
+                    let cols = columns.max(0) as usize;
+                    let thr = threads.max(0) as usize;
+                    let cells: Vec<MapGridCell> = map::grid(&marks, &scenes, cols, thr)
                         .into_iter()
-                        .map(|cell| {
-                            // What a cell shows is the short text of each mark; what it says is each label.
-                            let part = |&(is_shared, index): &(bool, usize)| -> (String, String, String, bool) {
+                        .enumerate()
+                        .map(|(cell_idx, cell)| {
+                            let col = if thr > 0 {
+                                (cell_idx / thr) as f32
+                            } else {
+                                0.0
+                            };
+                            let thread_id = if thr > 0 { (cell_idx % thr) as i32 } else { -1 };
+                            let part = |&(is_shared, index): &(bool, usize)| -> (
+                                String,
+                                String,
+                                String,
+                                bool,
+                                &'static str,
+                                MapTone,
+                            ) {
                                 if is_shared {
                                     let scene = &shared[index];
-                                    (scene.id.to_string(), if scene.text.is_empty() { scene.label.to_string() } else { scene.text.to_string() }, scene.label.to_string(), false)
+                                    (
+                                        scene.id.to_string(),
+                                        if scene.text.is_empty() {
+                                            scene.label.to_string()
+                                        } else {
+                                            scene.text.to_string()
+                                        },
+                                        scene.label.to_string(),
+                                        false,
+                                        "",
+                                        MapTone::Neutral,
+                                    )
                                 } else {
                                     let beat = &beats[index];
-                                    (beat.id.to_string(), if beat.text.is_empty() { beat.label.to_string() } else { beat.text.to_string() }, beat.label.to_string(), beat.planned)
+                                    let (badge, tone) = match beat.kind {
+                                        MapBeatKind::Paid => ("Paid", MapTone::Success),
+                                        MapBeatKind::Dropped => ("Dropped", MapTone::Danger),
+                                        MapBeatKind::Raised => ("Opens", MapTone::Neutral),
+                                        MapBeatKind::Beat => ("", MapTone::Neutral),
+                                    };
+                                    (
+                                        beat.id.to_string(),
+                                        if beat.text.is_empty() {
+                                            beat.label.to_string()
+                                        } else {
+                                            beat.text.to_string()
+                                        },
+                                        beat.label.to_string(),
+                                        beat.planned,
+                                        badge,
+                                        tone,
+                                    )
                                 }
                             };
-                            let parts: Vec<(String, String, String, bool)> = cell.iter().map(part).collect();
+                            let parts: Vec<(String, String, String, bool, &'static str, MapTone)> =
+                                cell.iter().map(part).collect();
+                            let (badge, badge_tone) = parts
+                                .iter()
+                                .find(|p| !p.4.is_empty())
+                                .map_or(("", MapTone::Neutral), |p| (p.4, p.5));
+                            let offstage = parts.is_empty()
+                                && spans.iter().any(|span| {
+                                    span.thread == thread_id
+                                        && span.style == MapSpanStyle::Offstage
+                                        && span.from <= col
+                                        && col <= span.to
+                                });
                             MapGridCell {
-                                ids: ModelRc::new(VecModel::from(parts.iter().map(|part| $crate::slint::SharedString::from(part.0.as_str())).collect::<Vec<_>>())),
-                                text: parts.iter().map(|part| part.1.as_str()).collect::<Vec<_>>().join("\n").into(),
-                                label: parts.iter().map(|part| part.2.as_str()).collect::<Vec<_>>().join(". ").into(),
+                                ids: ModelRc::new(VecModel::from(
+                                    parts
+                                        .iter()
+                                        .map(|part| {
+                                            $crate::slint::SharedString::from(part.0.as_str())
+                                        })
+                                        .collect::<Vec<_>>(),
+                                )),
+                                text: parts
+                                    .iter()
+                                    .map(|part| part.1.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join("\n")
+                                    .into(),
+                                label: parts
+                                    .iter()
+                                    .map(|part| part.2.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join(". ")
+                                    .into(),
                                 shared: cell.iter().any(|(is_shared, _)| *is_shared),
                                 planned: !parts.is_empty() && parts.iter().all(|part| part.3),
+                                offstage,
+                                badge: badge.into(),
+                                badge_tone,
                             }
                         })
                         .collect();
                     ModelRc::new(VecModel::from(cells))
+                };
+                let build_grid_spans = build_grid;
+                runtime.on_grid(move |beats, shared, columns, threads| {
+                    build_grid(&[], &beats, &shared, columns, threads)
+                });
+                runtime.on_grid_spans(move |spans, beats, shared, columns, threads| {
+                    let span_vec: Vec<MapSpan> = spans.iter().collect();
+                    build_grid_spans(&span_vec, &beats, &shared, columns, threads)
                 });
                 runtime.on_cell_of(|beats, shared, columns, threads, id| {
                     // The cell a mark is in, as column * threads + thread; -1 when it is nowhere.
                     let column = |at: f32| (at.round().max(0.0) as i32).min(columns - 1);
                     if let Some(beat) = beats.iter().find(|beat| beat.id == id) {
-                        return if beat.thread >= 0 && beat.thread < threads && columns > 0 { column(beat.at) * threads + beat.thread } else { -1 };
+                        return if beat.thread >= 0 && beat.thread < threads && columns > 0 {
+                            column(beat.at) * threads + beat.thread
+                        } else {
+                            -1
+                        };
                     }
                     match shared.iter().find(|scene| scene.id == id) {
-                        Some(scene) if columns > 0 => scene.threads.iter().filter(|thread| *thread >= 0 && *thread < threads).min().map_or(-1, |thread| column(scene.at) * threads + thread),
+                        Some(scene) if columns > 0 => scene
+                            .threads
+                            .iter()
+                            .filter(|thread| *thread >= 0 && *thread < threads)
+                            .min()
+                            .map_or(-1, |thread| column(scene.at) * threads + thread),
                         _ => -1,
                     }
                 });
                 runtime.on_transfer(|text| $crate::slint::DataTransfer::from(text));
                 runtime.on_transfer_text(|data| data.plain_text().unwrap_or_default());
-                runtime.on_thread_index(|threads, id| threads.iter().position(|thread| thread.id == id).map_or(-1, |index| index as i32));
+                runtime.on_thread_index(|threads, id| {
+                    threads
+                        .iter()
+                        .position(|thread| thread.id == id)
+                        .map_or(-1, |index| index as i32)
+                });
             }
         }
     };
