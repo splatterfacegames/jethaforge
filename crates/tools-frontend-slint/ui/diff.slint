@@ -190,7 +190,7 @@ export component InlineDiff inherits Rectangle {
     min-height: self.use-styled ? styled-wrap.preferred-height : spans-wrap.preferred-height;
     preferred-height: self.min-height;
     clip: true;
-    accessible-role: AccessibleRole.text;
+    accessible-role: AccessibleRole.groupbox;
     accessible-label: self.plain-text != "" ? self.plain-text : self.label;
 
     styled-wrap := VerticalLayout {
@@ -204,7 +204,8 @@ export component InlineDiff inherits Rectangle {
             default-color: Theme.color.text;
             default-font-family: Theme.font-sans;
             default-font-size: root.font-size;
-            accessible-role: none;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.plain-text != "" ? root.plain-text : root.label;
         }
     }
 
@@ -224,6 +225,9 @@ export component InlineDiff inherits Rectangle {
                 : transparent;
             min-width: piece.preferred-width + (span.kind == InlineDiffKind.equal ? 0px : 6px);
             height: piece.preferred-height + 2px;
+            accessible-role: AccessibleRole.text;
+            accessible-label: (span.kind == InlineDiffKind.removed ? "Removed: "
+                : span.kind == InlineDiffKind.added ? "Added: " : "") + span.text;
             piece := Label {
                 x: span.kind == InlineDiffKind.equal ? 0px : 3px;
                 text: span.text;

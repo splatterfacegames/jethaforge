@@ -523,6 +523,35 @@ pub fn inline_diff_styled(before: &str, after: &str, palette: &Palette) -> slint
         .unwrap_or_else(|_| slint::StyledText::from_plain_text(after))
 }
 
+/// Accessible plain-text transcript of the word diff between `before` and `after`,
+/// naming removed and added runs for screen readers (`InlineDiff.plain-text`).
+pub fn inline_diff_transcript(before: &str, after: &str) -> String {
+    let mut parts = Vec::new();
+    for token in word_diff(before, after) {
+        match token {
+            DiffToken::Equal(text) => {
+                let t = text.trim();
+                if !t.is_empty() {
+                    parts.push(t.to_owned());
+                }
+            }
+            DiffToken::Removed(text) => {
+                let t = text.trim();
+                if !t.is_empty() {
+                    parts.push(format!("Removed: {t}"));
+                }
+            }
+            DiffToken::Added(text) => {
+                let t = text.trim();
+                if !t.is_empty() {
+                    parts.push(format!("Added: {t}"));
+                }
+            }
+        }
+    }
+    parts.join(". ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -649,5 +678,9 @@ mod tests {
             &crate::tokens::DARK,
         );
         assert_ne!(rendered, slint::StyledText::default());
+        assert_eq!(
+            inline_diff_transcript("The old pilot watched.", "Teodor Hale watched."),
+            "Removed: The old pilot. Added: Teodor Hale. watched."
+        );
     }
 }

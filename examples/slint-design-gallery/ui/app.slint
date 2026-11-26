@@ -48,6 +48,7 @@ export component GalleryWindow inherits WorkspaceShell {
     ];
 
     in property <styled-text> styled-diff;
+    in property <string> styled-diff-transcript;
     in-out property <bool> popover-open: false;
     in-out property <string> seg-mode: "map";
     in-out property <string> scope-mode: "reader";
@@ -416,7 +417,7 @@ export component GalleryWindow inherits WorkspaceShell {
                         InlineDiff {
                             use-styled: true;
                             styled: root.styled-diff;
-                            plain-text: "Word diff between old pilot and Teodor Hale";
+                            plain-text: root.styled-diff-transcript;
                         }
                     }
                     VerticalLayout {

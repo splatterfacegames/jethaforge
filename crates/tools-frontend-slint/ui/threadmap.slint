@@ -922,10 +922,10 @@ export component ThreadGrid inherits Rectangle {
             self.selected = self.cell.ids.length > 0 ? self.cell.ids[0] : "";
             self.selected-changed(self.selected);
         }
-        // Said: the row, the thread, and what is there. Every word of it is the app's.
+        // Said: the row, the thread, and what is there (including offstage stretches).
         self.spoken = (self.selected-row < self.columns.length ? self.columns[self.selected-row] : "") + ", "
             + (self.thread-index < self.threads.length ? self.threads[self.thread-index].label : "")
-            + (self.cell.label != "" ? ". " + self.cell.label : "");
+            + (self.cell.label != "" ? ". " + self.cell.label : self.cell.offstage ? ". offstage" : "");
         // Keep the cell in view.
         if (self.selected-row * self.row-height + flick.content-y < 0px) { flick.content-y = -self.selected-row * self.row-height; }
         if ((self.selected-row + 1) * self.row-height + flick.content-y > flick.height) { flick.content-y = flick.height - (self.selected-row + 1) * self.row-height; }

@@ -103,6 +103,8 @@ export component NavBar inherits Rectangle {
     callback selected(id: string);
 
     private property <int> active-index: 0;
+    private property <int> focus-index: -1;
+    private property <int> focus-serial: 0;
     height: 28px;
     horizontal-stretch: 0;
     min-width: row.preferred-width;
@@ -111,12 +113,16 @@ export component NavBar inherits Rectangle {
     accessible-role: tab-list;
     accessible-label: self.label;
 
-    function pick(index: int) {
+    function pick(index: int, move-focus: bool) {
         if (self.items.length == 0) { return; }
         let clamped = mod(index + self.items.length, self.items.length);
         self.active-index = clamped;
         self.active = self.items[clamped].id;
         self.selected(self.active);
+        if (move-focus) {
+            self.focus-index = clamped;
+            self.focus-serial += 1;
+        }
     }
 
     row := HorizontalLayout {
@@ -125,6 +131,8 @@ export component NavBar inherits Rectangle {
         cross-axis-alignment: center;
         for item[index] in root.items: tab := Rectangle {
             property <bool> is-active: item.id == root.active;
+            property <int> serial: root.focus-serial;
+            changed serial => { if (root.focus-index == index) { t-focus.focus(); } }
             init => { if (self.is-active) { root.active-index = index; } }
             changed is-active => { if (self.is-active) { root.active-index = index; } }
             height: 28px;
@@ -139,23 +147,23 @@ export component NavBar inherits Rectangle {
             accessible-role: AccessibleRole.tab;
             accessible-label: item.badge != "" ? item.label + ", " + item.badge : item.label;
             accessible-item-selected: self.is-active;
-            accessible-action-default => { root.pick(index); }
+            accessible-action-default => { root.pick(index, false); }
             forward-focus: t-focus;
 
             t-focus := ButtonFocus {
-                activated => { root.pick(index); }
+                activated => { root.pick(index, false); }
                 key-pressed(event) => {
-                    if (event.text == Key.RightArrow) { root.pick(index + 1); return accept; }
-                    if (event.text == Key.LeftArrow) { root.pick(index - 1); return accept; }
-                    if (event.text == Key.Home) { root.pick(0); return accept; }
-                    if (event.text == Key.End) { root.pick(root.items.length - 1); return accept; }
-                    if (event.text == " " || event.text == Key.Return) { root.pick(index); return accept; }
+                    if (event.text == Key.RightArrow) { root.pick(index + 1, true); return accept; }
+                    if (event.text == Key.LeftArrow) { root.pick(index - 1, true); return accept; }
+                    if (event.text == Key.Home) { root.pick(0, true); return accept; }
+                    if (event.text == Key.End) { root.pick(root.items.length - 1, true); return accept; }
+                    if (event.text == " " || event.text == Key.Return) { root.pick(index, false); return accept; }
                     reject
                 }
             }
             t-touch := TouchArea {
                 mouse-cursor: pointer;
-                clicked => { root.pick(index); }
+                clicked => { t-focus.focus(); root.pick(index, false); }
             }
             inner := HorizontalLayout {
                 padding-left: 10px;
@@ -202,6 +210,8 @@ export component SegmentedControl inherits Rectangle {
     in property <bool> compact: false;
     callback changed(value: string);
 
+    private property <int> focus-index: -1;
+    private property <int> focus-serial: 0;
     height: self.compact ? 26px : 28px;
     horizontal-stretch: 0;
     min-width: row.preferred-width;
@@ -214,11 +224,15 @@ export component SegmentedControl inherits Rectangle {
     accessible-role: tab-list;
     accessible-label: self.label;
 
-    function select-index(index: int) {
+    function select-index(index: int, move-focus: bool) {
         if (self.options.length == 0) { return; }
         let i = mod(index + self.options.length, self.options.length);
         self.value = self.options[i].id;
         self.changed(self.value);
+        if (move-focus) {
+            self.focus-index = i;
+            self.focus-serial += 1;
+        }
     }
 
     row := HorizontalLayout {
@@ -226,6 +240,8 @@ export component SegmentedControl inherits Rectangle {
         spacing: 2px;
         for opt[index] in root.options: seg := Rectangle {
             property <bool> active: opt.id == root.value;
+            property <int> serial: root.focus-serial;
+            changed serial => { if (root.focus-index == index) { seg-focus.focus(); } }
             min-width: seg-layout.preferred-width;
             preferred-width: seg-layout.preferred-width;
             border-radius: Theme.radius-sm;
@@ -237,23 +253,23 @@ export component SegmentedControl inherits Rectangle {
             accessible-role: AccessibleRole.tab;
             accessible-label: opt.label;
             accessible-item-selected: self.active;
-            accessible-action-default => { root.select-index(index); }
+            accessible-action-default => { root.select-index(index, false); }
             forward-focus: seg-focus;
 
             seg-focus := ButtonFocus {
-                activated => { root.select-index(index); }
+                activated => { root.select-index(index, false); }
                 key-pressed(event) => {
-                    if (event.text == Key.RightArrow) { root.select-index(index + 1); return accept; }
-                    if (event.text == Key.LeftArrow) { root.select-index(index - 1); return accept; }
-                    if (event.text == Key.Home) { root.select-index(0); return accept; }
-                    if (event.text == Key.End) { root.select-index(root.options.length - 1); return accept; }
-                    if (event.text == " " || event.text == Key.Return) { root.select-index(index); return accept; }
+                    if (event.text == Key.RightArrow) { root.select-index(index + 1, true); return accept; }
+                    if (event.text == Key.LeftArrow) { root.select-index(index - 1, true); return accept; }
+                    if (event.text == Key.Home) { root.select-index(0, true); return accept; }
+                    if (event.text == Key.End) { root.select-index(root.options.length - 1, true); return accept; }
+                    if (event.text == " " || event.text == Key.Return) { root.select-index(index, false); return accept; }
                     reject
                 }
             }
             seg-touch := TouchArea {
                 mouse-cursor: pointer;
-                clicked => { root.select-index(index); }
+                clicked => { seg-focus.focus(); root.select-index(index, false); }
             }
             seg-layout := HorizontalLayout {
                 padding-left: root.compact ? 8px : 10px;

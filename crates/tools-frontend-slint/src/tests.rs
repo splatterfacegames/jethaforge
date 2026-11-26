@@ -2700,12 +2700,22 @@ fn the_grid_follows_a_selection_made_elsewhere_and_a_click() {
         (1, "mara", "m-2")
     );
     assert!(window.get_grid_focused());
-    // Offstage spans appear in ThreadGrid accessibility labels for empty cells.
+    // Offstage spans appear in ThreadGrid accessibility labels AND live announcement on navigation.
     assert!(
         ElementHandle::find_by_accessible_label(&window, "1, The tide clock. offstage")
             .next()
             .is_some(),
         "offstage span cell exposes offstage label"
+    );
+    window.invoke_focus_grid();
+    settle();
+    // From (row 1, thread 1), Home -> row 0, Right -> thread 2 (The tide clock, offstage at ch 1).
+    press(&window, Key::Home);
+    press(&window, Key::RightArrow);
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "1, The tide clock. offstage")
+            .any(|el| el.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Text)),
+        "live announcement includes offstage status when navigating into an offstage cell"
     );
 }
 
@@ -2803,6 +2813,81 @@ fn design_system_navigation_chips_collapsible_and_path_field() {
         .invoke_accessible_default_action();
     settle();
     assert_eq!(window.get_browse_count(), 1);
+
+    // InlineDiff exposes individual removed/added spans to screen readers.
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Removed: old")
+            .next()
+            .is_some(),
+        "InlineDiff exposes removed span text and kind"
+    );
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Added: new")
+            .next()
+            .is_some(),
+        "InlineDiff exposes added span text and kind"
+    );
+
+    // NavBar consecutive Right Arrow presses advance focus & active tab past the first hop.
+    let desk_tab = ElementHandle::find_by_accessible_label(&window, "Desk")
+        .next()
+        .expect("Desk tab");
+    let (origin, size) = (desk_tab.absolute_position(), desk_tab.size());
+    let click_pos =
+        slint::LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
+    window.window().dispatch_event(WindowEvent::PointerMoved {
+        position: click_pos,
+    });
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position: click_pos,
+        button: slint::platform::PointerEventButton::Left,
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position: click_pos,
+            button: slint::platform::PointerEventButton::Left,
+        });
+    settle();
+    assert_eq!(window.get_current_nav(), "desk");
+    press(&window, Key::RightArrow);
+    assert_eq!(window.get_current_nav(), "lines");
+    press(&window, Key::RightArrow);
+    assert_eq!(window.get_current_nav(), "canon");
+    // Enter activates the newly focused tab rather than reverting to Desk.
+    press(&window, Key::Return);
+    assert_eq!(window.get_current_nav(), "canon");
+
+    // SegmentedControl consecutive Right Arrow presses move focus & wrap cleanly.
+    let map_seg = ElementHandle::find_by_accessible_label(&window, "Map")
+        .next()
+        .expect("Map segment");
+    let (m_orig, m_size) = (map_seg.absolute_position(), map_seg.size());
+    let m_pos = slint::LogicalPosition::new(
+        m_orig.x + m_size.width / 2.0,
+        m_orig.y + m_size.height / 2.0,
+    );
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved { position: m_pos });
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position: m_pos,
+        button: slint::platform::PointerEventButton::Left,
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position: m_pos,
+            button: slint::platform::PointerEventButton::Left,
+        });
+    settle();
+    assert_eq!(window.get_seg_value(), "map");
+    press(&window, Key::RightArrow);
+    assert_eq!(window.get_seg_value(), "grid");
+    press(&window, Key::Return);
+    assert_eq!(window.get_seg_value(), "grid");
+    press(&window, Key::RightArrow);
+    assert_eq!(window.get_seg_value(), "map");
 }
 
 #[test]
