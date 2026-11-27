@@ -25,11 +25,11 @@ use super::math2d::{
 };
 use super::pick::{MeshScene, pick_path};
 use super::render::{
-    ExternalMesh, ExternalPath2D, Frame3D, Renderer2D, Renderer3D, Scene2D, Target,
+    BACKGROUND, ExternalMesh, ExternalPath2D, Frame3D, Renderer2D, Renderer3D, Scene2D, Target,
 };
 use super::types::{
     Bounds2D, Camera2D, CameraMode, MeshDescriptor, MeshTransform, PathDescriptor, Pick2D, Pick3D,
-    Point2D, Size2D,
+    Point2D, Ray, Size2D,
 };
 use crate::gpu::GpuContext;
 
@@ -60,6 +60,18 @@ pub struct Pointer2D {
     pub point: Point2D,
     pub screen: Point2D,
     pub hit: Option<Pick2D>,
+    pub modifiers: Modifiers,
+}
+
+/// A pointer event in a 3D viewport, with its screen position and world-space ray.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pointer3D {
+    pub kind: PointerKind,
+    pub button: PointerButton,
+    /// Logical pixel coordinates relative to the viewport's top-left corner.
+    pub screen: Vec2,
+    /// World-space ray through `screen` from the current camera.
+    pub ray: Ray,
     pub modifiers: Modifiers,
 }
 
@@ -352,10 +364,12 @@ impl ViewportHost {
     /// Registers the 3D viewport `id` (the Slint `Viewport3D { viewport-id }`).
     pub fn add_3d(&self, id: &str) -> Viewport3D {
         let renderer = Renderer3D::new(&self.state.borrow().gpu);
+        let mut camera = OrbitCamera::new(CameraMode::Perspective);
+        camera.set_viewport(640.0, 360.0);
         let state = State3D {
             scene: MeshScene::new(),
             meshes: Vec::new(),
-            camera: OrbitCamera::new(CameraMode::Perspective),
+            camera,
             grid: true,
             axes: true,
             units: None,
@@ -795,6 +809,18 @@ impl Viewport2D {
         self.redraw();
     }
 
+    /// Sets the clear color (sRGB-encoded RGBA) for the 2D viewport background.
+    pub fn set_background(&self, rgba: [f32; 4]) {
+        self.with(|state| state.renderer.set_background(rgba));
+        self.redraw();
+    }
+
+    /// Returns the current clear color (sRGB-encoded RGBA) of the 2D viewport.
+    pub fn background(&self) -> [f32; 4] {
+        self.with(|state| state.renderer.background())
+            .unwrap_or(BACKGROUND)
+    }
+
     fn apply_camera(&self, camera: Camera2D) {
         if validate_camera_2d(&camera).is_err() {
             return;
@@ -1029,12 +1055,14 @@ impl Viewport2D {
 // ---- 3D ---------------------------------------------------------------------
 
 type Handler<T> = RefCell<Option<Box<dyn Fn(&T)>>>;
+type PointerIntercept3D = RefCell<Option<Rc<dyn Fn(&Pointer3D) -> bool>>>;
 
 #[derive(Default)]
 struct Callbacks3D {
     pick: Handler<Option<Pick3D>>,
     error: Handler<String>,
     transform: Handler<Transform3D>,
+    pointer: PointerIntercept3D,
 }
 
 /// A 3D viewport (`Viewport3D` props and `Viewport3DController`).
@@ -1136,6 +1164,43 @@ impl Viewport3D {
         self.redraw();
     }
 
+    /// Sets the clear color (sRGB-encoded RGBA) for the 3D viewport background.
+    pub fn set_background(&self, rgba: [f32; 4]) {
+        self.with(|state| state.renderer.set_background(rgba));
+        self.redraw();
+    }
+
+    /// Returns the current clear color (sRGB-encoded RGBA) of the 3D viewport.
+    pub fn background(&self) -> [f32; 4] {
+        self.with(|state| state.renderer.background())
+            .unwrap_or(BACKGROUND)
+    }
+
+    /// Moves the camera immediately to `position` looking at `target`
+    /// (for instant Front/Back/Left/Right/Top camera presets).
+    pub fn set_camera_view(&self, position: [f32; 3], target: [f32; 3]) {
+        self.with(|state| {
+            state.camera.set_view(
+                glam::Vec3::from_array(position),
+                glam::Vec3::from_array(target),
+            );
+            state.settle.stop();
+        });
+        self.redraw();
+    }
+
+    /// Sets the orbit camera's spherical parameters directly, cancelling any
+    /// in-progress damped motion.
+    pub fn set_orbit(&self, yaw: f32, pitch: f32, distance: f32, target: [f32; 3]) {
+        self.with(|state| {
+            state
+                .camera
+                .set_orbit(yaw, pitch, distance, glam::Vec3::from_array(target));
+            state.settle.stop();
+        });
+        self.redraw();
+    }
+
     pub fn fit_all(&self) {
         self.with(|state| state.camera.fit_all(&state.scene));
         self.redraw();
@@ -1148,6 +1213,14 @@ impl Viewport3D {
 
     pub fn camera(&self) -> Option<OrbitCamera> {
         self.with(|state| state.camera.clone())
+    }
+
+    /// Intercepts pointer events before the orbit camera consumes them.
+    /// Return `true` to consume the event (e.g. grabbing or pinning live
+    /// cloth), or `false` to fall through to normal orbit/pan/dolly/pick.
+    pub fn on_pointer(&self, f: impl Fn(&Pointer3D) -> bool + 'static) {
+        *self.callbacks.pointer.borrow_mut() = Some(Rc::new(f));
+        self.register();
     }
 
     pub fn on_pick(&self, f: impl Fn(&Option<Pick3D>) + 'static) {
@@ -1329,11 +1402,35 @@ impl Viewport3D {
                 _ => {}
             },
             ViewportEvent::Pointer {
-                kind, button, x, y, ..
+                kind,
+                button,
+                x,
+                y,
+                modifiers,
+                ..
             } => {
                 let point = Vec2::new(x as f32, y as f32);
                 if self.gizmo_pointer(kind, button, point) {
                     return;
+                }
+                let intercept = self.callbacks.pointer.borrow().clone();
+                if let Some(callback) = intercept {
+                    let pointer = self
+                        .with(|state| {
+                            state.gesture.is_none().then(|| Pointer3D {
+                                kind,
+                                button,
+                                screen: point,
+                                ray: state.camera.screen_ray(point),
+                                modifiers,
+                            })
+                        })
+                        .flatten();
+                    if let Some(pointer) = pointer
+                        && callback(&pointer)
+                    {
+                        return;
+                    }
                 }
                 match kind {
                     PointerKind::Down => {

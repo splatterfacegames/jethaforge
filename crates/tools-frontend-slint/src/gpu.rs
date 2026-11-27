@@ -160,9 +160,10 @@ impl GpuContext {
         if let Some(shortfall) = Self::shortfall(&adapter, options.required_features, &limits) {
             return Err(shortfall);
         }
+        let optional_features = adapter.features() & wgpu::Features::POLYGON_MODE_LINE;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: options.label,
-            required_features: options.required_features,
+            required_features: options.required_features | optional_features,
             required_limits: limits,
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
             memory_hints: wgpu::MemoryHints::Performance,

@@ -390,6 +390,41 @@ impl OrbitCamera {
         self.fit_bounds(&scene.bounds(true))
     }
 
+    /// Moves the camera immediately to `eye` looking at `target`, cancelling
+    /// any pending damped motion.
+    pub fn set_view(&mut self, eye: Vec3, target: Vec3) {
+        if !(eye.is_finite() && target.is_finite()) {
+            return;
+        }
+        let offset = eye - target;
+        let distance = offset.length();
+        let (yaw, pitch) = if distance == 0.0 {
+            (0.0, MAX_PITCH)
+        } else {
+            (
+                offset.x.atan2(offset.z),
+                (offset.y / distance).clamp(-1.0, 1.0).asin(),
+            )
+        };
+        self.set_orbit(yaw, pitch, distance, target);
+    }
+
+    /// Sets orbit parameters directly, cancelling any pending damped motion.
+    pub fn set_orbit(&mut self, yaw: f32, pitch: f32, distance: f32, target: Vec3) {
+        if !(yaw.is_finite() && pitch.is_finite() && distance.is_finite() && target.is_finite()) {
+            return;
+        }
+        self.target = target;
+        self.distance = distance.max(0.0);
+        self.yaw = yaw;
+        self.pitch = pitch.clamp(-MAX_PITCH, MAX_PITCH);
+        if self.mode == CameraMode::Orthographic && self.distance > 0.0 {
+            self.ortho_height = 2.0 * self.distance * self.tan_half_fov();
+            self.ortho_zoom = 1.0;
+        }
+        self.pending = NO_PENDING;
+    }
+
     /// Switches projection keeping the apparent size at the target
     /// (`setCamera`). Pending motion is dropped, as the controls are
     /// recreated there.
@@ -805,5 +840,54 @@ mod tests {
         assert_eq!(camera.ortho_zoom, 1.0);
         camera.set_mode(CameraMode::Perspective);
         assert!(close(camera.distance, 8.0 * 0.95, 1e-4));
+    }
+
+    #[test]
+    fn set_view_and_set_orbit_cover_cardinal_presets_and_cancel_damping() {
+        let mut camera = OrbitCamera::new(CameraMode::Perspective);
+        camera.set_viewport(400.0, 200.0);
+        camera.orbit(40.0, 20.0);
+        assert!(camera.is_settling());
+
+        let target = Vec3::new(0.0, 1.0, 0.0);
+        // Front (+Z looking -Z)
+        camera.set_view(target + Vec3::new(0.0, 0.0, 3.0), target);
+        assert!(!camera.is_settling());
+        assert!(camera.eye().abs_diff_eq(Vec3::new(0.0, 1.0, 3.0), 1e-5));
+        assert!(camera.forward().abs_diff_eq(Vec3::NEG_Z, 1e-5));
+        assert_eq!(camera.viewport, Vec2::new(400.0, 200.0));
+
+        // Back (-Z looking +Z)
+        camera.set_view(target + Vec3::new(0.0, 0.0, -3.0), target);
+        assert!(camera.eye().abs_diff_eq(Vec3::new(0.0, 1.0, -3.0), 1e-5));
+        assert!(camera.forward().abs_diff_eq(Vec3::Z, 1e-5));
+
+        // Right (+X looking -X) and Left (-X looking +X)
+        camera.set_view(target + Vec3::new(3.0, 0.0, 0.0), target);
+        assert!(camera.eye().abs_diff_eq(Vec3::new(3.0, 1.0, 0.0), 1e-5));
+        assert!(camera.forward().abs_diff_eq(Vec3::NEG_X, 1e-5));
+        camera.set_view(target + Vec3::new(-3.0, 0.0, 0.0), target);
+        assert!(camera.eye().abs_diff_eq(Vec3::new(-3.0, 1.0, 0.0), 1e-5));
+        assert!(camera.forward().abs_diff_eq(Vec3::X, 1e-5));
+
+        // Top (+Y looking -Y): stays finite and well-conditioned near the pole.
+        camera.set_view(target + Vec3::new(0.0, 3.0, 0.0), target);
+        assert!(camera.eye().abs_diff_eq(Vec3::new(0.0, 4.0, 0.0), 1e-4));
+        assert!(camera.forward().abs_diff_eq(Vec3::NEG_Y, 1e-4));
+        assert!(camera.view_projection().is_finite());
+
+        // Direct set_orbit + orthographic height update + non-finite guard.
+        camera.set_mode(CameraMode::Orthographic);
+        camera.set_orbit(FRAC_PI_2, 0.0, 5.0, Vec3::ZERO);
+        assert!(camera.eye().abs_diff_eq(Vec3::new(5.0, 0.0, 0.0), 1e-5));
+        assert!(close(
+            camera.ortho_height,
+            2.0 * 5.0 * 22.5f32.to_radians().tan(),
+            1e-5
+        ));
+        let before = camera.clone();
+        camera.set_view(Vec3::NAN, Vec3::ZERO);
+        camera.set_orbit(f32::INFINITY, 0.0, 5.0, Vec3::ZERO);
+        assert_eq!(camera, before);
     }
 }

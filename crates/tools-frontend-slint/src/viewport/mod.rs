@@ -18,11 +18,16 @@ pub mod triangulate;
 pub mod types;
 
 pub use camera3d::{CLICK_SLOP_PX, OrbitCamera, WheelDeltaMode};
+pub use controller::{
+    Drag2D, DragPhase, Modifiers, Pointer2D, Pointer3D, PointerButton, PointerKind, Tool2D,
+    Viewport2D, Viewport3D, ViewportEvent, ViewportHost,
+};
 pub use math2d::{
     DEFAULT_FIT_PADDING, DRAG_THRESHOLD_PX, Grid2D, PICK_RADIUS_PX, fit_bounds_2d, grid_2d, pan_2d,
     path_bounds, pick_tolerance, resize_keep_center, screen_to_world, validate_camera_2d,
     validate_paths, wheel_zoom_2d, world_to_screen, zoom_at,
 };
 pub use pick::{Aabb, MeshScene, Sphere, intersect_triangle, pick_path, validate_mesh};
+pub use render::{BACKGROUND, ExternalMesh, ExternalPath2D};
 pub use triangulate::{earcut, triangulate_path, triangulate_shape};
 pub use types::*;

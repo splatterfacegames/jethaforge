@@ -331,3 +331,183 @@ fn the_gizmo_moves_its_target_and_reports_the_drag() {
     assert_eq!(view.camera().unwrap().eye(), camera.eye());
     host.flush();
 }
+
+#[test]
+fn pointer_intercept_consumes_or_falls_through_before_orbit_and_pick() {
+    let Some((host, _)) = host() else { return };
+    let view = host.add_3d("model");
+    view.set_meshes(vec![cube("box")]);
+    host.handle(ViewportEvent::Resized {
+        id: "model".into(),
+        width: 320.0,
+        height: 240.0,
+    });
+
+    let picks = Rc::new(RefCell::new(Vec::new()));
+    let pick_log = picks.clone();
+    view.on_pick(move |hit| {
+        pick_log
+            .borrow_mut()
+            .push(hit.as_ref().map(|hit| hit.entity_id.clone()));
+    });
+
+    // Intercept left-button interactions that start in the left half (x < 160),
+    // simulating a live cloth grab while letting right-drag pan and misses fall through.
+    let grabbing = Rc::new(Cell::new(false));
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let grabbing_cb = grabbing.clone();
+    let seen_cb = seen.clone();
+    view.on_pointer(move |ev| {
+        seen_cb.borrow_mut().push(ev.clone());
+        match ev.kind {
+            PointerKind::Down if ev.button == PointerButton::Left && ev.screen.x < 160.0 => {
+                grabbing_cb.set(true);
+                true
+            }
+            PointerKind::Move if grabbing_cb.get() => true,
+            PointerKind::Up | PointerKind::Cancel if grabbing_cb.get() => {
+                grabbing_cb.set(false);
+                true
+            }
+            _ => false,
+        }
+    });
+
+    // 1. Consumed left-drag on the left half: camera does NOT orbit and on_pick does NOT fire.
+    let eye_before = view.camera().unwrap().eye();
+    let expected_ray = view.camera().unwrap().screen_ray(Vec2::new(100.0, 120.0));
+    host.handle(ViewportEvent::pointer("model", 0, 0, 100.0, 120.0, 1));
+    host.handle(ViewportEvent::pointer("model", 1, 0, 145.0, 120.0, 1));
+    host.handle(ViewportEvent::pointer("model", 2, 0, 145.0, 120.0, 1));
+    assert_eq!(view.camera().unwrap().eye(), eye_before);
+    assert!(picks.borrow().is_empty());
+    {
+        let log = seen.borrow();
+        assert_eq!(log.len(), 3);
+        assert_eq!(log[0].kind, PointerKind::Down);
+        assert_eq!(log[0].button, PointerButton::Left);
+        assert!(log[0].modifiers.shift);
+        assert!(log[0].ray.origin.abs_diff_eq(expected_ray.origin, 1e-5));
+        assert!(
+            log[0]
+                .ray
+                .direction
+                .abs_diff_eq(expected_ray.direction, 1e-5)
+        );
+        assert_eq!(log[1].kind, PointerKind::Move);
+        assert_eq!(log[2].kind, PointerKind::Up);
+    }
+
+    // 2. Consumed click on left half does NOT trigger on_pick.
+    host.handle(pointer("model", 0, 0, 150.0, 120.0));
+    host.handle(pointer("model", 2, 0, 150.0, 120.0));
+    assert!(picks.borrow().is_empty());
+
+    // 3. Unconsumed click on right half (x >= 160) falls through to on_pick.
+    host.handle(pointer("model", 0, 0, 160.0, 120.0));
+    host.handle(pointer("model", 2, 0, 160.0, 120.0));
+    assert_eq!(*picks.borrow(), [Some("box".to_owned())]);
+
+    // 4. Unconsumed left-drag on right half falls through to OrbitCamera.
+    host.handle(pointer("model", 0, 0, 200.0, 120.0));
+    host.handle(pointer("model", 1, 0, 260.0, 120.0));
+    host.handle(pointer("model", 2, 0, 260.0, 120.0));
+    assert!(view.camera().unwrap().eye().distance(eye_before) > 0.1);
+
+    // 5. Right-drag pan starting in the left half falls through (even though
+    // Slint reports button=Left on Move events).
+    let target_before = view.camera().unwrap().target;
+    host.handle(pointer("model", 0, 2, 80.0, 120.0));
+    host.handle(pointer("model", 1, 0, 120.0, 140.0));
+    host.handle(pointer("model", 2, 2, 120.0, 140.0));
+    assert!(view.camera().unwrap().target.distance(target_before) > 1e-3);
+}
+
+#[test]
+fn camera_view_presets_and_orbit_setter_snap_immediately() {
+    let Some((host, _)) = host() else { return };
+    let view = host.add_3d("model");
+    host.handle(ViewportEvent::Resized {
+        id: "model".into(),
+        width: 320.0,
+        height: 240.0,
+    });
+    // Start a damped orbit, then snap to Front preset.
+    host.handle(pointer("model", 0, 0, 100.0, 100.0));
+    host.handle(pointer("model", 1, 0, 180.0, 100.0));
+    host.handle(pointer("model", 2, 0, 180.0, 100.0));
+    assert!(view.camera().unwrap().is_settling());
+
+    view.set_camera_view([0.0, 1.0, 4.0], [0.0, 1.0, 0.0]);
+    let cam = view.camera().unwrap();
+    assert!(!cam.is_settling());
+    assert!(cam.eye().abs_diff_eq(glam::Vec3::new(0.0, 1.0, 4.0), 1e-5));
+    assert_eq!(cam.target, glam::Vec3::new(0.0, 1.0, 0.0));
+
+    // Top preset
+    view.set_camera_view([0.0, 5.0, 0.0], [0.0, 1.0, 0.0]);
+    let top = view.camera().unwrap();
+    assert!(top.eye().abs_diff_eq(glam::Vec3::new(0.0, 5.0, 0.0), 1e-4));
+    assert!(top.forward().abs_diff_eq(glam::Vec3::NEG_Y, 1e-4));
+
+    // Direct set_orbit preset
+    view.set_orbit(std::f32::consts::FRAC_PI_2, 0.0, 3.0, [0.0, 0.5, 0.0]);
+    let right = view.camera().unwrap();
+    assert!(
+        right
+            .eye()
+            .abs_diff_eq(glam::Vec3::new(3.0, 0.5, 0.0), 1e-5)
+    );
+}
+
+#[test]
+fn background_color_updates_both_2d_and_3d_viewports() {
+    let Some((host, _)) = host() else { return };
+    let v2 = host.add_2d("plan");
+    let v3 = host.add_3d("model");
+    v2.set_grid(false, None, None);
+    v3.set_helpers(false, false);
+    host.handle(ViewportEvent::Resized {
+        id: "plan".into(),
+        width: 64.0,
+        height: 64.0,
+    });
+    host.handle(ViewportEvent::Resized {
+        id: "model".into(),
+        width: 64.0,
+        height: 64.0,
+    });
+
+    let light = [0.94, 0.96, 0.98, 1.0];
+    assert_eq!(v2.background(), crate::viewport::BACKGROUND);
+    assert_eq!(v3.background(), crate::viewport::BACKGROUND);
+    v2.set_background(light);
+    v3.set_background(light);
+    assert_eq!(v2.background(), light);
+    assert_eq!(v3.background(), light);
+    host.flush();
+
+    let gpu = host.gpu();
+    let expected = [
+        (light[0] * 255.0).round() as u8,
+        (light[1] * 255.0).round() as u8,
+        (light[2] * 255.0).round() as u8,
+    ];
+    for id in ["plan", "model"] {
+        let pixels = host
+            .state
+            .borrow()
+            .slots
+            .get(id)
+            .unwrap()
+            .target
+            .as_ref()
+            .unwrap()
+            .read_pixels(&gpu);
+        let px = [pixels[0], pixels[1], pixels[2]];
+        assert!(
+            (0..3).all(|c| px[c].abs_diff(expected[c]) <= 2),
+            "{id}: expected {expected:?}, got {px:?}"
+        );
+    }
+}

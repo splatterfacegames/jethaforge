@@ -167,6 +167,7 @@ impl Target {
         &'a self,
         encoder: &'a mut wgpu::CommandEncoder,
         depth: bool,
+        background: [f32; 4],
     ) -> wgpu::RenderPass<'a> {
         encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("viewport"),
@@ -176,10 +177,10 @@ impl Target {
                 resolve_target: Some(&self.view),
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: BACKGROUND[0] as f64,
-                        g: BACKGROUND[1] as f64,
-                        b: BACKGROUND[2] as f64,
-                        a: 1.0,
+                        r: f64::from(background[0].clamp(0.0, 1.0)),
+                        g: f64::from(background[1].clamp(0.0, 1.0)),
+                        b: f64::from(background[2].clamp(0.0, 1.0)),
+                        a: f64::from(background[3].clamp(0.0, 1.0)),
                     }),
                     store: wgpu::StoreOp::Discard,
                 },
@@ -336,6 +337,7 @@ struct PipelineSpec<'a> {
     fragment: &'a str,
     buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
     topology: wgpu::PrimitiveTopology,
+    polygon_mode: wgpu::PolygonMode,
     depth: Option<bool>,
     /// Draw over everything (gizmos): the depth test always passes.
     always: bool,
@@ -353,6 +355,7 @@ fn pipeline(device: &wgpu::Device, spec: PipelineSpec<'_>) -> wgpu::RenderPipeli
         },
         primitive: wgpu::PrimitiveState {
             topology: spec.topology,
+            polygon_mode: spec.polygon_mode,
             cull_mode: None,
             ..Default::default()
         },
@@ -481,6 +484,7 @@ pub struct Renderer2D {
     view_group: wgpu::BindGroup,
     draw_layout: wgpu::BindGroupLayout,
     paths: Vec<PathGeometry>,
+    background: [f32; 4],
 }
 
 impl Renderer2D {
@@ -525,6 +529,7 @@ impl Renderer2D {
             fragment,
             buffers,
             topology,
+            polygon_mode: wgpu::PolygonMode::Fill,
             depth: None,
             always: false,
         };
@@ -584,7 +589,20 @@ impl Renderer2D {
             view_group,
             draw_layout,
             paths: Vec::new(),
+            background: BACKGROUND,
         }
+    }
+
+    /// Sets the clear color (sRGB-encoded RGBA) used for the viewport background.
+    pub fn set_background(&mut self, rgba: [f32; 4]) {
+        if rgba.iter().all(|c| c.is_finite()) {
+            self.background = rgba;
+        }
+    }
+
+    /// Returns the current clear color (sRGB-encoded RGBA).
+    pub fn background(&self) -> [f32; 4] {
+        self.background
     }
 
     /// Rebuilds the GPU geometry of the paths. Call when they change; camera
@@ -849,7 +867,7 @@ impl Renderer2D {
             label: Some("viewport 2d"),
         });
         {
-            let mut pass = target.pass(&mut encoder, false);
+            let mut pass = target.pass(&mut encoder, false, self.background);
             pass.set_bind_group(0, &self.view_group, &[]);
             if let Some(buffer) = &screen_buffer {
                 pass.set_pipeline(&self.segments);
@@ -930,6 +948,7 @@ struct Draw3DUniform {
     emissive: [f32; 4],
     flags: [f32; 4],
     extra: [u32; 4],
+    extra2: [u32; 4],
 }
 
 /// A mesh drawn straight from the app's GPU buffers, never copied to the CPU.
@@ -1014,6 +1033,11 @@ pub struct ExternalMesh {
     pub vertex_count: u32,
     pub generation: u64,
     pub normals: Option<(wgpu::Buffer, u64)>,
+    /// Optional per-vertex sRGB-encoded RGBA colors (`vec4<f32>`, 16-byte
+    /// stride) from a read-only storage buffer. When bound, replaces
+    /// `color.rgb` as the surface albedo (while multiplying alpha by
+    /// `color[3]`), and still receives lighting and `preview` tinting.
+    pub colors: Option<(wgpu::Buffer, u64)>,
     pub indices: Option<(wgpu::Buffer, wgpu::IndexFormat, u32)>,
     /// `TriangleList` (lit) or `LineList` (unlit).
     pub topology: wgpu::PrimitiveTopology,
@@ -1023,6 +1047,10 @@ pub struct ExternalMesh {
     /// Unconverged ("preview") results are desaturated and tinted so they
     /// look visibly different from final ones.
     pub preview: bool,
+    /// Renders `TriangleList` meshes in wireframe mode (using hardware
+    /// `PolygonMode::Line` when supported by the device, with graceful
+    /// fallback otherwise).
+    pub wireframe: bool,
 }
 
 impl ExternalMesh {
@@ -1041,12 +1069,27 @@ impl ExternalMesh {
             vertex_count,
             generation,
             normals: None,
+            colors: None,
             indices: None,
             topology: wgpu::PrimitiveTopology::TriangleList,
             color: hex(0x9daec1),
             transform: Mat4::IDENTITY,
             preview: false,
+            wireframe: false,
         }
+    }
+
+    /// Attaches per-vertex sRGB-encoded RGBA colors (`vec4<f32>`, 16-byte
+    /// stride) from a read-only storage buffer at byte `offset`.
+    pub fn with_colors(mut self, buffer: wgpu::Buffer, offset: u64) -> Self {
+        self.colors = Some((buffer, offset));
+        self
+    }
+
+    /// Enables or disables wireframe rendering for triangle meshes.
+    pub fn with_wireframe(mut self, wireframe: bool) -> Self {
+        self.wireframe = wireframe;
+        self
     }
 }
 
@@ -1060,8 +1103,14 @@ struct StorageRange {
     first: u32,
 }
 
-/// A cached external bind group is reused while these match.
-type StorageKey = (u64, StorageRange, StorageRange);
+/// A cached external bind group is reused while these match:
+/// `(generation, positions, normals, colors)`.
+type StorageKey = (
+    u64,
+    StorageRange,
+    Option<StorageRange>,
+    Option<StorageRange>,
+);
 
 impl StorageRange {
     fn new(
@@ -1178,10 +1227,13 @@ pub struct Renderer3D {
     external_lit: wgpu::RenderPipeline,
     external_translucent: wgpu::RenderPipeline,
     external_lines: wgpu::RenderPipeline,
+    external_wireframe: Option<wgpu::RenderPipeline>,
+    external_wireframe_translucent: Option<wgpu::RenderPipeline>,
     storage_layout: wgpu::BindGroupLayout,
     /// Storage bind groups by external mesh id, with their generation.
     storage_groups:
         std::cell::RefCell<std::collections::HashMap<String, (StorageKey, wgpu::BindGroup)>>,
+    background: [f32; 4],
 }
 
 /// A colour and the vertex range drawn with it.
@@ -1270,6 +1322,7 @@ impl Renderer3D {
             fragment: "mesh_fs",
             buffers: &buffers,
             topology,
+            polygon_mode: wgpu::PolygonMode::Fill,
             depth: Some(depth),
             always: false,
         };
@@ -1308,7 +1361,7 @@ impl Renderer3D {
         };
         let storage_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("external storage"),
-            entries: &[storage_entry(0), storage_entry(1)],
+            entries: &[storage_entry(0), storage_entry(1), storage_entry(2)],
         });
         let external_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("3d external"),
@@ -1327,6 +1380,7 @@ impl Renderer3D {
             fragment: "mesh_fs",
             buffers: &[],
             topology,
+            polygon_mode: wgpu::PolygonMode::Fill,
             depth: Some(depth),
             always: false,
         };
@@ -1346,6 +1400,35 @@ impl Renderer3D {
             device,
             external_spec("3d external lines", wgpu::PrimitiveTopology::LineList, true),
         );
+        let supports_polygon_line = device
+            .features()
+            .contains(wgpu::Features::POLYGON_MODE_LINE);
+        let external_wireframe = supports_polygon_line.then(|| {
+            pipeline(
+                device,
+                PipelineSpec {
+                    polygon_mode: wgpu::PolygonMode::Line,
+                    ..external_spec(
+                        "3d external wireframe",
+                        wgpu::PrimitiveTopology::TriangleList,
+                        true,
+                    )
+                },
+            )
+        });
+        let external_wireframe_translucent = supports_polygon_line.then(|| {
+            pipeline(
+                device,
+                PipelineSpec {
+                    polygon_mode: wgpu::PolygonMode::Line,
+                    ..external_spec(
+                        "3d external wireframe translucent",
+                        wgpu::PrimitiveTopology::TriangleList,
+                        false,
+                    )
+                },
+            )
+        });
         let camera_buffer = uniform_buffer(
             device,
             std::mem::size_of::<Camera3DUniform>() as u64,
@@ -1373,9 +1456,24 @@ impl Renderer3D {
             external_lit,
             external_translucent,
             external_lines,
+            external_wireframe,
+            external_wireframe_translucent,
             storage_layout,
             storage_groups: Default::default(),
+            background: BACKGROUND,
         }
+    }
+
+    /// Sets the clear color (sRGB-encoded RGBA) used for the viewport background.
+    pub fn set_background(&mut self, rgba: [f32; 4]) {
+        if rgba.iter().all(|c| c.is_finite()) {
+            self.background = rgba;
+        }
+    }
+
+    /// Returns the current clear color (sRGB-encoded RGBA).
+    pub fn background(&self) -> [f32; 4] {
+        self.background
     }
 
     /// Uploads the scene's meshes (positions widened to `vec4`, normals
@@ -1462,6 +1560,7 @@ impl Renderer3D {
             emissive: [0.0; 4],
             flags: [0.0; 4],
             extra: [0; 4],
+            extra2: [0; 4],
         };
         let mut draws: Vec<Draw<'_>> = Vec::new();
         let (_, runs) = helper_lines();
@@ -1493,6 +1592,7 @@ impl Renderer3D {
                     // z: alphaTest (cutout, still opaque-sorted).
                     flags: [1.0, 1.0, mesh.alpha_test, 0.0],
                     extra: [0; 4],
+                    extra2: [0; 4],
                 };
                 if mesh.wireframe {
                     if let Some((edges, count)) = &mesh.edges {
@@ -1536,7 +1636,6 @@ impl Renderer3D {
             cache.retain(|id, _| frame.external.iter().any(|external| external.id == *id));
             let limits = device.limits();
             for external in &frame.external {
-                let lit = external.topology != wgpu::PrimitiveTopology::LineList;
                 // Bind just the selected ranges, from an aligned base.
                 let positions = StorageRange::new(
                     &external.positions,
@@ -1546,25 +1645,36 @@ impl Renderer3D {
                 );
                 let normals = match &external.normals {
                     Some((buffer, offset)) => {
-                        StorageRange::new(buffer, *offset, external.vertex_count, &limits)
+                        StorageRange::new(buffer, *offset, external.vertex_count, &limits).map(Some)
                     }
-                    None => positions,
+                    None => Some(None),
                 };
-                let (Some(positions), Some(normals)) = (positions, normals) else {
+                let colors = match &external.colors {
+                    Some((buffer, offset)) => {
+                        StorageRange::new(buffer, *offset, external.vertex_count, &limits).map(Some)
+                    }
+                    None => Some(None),
+                };
+                let (Some(positions), Some(normals), Some(colors)) = (positions, normals, colors)
+                else {
                     eprintln!(
                         "external mesh {}: its range is empty, outside its buffer or larger than max_storage_buffer_binding_size",
                         external.id
                     );
                     continue;
                 };
-                let key = (external.generation, positions, normals);
+                let key = (external.generation, positions, normals, colors);
                 let group = match cache.get(&external.id) {
                     Some((cached, group)) if *cached == key => group.clone(),
                     _ => {
-                        let normal_buffer = external
-                            .normals
-                            .as_ref()
-                            .map_or(&external.positions, |(buffer, _)| buffer);
+                        let (normal_buffer, normal_range) = match (&external.normals, normals) {
+                            (Some((buffer, _)), Some(range)) => (buffer, range),
+                            _ => (&external.positions, positions),
+                        };
+                        let (color_buffer, color_range) = match (&external.colors, colors) {
+                            (Some((buffer, _)), Some(range)) => (buffer, range),
+                            _ => (&external.positions, positions),
+                        };
                         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                             label: Some("external mesh"),
                             layout: &self.storage_layout,
@@ -1575,7 +1685,11 @@ impl Renderer3D {
                                 },
                                 wgpu::BindGroupEntry {
                                     binding: 1,
-                                    resource: normals.binding(normal_buffer),
+                                    resource: normal_range.binding(normal_buffer),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 2,
+                                    resource: color_range.binding(color_buffer),
                                 },
                             ],
                         });
@@ -1583,6 +1697,14 @@ impl Renderer3D {
                         group
                     }
                 };
+                let is_triangles = external.topology != wgpu::PrimitiveTopology::LineList;
+                let wireframe_polygon =
+                    external.wireframe && is_triangles && self.external_wireframe.is_some();
+                let wireframe_barycentric = external.wireframe
+                    && is_triangles
+                    && self.external_wireframe.is_none()
+                    && external.indices.is_none();
+                let lit = is_triangles && !wireframe_polygon && !wireframe_barycentric;
                 let uniform = Draw3DUniform {
                     model: external.transform.to_cols_array_2d(),
                     normal_matrix: external.transform.inverse().transpose().to_cols_array_2d(),
@@ -1590,20 +1712,29 @@ impl Renderer3D {
                     emissive: [0.0; 4],
                     flags: [
                         if lit { 1.0 } else { 0.0 },
-                        if external.normals.is_some() { 1.0 } else { 0.0 },
+                        if normals.is_some() { 1.0 } else { 0.0 },
                         0.0,
                         0.0,
                     ],
                     extra: [
                         positions.first,
-                        normals.first,
-                        u32::from(external.normals.is_some()),
+                        normals.map_or(0, |r| r.first),
+                        u32::from(normals.is_some()),
                         u32::from(external.preview),
                     ],
+                    extra2: [
+                        colors.map_or(0, |r| r.first),
+                        u32::from(colors.is_some()),
+                        u32::from(wireframe_barycentric),
+                        0,
+                    ],
                 };
-                let kind = if !lit {
+                let translucent = external.color[3] < 1.0;
+                let kind = if !is_triangles {
                     2
-                } else if external.color[3] < 1.0 {
+                } else if wireframe_polygon {
+                    if translucent { 5 } else { 4 }
+                } else if translucent {
                     1
                 } else {
                     0
@@ -1668,12 +1799,13 @@ impl Renderer3D {
         draws.sort_by(|a, b| {
             let rank = |kind: u8| match kind {
                 0 => 0,
-                2 => 1,
-                1 => 2,
+                2 | 4 => 1,
+                1 | 5 => 2,
                 _ => 3,
             };
+            let is_translucent = |kind: u8| kind == 1 || kind == 5;
             rank(a.kind).cmp(&rank(b.kind)).then_with(|| {
-                if a.kind == 1 && b.kind == 1 {
+                if is_translucent(a.kind) && is_translucent(b.kind) {
                     distance(a).total_cmp(&distance(b))
                 } else {
                     std::cmp::Ordering::Equal
@@ -1699,7 +1831,7 @@ impl Renderer3D {
             label: Some("viewport 3d"),
         });
         {
-            let mut pass = target.pass(&mut encoder, true);
+            let mut pass = target.pass(&mut encoder, true, self.background);
             pass.set_bind_group(0, &self.camera_group, &[]);
             for (index, draw) in draws.iter().enumerate() {
                 pass.set_bind_group(1, &draw_group, &[(DRAW_STRIDE * index as u64) as u32]);
@@ -1707,6 +1839,14 @@ impl Renderer3D {
                     pass.set_pipeline(match draw.kind {
                         0 => &self.external_lit,
                         1 => &self.external_translucent,
+                        4 => self
+                            .external_wireframe
+                            .as_ref()
+                            .unwrap_or(&self.external_lit),
+                        5 => self
+                            .external_wireframe_translucent
+                            .as_ref()
+                            .unwrap_or(&self.external_translucent),
                         _ => &self.external_lines,
                     });
                     pass.set_bind_group(2, storage, &[]);

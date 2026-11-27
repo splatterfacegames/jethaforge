@@ -157,6 +157,10 @@ struct Draw3D {
     // External meshes: x first position (vec4 index into the storage
     // buffer), y first normal, z 1 when normals are bound, w 1 for preview.
     extra: vec4<u32>,
+    // External meshes (extended): x first color (vec4 index into the storage
+    // buffer), y 1 when per-vertex colors are bound, z 1 for barycentric
+    // wireframe fallback, w reserved.
+    extra2: vec4<u32>,
 };
 
 @group(0) @binding(0) var<uniform> camera3d: Camera3D;
@@ -166,6 +170,8 @@ struct MeshOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) world: vec3<f32>,
     @location(1) normal: vec3<f32>,
+    @location(2) color: vec4<f32>,
+    @location(3) bary: vec3<f32>,
 };
 
 @vertex
@@ -175,10 +181,19 @@ fn mesh_vs(@location(0) position: vec4<f32>, @location(1) normal: vec4<f32>) -> 
     out.clip = camera3d.view_proj * world;
     out.world = world.xyz;
     out.normal = (draw3d.normal_matrix * vec4<f32>(normal.xyz, 0.0)).xyz;
+    out.color = vec4<f32>(1.0, 1.0, 1.0, 1.0);
+    out.bary = vec3<f32>(1.0, 1.0, 1.0);
     return out;
 }
 
 const PI: f32 = 3.14159265;
+
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    let clamped = max(c, vec3<f32>(0.0));
+    let lo = clamped / 12.92;
+    let hi = pow((clamped + 0.055) / 1.055, vec3<f32>(2.4));
+    return select(hi, lo, clamped <= vec3<f32>(0.04045));
+}
 
 fn linear_to_srgb(c: vec3<f32>) -> vec3<f32> {
     let lo = c * 12.92;
@@ -212,9 +227,11 @@ fn standard(albedo: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
 }
 
 // App-owned buffers bound as read-only storage (engines create them with
-// STORAGE usage): positions are pulled by vertex index from a byte offset.
+// STORAGE usage): positions, normals and optional per-vertex fit-map colors
+// are pulled by vertex index from a byte offset.
 @group(2) @binding(0) var<storage, read> external_positions: array<vec4<f32>>;
 @group(2) @binding(1) var<storage, read> external_normals: array<vec4<f32>>;
+@group(2) @binding(2) var<storage, read> external_colors: array<vec4<f32>>;
 
 @vertex
 fn external_vs(@builtin(vertex_index) index: u32) -> MeshOut {
@@ -227,27 +244,51 @@ fn external_vs(@builtin(vertex_index) index: u32) -> MeshOut {
     if (draw3d.extra.z == 1u) {
         out.normal = (draw3d.normal_matrix * vec4<f32>(external_normals[draw3d.extra.y + index].xyz, 0.0)).xyz;
     }
+    out.color = vec4<f32>(1.0, 1.0, 1.0, 1.0);
+    if (draw3d.extra2.y == 1u) {
+        out.color = external_colors[draw3d.extra2.x + index];
+    }
+    let corner = index % 3u;
+    out.bary = select(
+        select(vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(0.0, 1.0, 0.0), corner == 1u),
+        vec3<f32>(1.0, 0.0, 0.0),
+        corner == 0u,
+    );
     return out;
 }
 
 @fragment
 fn mesh_fs(input: MeshOut) -> @location(0) vec4<f32> {
-    var color = draw3d.color.rgb;
+    // Compute derivatives in uniform control flow before any discard.
+    let face = cross(dpdx(input.world), dpdy(input.world));
+    let bary_width = fwidth(input.bary);
+    if (draw3d.extra2.z == 1u) {
+        let a3 = smoothstep(vec3<f32>(0.0), max(bary_width * 1.5, vec3<f32>(1e-5)), input.bary);
+        let edge = min(min(a3.x, a3.y), a3.z);
+        if (edge > 0.5) {
+            discard;
+        }
+    }
+    var base_color = draw3d.color;
+    if (draw3d.extra2.y == 1u) {
+        base_color = vec4<f32>(srgb_to_linear(input.color.rgb), draw3d.color.a * input.color.a);
+    }
+    var color = base_color.rgb;
     if (draw3d.flags.x > 0.5) {
         // Vertex normals when the mesh has them, else the triangle's own
         // (DoubleSide: face the viewer).
-        var n = normalize(cross(dpdx(input.world), dpdy(input.world)));
+        let v = normalize(camera3d.eye.xyz - input.world);
+        var n = select(v, normalize(face), dot(face, face) > 1e-12);
         if (draw3d.flags.y > 0.5 && dot(input.normal, input.normal) > 1e-12) {
             n = normalize(input.normal);
         }
-        let v = normalize(camera3d.eye.xyz - input.world);
         if (dot(n, v) < 0.0) {
             n = -n;
         }
-        color = standard(draw3d.color.rgb, n, v) + draw3d.emissive.rgb;
+        color = standard(base_color.rgb, n, v) + draw3d.emissive.rgb;
     }
     // alphaTest: fragments below the threshold are cut out.
-    if (draw3d.flags.z > 0.0 && draw3d.color.a < draw3d.flags.z) {
+    if (draw3d.flags.z > 0.0 && base_color.a < draw3d.flags.z) {
         discard;
     }
     if (draw3d.extra.w == 1u) {
@@ -256,5 +297,5 @@ fn mesh_fs(input: MeshOut) -> @location(0) vec4<f32> {
         let grey = vec3<f32>(dot(color, vec3<f32>(0.2126, 0.7152, 0.0722)));
         color = mix(mix(color, grey, 0.75), vec3<f32>(0.9, 0.55, 0.12), 0.18);
     }
-    return vec4<f32>(linear_to_srgb(max(color, vec3<f32>(0.0))), draw3d.color.a);
+    return vec4<f32>(linear_to_srgb(max(color, vec3<f32>(0.0))), base_color.a);
 }
