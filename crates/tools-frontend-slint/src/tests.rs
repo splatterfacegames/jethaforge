@@ -2945,3 +2945,63 @@ fn position_scrubber_and_popover_keyboard_behaviour() {
     press(&window, Key::Escape);
     assert!(!window.get_popover_open());
 }
+
+#[test]
+fn workspace_shell_resize_constraints_and_center_only_growth() {
+    i_slint_backend_testing::init_no_event_loop();
+    let window = ResizeShellWindow::new().unwrap();
+    let inner = i_slint_core::window::WindowInner::from_pub(window.window());
+
+    // Verify WorkspaceShell + SplitHandle + hidden SegmentedControl never cap max_size
+    // and never bloat min_size beyond the window's declared min-width / min-height.
+    let component = inner.component();
+    let comp_ref = i_slint_core::item_tree::ItemTreeRc::borrow_pin(&component);
+    let h = comp_ref
+        .as_ref()
+        .layout_info(i_slint_core::layout::Orientation::Horizontal);
+    let v = comp_ref
+        .as_ref()
+        .layout_info(i_slint_core::layout::Orientation::Vertical);
+    let (min_size, max_size) = i_slint_core::layout::min_max_size_for_layout_constraints(h, v);
+    assert_eq!(
+        max_size, None,
+        "WorkspaceShell must remain unbounded (got max={max_size:?}, h={h:?}, v={v:?})"
+    );
+    let min_size = min_size.expect("min size declared");
+    assert!(
+        (min_size.width - 720.0).abs() <= 1.0 && (min_size.height - 480.0).abs() <= 1.0,
+        "expected min size ~720x480, got {min_size:?}"
+    );
+    assert!(
+        (h.preferred_bounded() - 1440.0).abs() <= 1.0
+            && (v.preferred_bounded() - 900.0).abs() <= 1.0,
+        "expected preferred size ~1440x900, got {}x{}",
+        h.preferred_bounded(),
+        v.preferred_bounded()
+    );
+
+    // Resize across narrow -> standard -> wide: left & right panes stay locked, ONLY center grows.
+    window.show().unwrap();
+    for width in [1024.0_f32, 1440.0, 2200.0] {
+        window
+            .window()
+            .set_size(slint::LogicalSize::new(width, 900.0));
+        settle();
+        let left = window.get_measured_left();
+        let center = window.get_measured_center();
+        let right = window.get_measured_right();
+        assert!(
+            (left - 232.0).abs() <= 1.0,
+            "left pane must stay 232px at width={width}, got {left}"
+        );
+        assert!(
+            (right - 288.0).abs() <= 1.0,
+            "right pane must stay 288px at width={width}, got {right}"
+        );
+        let expected_center = width - 232.0 - 288.0 - 10.0;
+        assert!(
+            (center - expected_center).abs() <= 2.0,
+            "center pane should be ~{expected_center}px at width={width}, got {center}"
+        );
+    }
+}

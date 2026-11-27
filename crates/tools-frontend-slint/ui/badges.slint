@@ -484,6 +484,7 @@ export component SectionHeader inherits Rectangle {
             letter-spacing: 0.6px;
             color: Theme.color.text-muted;
             overflow: elide;
+            horizontal-stretch: 0;
         }
         if root.count >= 0: Badge {
             text: "" + root.count;
@@ -616,6 +617,7 @@ export component CollapsibleSection inherits VerticalLayout {
                 font-weight: 650;
                 color: Theme.color.text;
                 overflow: elide;
+                horizontal-stretch: 0;
             }
             if root.count >= 0: Badge {
                 text: "" + root.count;

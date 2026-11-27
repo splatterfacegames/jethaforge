@@ -448,3 +448,84 @@ export component DesignSystemTestWindow inherits WorkspaceShell {
         Label { text: "Offer body"; }
     }
 }
+
+export component ResizeShellWindow inherits WorkspaceShell {
+    min-width: 720px;
+    min-height: 480px;
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    title-text: "Byron";
+    subtitle-text: "The Drowned Bell";
+    context-badge: "Writing ch 16";
+    nav-items: [
+        { id: "overview", label: "Overview", icon: Icons.book-open, badge: "", badge-tone: BadgeTone.neutral },
+        { id: "desk", label: "Desk", icon: Icons.pencil, badge: "", badge-tone: BadgeTone.neutral },
+        { id: "lines", label: "Story Lines", icon: Icons.story-lines, badge: "", badge-tone: BadgeTone.neutral },
+        { id: "canon", label: "Canon", icon: Icons.book-marked, badge: "", badge-tone: BadgeTone.neutral },
+        { id: "queue", label: "Queue", icon: Icons.shield-check, badge: "3", badge-tone: BadgeTone.warning },
+        { id: "kits", label: "Kits", icon: Icons.package, badge: "", badge-tone: BadgeTone.neutral },
+    ];
+    active-nav: "desk";
+
+    in-out property <length> left-w: 232px;
+    in-out property <length> right-w: 288px;
+    out property <length> measured-left: left-pane.width;
+    out property <length> measured-center: center-pane.width;
+    out property <length> measured-right: right-pane.width;
+
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        spacing: 0px;
+        left-pane := Rectangle {
+            width: root.left-w;
+            horizontal-stretch: 0;
+        }
+        SplitHandle {
+            orientation: SplitOrientation.horizontal;
+            size <=> root.left-w;
+            min-size: 196px;
+            max-size: 380px;
+            default-size: 232px;
+        }
+        center-pane := VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            CollapsibleSection {
+                title: "PLAN CONTEXT";
+                badge: "2 nodes";
+                Label { text: "Body"; }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+        SplitHandle {
+            orientation: SplitOrientation.horizontal;
+            size <=> root.right-w;
+            min-size: 240px;
+            max-size: 460px;
+            default-size: 288px;
+            reverse: true;
+        }
+        right-pane := Rectangle {
+            width: root.right-w;
+            horizontal-stretch: 0;
+        }
+    }
+
+    // Hidden sibling view containing a finite-max SegmentedControl inside a HorizontalLayout:
+    // must NEVER cap the outer WorkspaceShell's max-width or bloat its min-width!
+    VerticalLayout {
+        visible: false;
+        width: 100%;
+        height: 100%;
+        HorizontalLayout {
+            SegmentedControl {
+                compact: true;
+                options: [
+                    { id: "all", label: "All (3)" },
+                    { id: "findings", label: "Findings (1)" },
+                ];
+            }
+        }
+    }
+}

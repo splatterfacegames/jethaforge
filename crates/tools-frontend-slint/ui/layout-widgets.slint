@@ -29,11 +29,11 @@ export component SplitHandle inherits Rectangle {
     private property <bool> horiz: self.orientation == SplitOrientation.horizontal;
     private property <bool> active: touch.has-hover || touch.pressed || keys.has-focus;
     min-width: self.horiz ? 5px : 0px;
-    preferred-width: self.horiz ? 5px : 10000px;
-    max-width: self.horiz ? 5px : 100000px;
+    preferred-width: self.horiz ? 5px : 0px;
+    max-width: self.horiz ? 5px : 3000000000px;
     min-height: self.horiz ? 0px : 5px;
-    preferred-height: self.horiz ? 10000px : 5px;
-    max-height: self.horiz ? 100000px : 5px;
+    preferred-height: self.horiz ? 0px : 5px;
+    max-height: self.horiz ? 3000000000px : 5px;
     horizontal-stretch: self.horiz ? 0 : 1;
     vertical-stretch: self.horiz ? 1 : 0;
     background: transparent;
