@@ -100,6 +100,8 @@ export component NavBar inherits Rectangle {
     in property <[NavItem]> items;
     in-out property <string> active;
     in property <string> label: "Navigation";
+    in property <bool> compact: false;
+    in property <bool> hide-icons: false;
     callback selected(id: string);
 
     private property <int> active-index: 0;
@@ -166,12 +168,12 @@ export component NavBar inherits Rectangle {
                 clicked => { t-focus.focus(); root.pick(index, false); }
             }
             inner := HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 10px;
-                spacing: 6px;
+                padding-left: root.compact ? 6px : 10px;
+                padding-right: root.compact ? 6px : 10px;
+                spacing: root.compact ? 4px : 6px;
                 alignment: center;
                 cross-axis-alignment: center;
-                if item.icon.width > 0: Icon {
+                if item.icon.width > 0 && !root.hide-icons: Icon {
                     icon: item.icon;
                     size: 13px;
                     color: tab.is-active ? Theme.color.text : Theme.color.text-muted;
