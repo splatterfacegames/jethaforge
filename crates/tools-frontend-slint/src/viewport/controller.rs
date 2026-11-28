@@ -28,8 +28,8 @@ use super::render::{
     BACKGROUND, ExternalMesh, ExternalPath2D, Frame3D, Renderer2D, Renderer3D, Scene2D, Target,
 };
 use super::types::{
-    Bounds2D, Camera2D, CameraMode, MeshDescriptor, MeshTransform, PathDescriptor, Pick2D, Pick3D,
-    Point2D, Ray, Size2D,
+    ArrangementPoint3D, Bounds2D, Camera2D, CameraMode, LineSegment3D, MeshDescriptor,
+    MeshTransform, PathDescriptor, Pick2D, Pick3D, Point2D, Ray, Size2D,
 };
 use crate::gpu::GpuContext;
 
@@ -250,6 +250,10 @@ struct State3D {
     badge: String,
     labels: (String, String, String),
     external: Vec<ExternalMesh>,
+    lines: Vec<LineSegment3D>,
+    markers: Vec<ArrangementPoint3D>,
+    marker_hover: Option<String>,
+    ground_shadow: bool,
     size: Size2D,
     sized: bool,
     gesture: Option<(Vec2, Vec2, PointerButton, bool)>,
@@ -376,6 +380,10 @@ impl ViewportHost {
             badge: String::new(),
             labels: ("X".into(), "Y".into(), "Z".into()),
             external: Vec::new(),
+            lines: Vec::new(),
+            markers: Vec::new(),
+            marker_hover: None,
+            ground_shadow: true,
             size: Size2D::new(640.0, 360.0),
             sized: false,
             gesture: None,
@@ -556,6 +564,10 @@ fn flush(state: &Rc<RefCell<HostState>>) {
                     axes: view.axes,
                     external: view.external.clone(),
                     overlay,
+                    lines: view.lines.clone(),
+                    markers: view.markers.clone(),
+                    hovered_marker: view.marker_hover.clone(),
+                    ground_shadow: view.ground_shadow && view.grid,
                 };
                 view.renderer.render(target, &view.scene, &frame);
             }
@@ -1060,9 +1072,44 @@ type PointerIntercept3D = RefCell<Option<Rc<dyn Fn(&Pointer3D) -> bool>>>;
 #[derive(Default)]
 struct Callbacks3D {
     pick: Handler<Option<Pick3D>>,
+    marker_pick: Handler<ArrangementPoint3D>,
     error: Handler<String>,
     transform: Handler<Transform3D>,
     pointer: PointerIntercept3D,
+}
+
+/// Minimum screen-space hit radius (logical px) when picking small 3D markers.
+const MARKER_MIN_HIT_PX: f32 = 10.0;
+
+/// Picks the nearest arrangement marker under `screen` (logical px), testing
+/// both world-space sphere intersection and a comfortable screen-space radius.
+pub fn pick_marker(
+    camera: &OrbitCamera,
+    markers: &[ArrangementPoint3D],
+    screen: Vec2,
+) -> Option<usize> {
+    let ray = camera.screen_ray(screen);
+    let mut best: Option<(f32, usize)> = None;
+    for (idx, marker) in markers.iter().enumerate() {
+        if !(marker.position.is_finite() && marker.radius.is_finite() && marker.radius > 0.0) {
+            continue;
+        }
+        let center = marker.position + marker.normal.normalize_or_zero() * 0.002;
+        let to_center = center - ray.origin;
+        let along = to_center.dot(ray.direction);
+        if along <= 0.0 {
+            continue;
+        }
+        let perp_sq = (to_center - ray.direction * along).length_squared();
+        let hit_world = perp_sq <= (marker.radius * 1.35).powi(2);
+        let hit_screen = camera
+            .world_to_screen(center)
+            .is_some_and(|projected| projected.distance(screen) <= MARKER_MIN_HIT_PX);
+        if (hit_world || hit_screen) && best.as_ref().is_none_or(|(d, _)| along < *d) {
+            best = Some((along, idx));
+        }
+    }
+    best.map(|(_, idx)| idx)
 }
 
 /// A 3D viewport (`Viewport3D` props and `Viewport3DController`).
@@ -1162,6 +1209,44 @@ impl Viewport3D {
     pub fn set_external(&self, external: Vec<ExternalMesh>) {
         self.with(|state| state.external = external);
         self.redraw();
+    }
+
+    /// Replaces the 3D world-space line segments (sewing threads, topstitching,
+    /// pin tethers) rendered in a single batched draw call.
+    pub fn set_lines_3d(&self, lines: Vec<LineSegment3D>) {
+        self.with(|state| state.lines = lines);
+        self.redraw();
+    }
+
+    /// Replaces the interactive 3D arrangement marker dots (e.g. MD-style blue
+    /// bounding-volume dots around the avatar).
+    pub fn set_markers_3d(&self, markers: Vec<ArrangementPoint3D>) {
+        self.with(|state| {
+            if let Some(hovered) = &state.marker_hover
+                && !markers.iter().any(|m| &m.id == hovered)
+            {
+                state.marker_hover = None;
+            }
+            state.markers = markers;
+        });
+        self.redraw();
+    }
+
+    /// Returns the ID of the currently hovered 3D arrangement marker, if any.
+    pub fn hovered_marker(&self) -> Option<String> {
+        self.with(|state| state.marker_hover.clone()).flatten()
+    }
+
+    /// Enables or disables the subtle studio ground contact-shadow disc.
+    pub fn set_ground_shadow(&self, enabled: bool) {
+        self.with(|state| state.ground_shadow = enabled);
+        self.redraw();
+    }
+
+    /// Invoked when the user clicks an interactive 3D arrangement marker dot.
+    pub fn on_marker_pick(&self, f: impl Fn(&ArrangementPoint3D) + 'static) {
+        *self.callbacks.marker_pick.borrow_mut() = Some(Box::new(f));
+        self.register();
     }
 
     /// Sets the clear color (sRGB-encoded RGBA) for the 3D viewport background.
@@ -1442,40 +1527,74 @@ impl Viewport3D {
                     }
                     PointerKind::Move => {
                         let moved = self.with(|state| {
-                            let (start, last, button, _) = state.gesture?;
-                            let delta = point - last;
-                            let changed = match button {
-                                PointerButton::Left => state.camera.orbit(delta.x, delta.y),
-                                PointerButton::Right => state.camera.pan(delta.x, delta.y),
-                                PointerButton::Middle => state.camera.dolly_drag(delta.y),
-                                PointerButton::Other => false,
-                            };
-                            state.gesture = Some((
-                                start,
-                                point,
-                                button,
-                                !super::camera3d::is_click(start, point),
-                            ));
-                            Some(changed)
+                            if let Some((start, last, button, _)) = state.gesture {
+                                let delta = point - last;
+                                let changed = match button {
+                                    PointerButton::Left => state.camera.orbit(delta.x, delta.y),
+                                    PointerButton::Right => state.camera.pan(delta.x, delta.y),
+                                    PointerButton::Middle => state.camera.dolly_drag(delta.y),
+                                    PointerButton::Other => false,
+                                };
+                                state.gesture = Some((
+                                    start,
+                                    point,
+                                    button,
+                                    !super::camera3d::is_click(start, point),
+                                ));
+                                return Some((changed, false));
+                            }
+                            if !state.markers.is_empty() {
+                                let next = pick_marker(&state.camera, &state.markers, point)
+                                    .map(|idx| state.markers[idx].id.clone());
+                                if next != state.marker_hover {
+                                    state.marker_hover = next;
+                                    return Some((false, true));
+                                }
+                            }
+                            None
                         });
-                        if moved == Some(Some(true)) {
-                            self.animate();
-                            self.redraw();
+                        if let Some(Some((camera_changed, hover_changed))) = moved {
+                            if camera_changed {
+                                self.animate();
+                            }
+                            if camera_changed || hover_changed {
+                                self.redraw();
+                            }
                         }
                     }
                     PointerKind::Up | PointerKind::Cancel => {
-                        let pick = self.with(|state| {
+                        enum ClickResult {
+                            Marker(ArrangementPoint3D),
+                            Mesh(Option<Pick3D>),
+                        }
+                        let click = self.with(|state| {
                             let (start, _, button, moved) = state.gesture.take()?;
                             (kind == PointerKind::Up
                                 && button == PointerButton::Left
                                 && !moved
                                 && super::camera3d::is_click(start, point))
-                            .then(|| state.camera.pick(&state.scene, point))
+                            .then(|| {
+                                if let Some(idx) = pick_marker(&state.camera, &state.markers, point)
+                                {
+                                    ClickResult::Marker(state.markers[idx].clone())
+                                } else {
+                                    ClickResult::Mesh(state.camera.pick(&state.scene, point))
+                                }
+                            })
                         });
-                        if let Some(Some(hit)) = pick
-                            && let Some(callback) = self.callbacks.pick.borrow().as_ref()
-                        {
-                            callback(&hit);
+                        match click.flatten() {
+                            Some(ClickResult::Marker(marker)) => {
+                                if let Some(callback) = self.callbacks.marker_pick.borrow().as_ref()
+                                {
+                                    callback(&marker);
+                                }
+                            }
+                            Some(ClickResult::Mesh(hit)) => {
+                                if let Some(callback) = self.callbacks.pick.borrow().as_ref() {
+                                    callback(&hit);
+                                }
+                            }
+                            None => {}
                         }
                     }
                 }

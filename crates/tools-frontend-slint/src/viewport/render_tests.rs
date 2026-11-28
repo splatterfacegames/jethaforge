@@ -6,7 +6,7 @@ use glam::Vec3;
 use super::*;
 use crate::gpu::{GpuContext, GpuOptions};
 use crate::viewport::camera3d::OrbitCamera;
-use crate::viewport::types::{CameraMode, MeshIndices, Revision};
+use crate::viewport::types::{CameraMode, MeshIndices, Revision, WeaveKind};
 
 fn gpu() -> Option<GpuContext> {
     match GpuContext::new(&GpuOptions::default()) {
@@ -191,7 +191,7 @@ fn renders_lit_meshes_helpers_and_external_buffers_in_3d() {
         grid: true,
         axes: true,
         external: vec![external],
-        overlay: Vec::new(),
+        ..Default::default()
     };
     renderer.render(&target, &scene, &frame);
     let pixels = target.read_pixels(&gpu);
@@ -308,7 +308,7 @@ fn preview_meshes_are_desaturated() {
         grid: false,
         axes: false,
         external: vec![mesh.clone()],
-        overlay: Vec::new(),
+        ..Default::default()
     };
     renderer.render(&target, &scene, &frame(&mesh));
     let final_colour = pixel(&target.read_pixels(&gpu), 96, 48, 48);
@@ -412,7 +412,7 @@ fn binds_only_the_meshs_range_of_a_large_engine_buffer() {
             grid: false,
             axes: false,
             external: vec![mesh],
-            overlay: Vec::new(),
+            ..Default::default()
         },
     );
     let centre = pixel(&target.read_pixels(&gpu), 64, 32, 34);
@@ -470,7 +470,7 @@ fn external_mesh_builder_defaults_and_storage_cache_key() {
                 grid: false,
                 axes: false,
                 external: vec![mesh.clone()],
-                overlay: Vec::new(),
+                ..Default::default()
             },
         );
     };
@@ -538,7 +538,7 @@ fn external_mesh_per_vertex_colors_and_preview_tinting() {
         grid: false,
         axes: false,
         external: vec![mesh.clone()],
-        overlay: Vec::new(),
+        ..Default::default()
     };
     renderer.render(&target, &MeshScene::new(), &frame(&mesh));
     let pixels = target.read_pixels(&gpu);
@@ -625,7 +625,7 @@ fn external_mesh_wireframe_renders_edges_with_and_without_polygon_mode_line() {
                 grid: false,
                 axes: false,
                 external: vec![mesh],
-                overlay: Vec::new(),
+                ..Default::default()
             },
         );
         let pixels = target.read_pixels(&gpu);
@@ -678,7 +678,7 @@ fn external_mesh_wireframe_renders_edges_with_and_without_polygon_mode_line() {
                 grid: false,
                 axes: false,
                 external: vec![mesh],
-                overlay: Vec::new(),
+                ..Default::default()
             },
         );
         assert_wireframe(&target.read_pixels(&fallback_gpu), "barycentric fallback");
@@ -697,7 +697,7 @@ fn external_mesh_wireframe_renders_edges_with_and_without_polygon_mode_line() {
                 grid: false,
                 axes: false,
                 external: vec![indexed],
-                overlay: Vec::new(),
+                ..Default::default()
             },
         );
         let px = pixel(
@@ -743,11 +743,568 @@ fn custom_background_color_clears_2d_and_3d_targets() {
             grid: false,
             axes: false,
             external: Vec::new(),
-            overlay: Vec::new(),
+            ..Default::default()
         },
     );
     assert!(
         close(pixel(&target3d.read_pixels(&gpu), 32, 16, 16), 0xf0f4f8),
         "3D custom background"
     );
+}
+
+fn stripe_print_texture(size: u32) -> TextureImage {
+    let mut rgba = Vec::with_capacity((size * size * 4) as usize);
+    for y in 0..size {
+        for x in 0..size {
+            // Distinct gold/cream plaid motif on crimson ground for clear UV + half-drop testing.
+            let stripe_x = x < size / 4;
+            let stripe_y = y < size / 4;
+            let dot = ((x as i32 - (size * 3 / 4) as i32).pow(2)
+                + (y as i32 - (size * 3 / 4) as i32).pow(2))
+                < ((size / 7) as i32).pow(2);
+            let col: [u8; 4] = if dot {
+                [245, 224, 150, 255]
+            } else if stripe_x ^ stripe_y {
+                [230, 190, 95, 255]
+            } else if stripe_x && stripe_y {
+                [252, 245, 228, 255]
+            } else {
+                [142, 28, 46, 255]
+            };
+            rgba.extend_from_slice(&col);
+        }
+    }
+    TextureImage::new(size, size, rgba).expect("valid print texture")
+}
+
+/// Builds a draped pleated cloth swatch (curved sinusoidal folds) with positions, normals, UVs, and indices.
+fn draped_cloth_mesh(
+    id: &str,
+    grid: (usize, usize),
+    dims: (f32, f32),
+    center: Vec3,
+    material: PbrMaterial,
+    color: u32,
+) -> MeshDescriptor {
+    let (nx, ny) = grid;
+    let (width, height) = dims;
+    let mut positions = Vec::with_capacity((nx + 1) * (ny + 1) * 3);
+    let mut uvs = Vec::with_capacity((nx + 1) * (ny + 1) * 2);
+    for iy in 0..=ny {
+        let v = iy as f32 / ny as f32;
+        for ix in 0..=nx {
+            let u = ix as f32 / nx as f32;
+            let x = center.x + (u - 0.5) * width;
+            let y = center.y + (1.0 - v) * height;
+            // Realistic hanging vertical folds that deepen toward the hem (larger v).
+            let fold = (u * std::f32::consts::TAU * 3.0).sin() * 0.085 * (0.25 + 0.75 * v)
+                + (u * std::f32::consts::TAU * 6.0 + 0.7).cos() * 0.025 * v;
+            let billow = (v * std::f32::consts::PI).sin() * 0.06;
+            let z = center.z + fold + billow;
+            positions.extend_from_slice(&[x, y, z]);
+            uvs.extend_from_slice(&[u, v]);
+        }
+    }
+    let mut indices = Vec::with_capacity(nx * ny * 6);
+    for iy in 0..ny {
+        for ix in 0..nx {
+            let a = (iy * (nx + 1) + ix) as u32;
+            let b = a + 1;
+            let c = a + (nx + 1) as u32;
+            let d = c + 1;
+            indices.extend_from_slice(&[a, c, b, b, c, d]);
+        }
+    }
+    MeshDescriptor {
+        entity_id: id.into(),
+        revision: Revision::Number(1.0),
+        positions,
+        indices: Some(MeshIndices::U32(indices)),
+        uvs: Some(uvs),
+        color: Some(MeshColor::Rgb(color)),
+        material: Some(material),
+        ..Default::default()
+    }
+}
+
+fn uv_sphere_mesh(
+    id: &str,
+    center: Vec3,
+    radii: Vec3,
+    stacks: usize,
+    slices: usize,
+    color: u32,
+    material: PbrMaterial,
+) -> MeshDescriptor {
+    let mut positions = Vec::new();
+    let mut uvs = Vec::new();
+    for i in 0..=stacks {
+        let v = i as f32 / stacks as f32;
+        let phi = v * std::f32::consts::PI;
+        for j in 0..=slices {
+            let u = j as f32 / slices as f32;
+            let theta = u * std::f32::consts::TAU;
+            let x = center.x + radii.x * phi.sin() * theta.cos();
+            let y = center.y + radii.y * phi.cos();
+            let z = center.z + radii.z * phi.sin() * theta.sin();
+            positions.extend_from_slice(&[x, y, z]);
+            uvs.extend_from_slice(&[u, v]);
+        }
+    }
+    let mut indices = Vec::new();
+    let stride = (slices + 1) as u32;
+    for i in 0..stacks as u32 {
+        for j in 0..slices as u32 {
+            let a = i * stride + j;
+            let b = a + 1;
+            let c = a + stride;
+            let d = c + 1;
+            indices.extend_from_slice(&[a, b, c, b, d, c]);
+        }
+    }
+    MeshDescriptor {
+        entity_id: id.into(),
+        revision: Revision::Number(1.0),
+        positions,
+        indices: Some(MeshIndices::U32(indices)),
+        uvs: Some(uvs),
+        color: Some(MeshColor::Rgb(color)),
+        material: Some(material),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn pbr_cloth_sheen_weave_print_and_back_face_shading() {
+    let Some(gpu) = gpu() else { return };
+    let renderer = Renderer3D::new(&gpu);
+    let mut camera = OrbitCamera::looking_at(
+        CameraMode::Perspective,
+        Vec3::new(0.0, 0.5, 2.8),
+        Vec3::new(0.0, 0.5, 0.0),
+    );
+    camera.set_viewport(192.0, 192.0);
+
+    // Build an angled ExternalMesh quad so grazing Charlie sheen, weave relief,
+    // UV PrintPlacement, and front-vs-back face shading are all measurable.
+    let verts: [[f32; 4]; 6] = [
+        [-0.7, 0.0, -0.35, 1.0],
+        [0.7, 0.0, 0.35, 1.0],
+        [0.7, 1.0, 0.35, 1.0],
+        [-0.7, 0.0, -0.35, 1.0],
+        [0.7, 1.0, 0.35, 1.0],
+        [-0.7, 1.0, -0.35, 1.0],
+    ];
+    let n = Vec3::new(-0.35, 0.0, 0.7).normalize();
+    let norms: [[f32; 4]; 6] = [[n.x, n.y, n.z, 0.0]; 6];
+    let uvs: [[f32; 2]; 6] = [
+        [0.0, 1.0],
+        [1.0, 1.0],
+        [1.0, 0.0],
+        [0.0, 1.0],
+        [1.0, 0.0],
+        [0.0, 0.0],
+    ];
+    let pos_buf = storage_buf(&gpu, &verts, "cloth pos");
+    let norm_buf = storage_buf(&gpu, &norms, "cloth norm");
+    let uv_buf = storage_buf(&gpu, &uvs, "cloth uv");
+
+    let base_mesh = |mat: PbrMaterial, generation: u64| {
+        let mut m = ExternalMesh::new("garment", pos_buf.clone(), 0, 6, generation)
+            .with_uvs(uv_buf.clone(), 0)
+            .with_material(mat);
+        m.normals = Some((norm_buf.clone(), 0));
+        m.color = hex(0x283655);
+        m
+    };
+
+    // 1. Charlie cloth sheen brightens angled velvet compared to matte non-sheen cloth.
+    let matte = base_mesh(
+        PbrMaterial::default()
+            .with_roughness(0.9)
+            .with_metallic(0.0),
+        1,
+    );
+    let velvet = base_mesh(PbrMaterial::velvet().with_weave(1.0, 0.0), 2);
+    let img_matte = renderer.render_to_rgba(
+        192,
+        192,
+        &camera,
+        &MeshScene::new(),
+        &Frame3D {
+            external: vec![matte],
+            ..Default::default()
+        },
+    );
+    let img_velvet = renderer.render_to_rgba(
+        192,
+        192,
+        &camera,
+        &MeshScene::new(),
+        &Frame3D {
+            external: vec![velvet],
+            ..Default::default()
+        },
+    );
+    let p_matte = pixel(&img_matte.pixels, 192, 96, 96);
+    let p_velvet = pixel(&img_velvet.pixels, 192, 96, 96);
+    let lum = |c: [u8; 4]| u32::from(c[0]) + u32::from(c[1]) + u32::from(c[2]);
+    assert!(
+        lum(p_velvet) > lum(p_matte) + 25,
+        "Charlie sheen should brighten angled velvet: velvet={p_velvet:?} vs matte={p_matte:?}"
+    );
+
+    // 2. Tileable weave micro-normal + PrintPlacement base-color texture.
+    let weave_tex =
+        MaterialTexture::from_image(TextureImage::procedural_weave(WeaveKind::Twill, 64));
+    let print_tex = MaterialTexture::from_image(stripe_print_texture(64));
+    let printed = base_mesh(PbrMaterial::cloth().with_weave(8.0, 0.7), 3)
+        .with_weave_texture(weave_tex)
+        .with_print(
+            print_tex,
+            PrintPlacement::default()
+                .with_scale(2.0, 2.0)
+                .with_rotation(0.25)
+                .with_half_drop(0.5),
+        );
+    let img_print = renderer.render_to_rgba(
+        192,
+        192,
+        &camera,
+        &MeshScene::new(),
+        &Frame3D {
+            external: vec![printed.clone()],
+            ..Default::default()
+        },
+    );
+    // Print texture replaces the navy base with crimson/gold variation across the swatch.
+    let mut red_dominant = 0usize;
+    let mut distinct_lums = std::collections::HashSet::new();
+    for y in 64..128 {
+        for x in 64..128 {
+            let px = pixel(&img_print.pixels, 192, x, y);
+            if u16::from(px[0]) > u16::from(px[2]) + 25 {
+                red_dominant += 1;
+            }
+            distinct_lums.insert(lum(px) / 8);
+        }
+    }
+    assert!(
+        red_dominant > 500,
+        "PrintPlacement texture should paint crimson/gold pixels over navy base: {red_dominant}"
+    );
+    assert!(
+        distinct_lums.len() >= 4,
+        "Print + weave texture should produce spatial tonal variation: {} bins",
+        distinct_lums.len()
+    );
+
+    // 3. Per-vertex fit-map colors still override PrintPlacement base-color cleanly.
+    let fit_colors: [[f32; 4]; 6] = [[0.1, 0.95, 0.2, 1.0]; 6];
+    let col_buf = storage_buf(&gpu, &fit_colors, "fit override");
+    let mut fit_override = printed.with_colors(col_buf, 0);
+    fit_override.generation = 4;
+    let img_fit = renderer.render_to_rgba(
+        192,
+        192,
+        &camera,
+        &MeshScene::new(),
+        &Frame3D {
+            external: vec![fit_override],
+            ..Default::default()
+        },
+    );
+    let p_fit = pixel(&img_fit.pixels, 192, 96, 96);
+    assert!(
+        u16::from(p_fit[1]) > u16::from(p_fit[0]) + 60
+            && u16::from(p_fit[1]) > u16::from(p_fit[2]) + 60,
+        "per-vertex fit-map colors must override print texture: {p_fit:?}"
+    );
+
+    // 4. Double-sided inner-face tint darkens the back side relative to the front side.
+    let back_cam = OrbitCamera::looking_at(
+        CameraMode::Perspective,
+        Vec3::new(0.0, 0.5, -2.8),
+        Vec3::new(0.0, 0.5, 0.0),
+    );
+    let tinted = base_mesh(
+        PbrMaterial::cloth()
+            .with_back_face([0.35, 0.35, 0.40], 0.008)
+            .with_weave(1.0, 0.0),
+        5,
+    );
+    let front_img = renderer.render_to_rgba(
+        128,
+        128,
+        &camera,
+        &MeshScene::new(),
+        &Frame3D {
+            external: vec![tinted.clone()],
+            ..Default::default()
+        },
+    );
+    let back_img = renderer.render_to_rgba(
+        128,
+        128,
+        &back_cam,
+        &MeshScene::new(),
+        &Frame3D {
+            external: vec![tinted],
+            ..Default::default()
+        },
+    );
+    let p_front = pixel(&front_img.pixels, 128, 64, 64);
+    let p_back = pixel(&back_img.pixels, 128, 64, 64);
+    assert!(
+        lum(p_back) < lum(p_front),
+        "back-face tint/offset should darken inner face: back={p_back:?} vs front={p_front:?}"
+    );
+}
+
+#[test]
+fn renders_3d_sewing_lines_and_arrangement_markers_with_hover() {
+    let Some(gpu) = gpu() else { return };
+    let renderer = Renderer3D::new(&gpu);
+    let mut camera = OrbitCamera::looking_at(
+        CameraMode::Perspective,
+        Vec3::new(0.0, 0.0, 4.0),
+        Vec3::ZERO,
+    );
+    camera.set_viewport(192.0, 192.0);
+
+    let lines = vec![LineSegment3D::new(
+        Vec3::new(-1.0, 0.5, 0.0),
+        Vec3::new(1.0, 0.5, 0.0),
+        [1.0, 0.58, 0.14, 1.0],
+    )];
+    let markers = vec![
+        ArrangementPoint3D::new("chest-l", Vec3::new(-0.5, -0.3, 0.0), Vec3::Z, 0.14),
+        ArrangementPoint3D::new("chest-r", Vec3::new(0.5, -0.3, 0.0), Vec3::Z, 0.14),
+    ];
+
+    let img = renderer.render_to_rgba(
+        192,
+        192,
+        &camera,
+        &MeshScene::new(),
+        &Frame3D {
+            lines,
+            markers,
+            hovered_marker: Some("chest-r".into()),
+            ..Default::default()
+        },
+    );
+
+    // Check orange sewing line at (0.0, 0.5, 0.0).
+    let line_pt = camera.world_to_screen(Vec3::new(0.0, 0.5, 0.0)).unwrap();
+    let has_orange_line = (-2i32..=2).any(|dy| {
+        let y = (line_pt.y as i32 + dy).clamp(0, 191) as u32;
+        let px = pixel(&img.pixels, 192, line_pt.x as u32, y);
+        px[0] > 180 && px[1] > 90 && px[2] < 80
+    });
+    assert!(
+        has_orange_line,
+        "expected orange 3D sewing line near {line_pt}"
+    );
+
+    // Check blue unhovered marker and brighter/larger hovered marker.
+    let left_pt = camera.world_to_screen(Vec3::new(-0.5, -0.3, 0.0)).unwrap();
+    let right_pt = camera.world_to_screen(Vec3::new(0.5, -0.3, 0.0)).unwrap();
+    let p_left = pixel(&img.pixels, 192, left_pt.x as u32, left_pt.y as u32);
+    let p_right = pixel(&img.pixels, 192, right_pt.x as u32, right_pt.y as u32);
+    assert!(
+        p_left[2] > 150 && p_left[2] > p_left[0],
+        "expected blue arrangement dot: {p_left:?}"
+    );
+    assert!(
+        u32::from(p_right[0]) + u32::from(p_right[1]) + u32::from(p_right[2])
+            > u32::from(p_left[0]) + u32::from(p_left[1]) + u32::from(p_left[2]),
+        "hovered marker should highlight brighter than unhovered: {p_right:?} vs {p_left:?}"
+    );
+}
+
+#[test]
+fn headless_rgba_render_helpers_and_pbr_studio_showcase() {
+    let Some(gpu) = gpu() else { return };
+
+    // 1. Headless 2D RGBA capture.
+    let mut r2d = Renderer2D::new(&gpu);
+    let scene2d = Scene2D {
+        paths: vec![square("pattern-front", 16.0, 16.0, 64.0)],
+        grid: true,
+        show_control_points: true,
+        ..Default::default()
+    };
+    let img2d = r2d.render_to_rgba(128, 128, &scene2d, &Camera2D::default(), 1.0);
+    assert_eq!(img2d.width, 128);
+    assert_eq!(img2d.height, 128);
+    assert_eq!(img2d.pixels.len(), 128 * 128 * 4);
+    assert!(close(pixel(&img2d.pixels, 128, 48, 48), 0x263d4c));
+    let png2d = img2d.encode_png();
+    assert_eq!(&png2d[..8], b"\x89PNG\r\n\x1a\n");
+
+    // 2. Headless 3D PBR studio garment showcase (avatar mannequin + velvet drape + printed twill cloth
+    //    + 3D sewing lines + MD blue arrangement points + ground contact shadow).
+    let mut r3d = Renderer3D::new(&gpu);
+    r3d.set_background(hex(0x1b222c));
+
+    let weave_twill = TextureImage::procedural_weave(WeaveKind::Twill, 64);
+    let weave_plain = TextureImage::procedural_weave(WeaveKind::Plain, 64);
+    let print_img = stripe_print_texture(64);
+
+    let avatar_torso = uv_sphere_mesh(
+        "avatar-torso",
+        Vec3::new(0.0, 0.98, -0.05),
+        Vec3::new(0.24, 0.42, 0.16),
+        24,
+        36,
+        0xd9c7bc,
+        PbrMaterial::avatar(),
+    );
+    let avatar_head = uv_sphere_mesh(
+        "avatar-head",
+        Vec3::new(0.0, 1.54, -0.04),
+        Vec3::new(0.115, 0.145, 0.12),
+        18,
+        24,
+        0xd9c7bc,
+        PbrMaterial::avatar(),
+    );
+    let avatar_stand = uv_sphere_mesh(
+        "avatar-hips",
+        Vec3::new(0.0, 0.56, -0.05),
+        Vec3::new(0.22, 0.24, 0.15),
+        18,
+        28,
+        0xcab8ad,
+        PbrMaterial::avatar(),
+    );
+
+    let mut velvet_drape = draped_cloth_mesh(
+        "velvet-drape",
+        (36, 32),
+        (0.72, 1.05),
+        Vec3::new(-0.58, 0.12, 0.12),
+        PbrMaterial::velvet().with_weave(18.0, 0.45),
+        0x1d4b6e,
+    );
+    velvet_drape.weave_texture = Some(weave_plain);
+
+    let mut printed_drape = draped_cloth_mesh(
+        "printed-twill",
+        (36, 32),
+        (0.72, 1.05),
+        Vec3::new(0.58, 0.12, 0.12),
+        PbrMaterial::cloth().with_weave(20.0, 0.65),
+        0x8e1c2e,
+    );
+    printed_drape.weave_texture = Some(weave_twill);
+    printed_drape.print = Some(
+        PrintPlacement::default()
+            .with_image(print_img)
+            .with_scale(4.0, 6.0)
+            .with_rotation(0.22)
+            .with_half_drop(0.5),
+    );
+
+    let meshes = vec![
+        avatar_torso,
+        avatar_head,
+        avatar_stand,
+        velvet_drape,
+        printed_drape,
+    ];
+
+    // 3D sewing thread lines connecting the side drapes to the avatar shoulders/waist.
+    let mut lines = Vec::new();
+    for i in 0..8 {
+        let t = i as f32 / 7.0;
+        let y = 0.48 + t * 0.68;
+        lines.push(LineSegment3D::new(
+            Vec3::new(-0.23, y, 0.04),
+            Vec3::new(-0.26, y + 0.02, 0.15),
+            [1.0, 0.65, 0.22, 0.92],
+        ));
+        lines.push(LineSegment3D::new(
+            Vec3::new(0.23, y, 0.04),
+            Vec3::new(0.26, y + 0.02, 0.15),
+            [1.0, 0.65, 0.22, 0.92],
+        ));
+    }
+
+    // MD-style blue arrangement bounding-volume dots around the avatar torso.
+    let markers = vec![
+        ArrangementPoint3D::new("front-chest", Vec3::new(0.0, 1.15, 0.12), Vec3::Z, 0.026),
+        ArrangementPoint3D::new("front-waist", Vec3::new(0.0, 0.85, 0.13), Vec3::Z, 0.026),
+        ArrangementPoint3D::new("front-hip", Vec3::new(0.0, 0.58, 0.12), Vec3::Z, 0.026),
+        ArrangementPoint3D::new(
+            "left-shoulder",
+            Vec3::new(-0.22, 1.24, 0.06),
+            Vec3::new(-0.7, 0.3, 0.65),
+            0.026,
+        ),
+        ArrangementPoint3D::new(
+            "right-shoulder",
+            Vec3::new(0.22, 1.24, 0.06),
+            Vec3::new(0.7, 0.3, 0.65),
+            0.026,
+        ),
+        ArrangementPoint3D::new(
+            "left-waist",
+            Vec3::new(-0.21, 0.86, 0.05),
+            Vec3::new(-0.8, 0.0, 0.6),
+            0.026,
+        ),
+        ArrangementPoint3D::new(
+            "right-waist",
+            Vec3::new(0.21, 0.86, 0.05),
+            Vec3::new(0.8, 0.0, 0.6),
+            0.026,
+        ),
+    ];
+
+    let camera = OrbitCamera::looking_at(
+        CameraMode::Perspective,
+        Vec3::new(0.25, 1.18, 2.35),
+        Vec3::new(0.0, 0.82, 0.02),
+    );
+    let frame = Frame3D {
+        grid: true,
+        axes: false,
+        lines,
+        markers,
+        hovered_marker: Some("front-chest".into()),
+        ground_shadow: true,
+        ..Default::default()
+    };
+
+    let (w, h) = if std::env::var_os("PBR_VIEWPORT_SCREENSHOT_OUT").is_some() {
+        (960, 640)
+    } else {
+        (320, 240)
+    };
+    let img3d = r3d
+        .render_meshes_to_rgba(w, h, &camera, &meshes, &frame)
+        .expect("headless PBR showcase render");
+    assert_eq!(img3d.width, w);
+    assert_eq!(img3d.height, h);
+    assert_eq!(img3d.pixels.len(), (w * h * 4) as usize);
+
+    // Verify all three major subjects rendered with non-background pixels.
+    let non_bg = img3d
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|px| !close(**px, 0x1b222c))
+        .count();
+    assert!(
+        non_bg > (w * h) as usize / 6,
+        "studio showcase should cover substantial viewport area: {non_bg}"
+    );
+
+    if let Ok(path) = std::env::var("PBR_VIEWPORT_SCREENSHOT_OUT") {
+        let png = img3d.encode_png();
+        std::fs::write(&path, &png).expect("write PBR showcase PNG");
+    }
 }

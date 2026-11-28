@@ -220,6 +220,32 @@ pub fn validate_mesh(mesh: &MeshDescriptor) -> Result<()> {
     {
         return fail("instances must contain three finite values");
     }
+    if let Some(material) = &mesh.material {
+        let finite = material.roughness.is_finite()
+            && material.metallic.is_finite()
+            && material.sheen_color.iter().all(|v| v.is_finite())
+            && material.sheen_roughness.is_finite()
+            && material.sheen_weight.is_finite()
+            && material.anisotropy.is_finite()
+            && material.anisotropy_rotation.is_finite()
+            && material.back_face_tint.iter().all(|v| v.is_finite())
+            && material.back_face_offset.is_finite()
+            && material.weave_scale.is_finite()
+            && material.weave_strength.is_finite();
+        if !finite {
+            return fail("material parameters must be finite");
+        }
+    }
+    if let Some(print) = &mesh.print {
+        let finite = print.scale.iter().all(|v| v.is_finite())
+            && print.offset.iter().all(|v| v.is_finite())
+            && print.rotation.is_finite()
+            && print.half_drop.is_finite()
+            && print.opacity.is_finite();
+        if !finite {
+            return fail("print placement parameters must be finite");
+        }
+    }
     Ok(())
 }
 

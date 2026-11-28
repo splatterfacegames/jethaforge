@@ -511,3 +511,134 @@ fn background_color_updates_both_2d_and_3d_viewports() {
         );
     }
 }
+
+#[test]
+fn lines_3d_and_interactive_arrangement_markers_hover_and_pick() {
+    let Some((host, _)) = host() else { return };
+    let view = host.add_3d("model");
+    view.set_meshes(vec![cube("box")]);
+    host.handle(ViewportEvent::Resized {
+        id: "model".into(),
+        width: 320.0,
+        height: 240.0,
+    });
+    view.set_camera_view([0.0, 0.0, 4.0], [0.0, 0.0, 0.0]);
+
+    view.set_lines_3d(vec![LineSegment3D::new(
+        glam::Vec3::new(-0.8, 0.5, 0.6),
+        glam::Vec3::new(0.8, 0.5, 0.6),
+        [1.0, 0.6, 0.15, 1.0],
+    )]);
+    let markers = vec![
+        ArrangementPoint3D::new(
+            "chest-center",
+            glam::Vec3::new(0.0, 0.0, 0.6),
+            glam::Vec3::Z,
+            0.08,
+        ),
+        ArrangementPoint3D::new(
+            "left-shoulder",
+            glam::Vec3::new(-0.6, 0.4, 0.6),
+            glam::Vec3::Z,
+            0.08,
+        ),
+    ];
+    view.set_markers_3d(markers);
+
+    let marker_picks = Rc::new(RefCell::new(Vec::new()));
+    let mp = marker_picks.clone();
+    view.on_marker_pick(move |marker| mp.borrow_mut().push(marker.id.clone()));
+
+    let mesh_picks = Rc::new(RefCell::new(Vec::new()));
+    let hp = mesh_picks.clone();
+    view.on_pick(move |hit| {
+        hp.borrow_mut()
+            .push(hit.as_ref().map(|hit| hit.entity_id.clone()));
+    });
+
+    let cam = view.camera().unwrap();
+    let center_px = cam.world_to_screen(glam::Vec3::new(0.0, 0.0, 0.6)).unwrap();
+
+    // Hovering over a marker updates hovered_marker; moving away clears it.
+    host.handle(pointer(
+        "model",
+        1,
+        0,
+        f64::from(center_px.x),
+        f64::from(center_px.y),
+    ));
+    assert_eq!(view.hovered_marker().as_deref(), Some("chest-center"));
+    host.flush();
+
+    // Clicking the marker fires on_marker_pick and does NOT fire on_pick for the cube behind it.
+    host.handle(pointer(
+        "model",
+        0,
+        0,
+        f64::from(center_px.x),
+        f64::from(center_px.y),
+    ));
+    host.handle(pointer(
+        "model",
+        2,
+        0,
+        f64::from(center_px.x),
+        f64::from(center_px.y),
+    ));
+    assert_eq!(*marker_picks.borrow(), ["chest-center"]);
+    assert!(mesh_picks.borrow().is_empty());
+
+    // Moving away clears hover, and clicking on the cube away from markers triggers on_pick.
+    let cube_off = cam
+        .world_to_screen(glam::Vec3::new(0.6, -0.6, 0.5))
+        .unwrap();
+    host.handle(pointer(
+        "model",
+        1,
+        0,
+        f64::from(cube_off.x),
+        f64::from(cube_off.y),
+    ));
+    assert_eq!(view.hovered_marker(), None);
+    host.handle(pointer(
+        "model",
+        0,
+        0,
+        f64::from(cube_off.x),
+        f64::from(cube_off.y),
+    ));
+    host.handle(pointer(
+        "model",
+        2,
+        0,
+        f64::from(cube_off.x),
+        f64::from(cube_off.y),
+    ));
+    assert_eq!(*mesh_picks.borrow(), [Some("box".to_owned())]);
+
+    // Dragging starting on a marker orbits the camera instead of triggering on_marker_pick.
+    let eye_before = view.camera().unwrap().eye();
+    host.handle(pointer(
+        "model",
+        0,
+        0,
+        f64::from(center_px.x),
+        f64::from(center_px.y),
+    ));
+    host.handle(pointer(
+        "model",
+        1,
+        0,
+        f64::from(center_px.x + 50.0),
+        f64::from(center_px.y),
+    ));
+    host.handle(pointer(
+        "model",
+        2,
+        0,
+        f64::from(center_px.x + 50.0),
+        f64::from(center_px.y),
+    ));
+    assert_eq!(marker_picks.borrow().len(), 1);
+    assert!(view.camera().unwrap().eye().distance(eye_before) > 0.1);
+}
