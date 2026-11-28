@@ -777,101 +777,229 @@ fn stripe_print_texture(size: u32) -> TextureImage {
     TextureImage::new(size, size, rgba).expect("valid print texture")
 }
 
-/// Builds a draped pleated cloth swatch (curved sinusoidal folds) with positions, normals, UVs, and indices.
-fn draped_cloth_mesh(
-    id: &str,
-    grid: (usize, usize),
-    dims: (f32, f32),
-    center: Vec3,
-    material: PbrMaterial,
-    color: u32,
-) -> MeshDescriptor {
-    let (nx, ny) = grid;
-    let (width, height) = dims;
-    let mut positions = Vec::with_capacity((nx + 1) * (ny + 1) * 3);
-    let mut uvs = Vec::with_capacity((nx + 1) * (ny + 1) * 2);
-    for iy in 0..=ny {
-        let v = iy as f32 / ny as f32;
-        for ix in 0..=nx {
-            let u = ix as f32 / nx as f32;
-            let x = center.x + (u - 0.5) * width;
-            let y = center.y + (1.0 - v) * height;
-            // Realistic hanging vertical folds that deepen toward the hem (larger v).
-            let fold = (u * std::f32::consts::TAU * 3.0).sin() * 0.085 * (0.25 + 0.75 * v)
-                + (u * std::f32::consts::TAU * 6.0 + 0.7).cos() * 0.025 * v;
-            let billow = (v * std::f32::consts::PI).sin() * 0.06;
-            let z = center.z + fold + billow;
-            positions.extend_from_slice(&[x, y, z]);
-            uvs.extend_from_slice(&[u, v]);
+/// Minimal Wavefront OBJ loader (positions + triangulated faces) for loading
+/// real sculpted human avatar meshes (e.g. GarmentCode `mean_all.obj`) on strix.
+fn load_obj_mesh(path: &std::path::Path) -> Option<(Vec<f32>, Vec<u32>)> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut positions = Vec::new();
+    let mut indices = Vec::new();
+    for line in text.lines() {
+        let mut parts = line.split_whitespace();
+        match parts.next() {
+            Some("v") => {
+                let (Some(x), Some(y), Some(z)) = (parts.next(), parts.next(), parts.next()) else {
+                    continue;
+                };
+                if let (Ok(x), Ok(y), Ok(z)) =
+                    (x.parse::<f32>(), y.parse::<f32>(), z.parse::<f32>())
+                {
+                    positions.extend_from_slice(&[x, y, z]);
+                }
+            }
+            Some("f") => {
+                let mut face = Vec::with_capacity(4);
+                for tok in parts {
+                    let raw = tok.split('/').next().unwrap_or("");
+                    if let Ok(idx) = raw.parse::<i32>() {
+                        let vcount = (positions.len() / 3) as i32;
+                        let zero_based = if idx < 0 { vcount + idx } else { idx - 1 };
+                        if zero_based >= 0 && zero_based < vcount {
+                            face.push(zero_based as u32);
+                        }
+                    }
+                }
+                for tri in 1..face.len().saturating_sub(1) {
+                    indices.extend_from_slice(&[face[0], face[tri], face[tri + 1]]);
+                }
+            }
+            _ => {}
         }
     }
-    let mut indices = Vec::with_capacity(nx * ny * 6);
-    for iy in 0..ny {
-        for ix in 0..nx {
-            let a = (iy * (nx + 1) + ix) as u32;
-            let b = a + 1;
-            let c = a + (nx + 1) as u32;
-            let d = c + 1;
-            indices.extend_from_slice(&[a, c, b, b, c, d]);
-        }
-    }
-    MeshDescriptor {
-        entity_id: id.into(),
-        revision: Revision::Number(1.0),
-        positions,
-        indices: Some(MeshIndices::U32(indices)),
-        uvs: Some(uvs),
-        color: Some(MeshColor::Rgb(color)),
-        material: Some(material),
-        ..Default::default()
-    }
+    (!positions.is_empty() && !indices.is_empty()).then_some((positions, indices))
 }
 
-fn uv_sphere_mesh(
-    id: &str,
-    center: Vec3,
-    radii: Vec3,
-    stacks: usize,
-    slices: usize,
-    color: u32,
-    material: PbrMaterial,
-) -> MeshDescriptor {
-    let mut positions = Vec::new();
-    let mut uvs = Vec::new();
-    for i in 0..=stacks {
-        let v = i as f32 / stacks as f32;
-        let phi = v * std::f32::consts::PI;
+/// Sculpted anatomical dress-form fallback when running without external OBJ assets.
+fn fallback_dress_form() -> (Vec<f32>, Vec<u32>) {
+    let slices = 64usize;
+    let rings: &[(f32, f32, f32, f32)] = &[
+        // (y, rx, rz, z_center)
+        (0.45, 0.145, 0.105, -0.01),
+        (0.65, 0.165, 0.120, -0.012),
+        (0.84, 0.185, 0.132, -0.015),
+        (0.92, 0.182, 0.128, -0.012),
+        (1.03, 0.132, 0.098, -0.005),
+        (1.13, 0.152, 0.115, 0.002),
+        (1.23, 0.168, 0.134, 0.012),
+        (1.31, 0.162, 0.112, 0.002),
+        (1.38, 0.185, 0.088, -0.008),
+        (1.43, 0.068, 0.062, -0.005),
+        (1.50, 0.056, 0.056, -0.002),
+        (1.58, 0.082, 0.095, 0.008),
+        (1.68, 0.078, 0.092, 0.002),
+        (1.72, 0.025, 0.028, -0.002),
+    ];
+    let mut positions = Vec::with_capacity(rings.len() * (slices + 1) * 3);
+    for &(y, rx, rz, zc) in rings {
         for j in 0..=slices {
-            let u = j as f32 / slices as f32;
-            let theta = u * std::f32::consts::TAU;
-            let x = center.x + radii.x * phi.sin() * theta.cos();
-            let y = center.y + radii.y * phi.cos();
-            let z = center.z + radii.z * phi.sin() * theta.sin();
-            positions.extend_from_slice(&[x, y, z]);
-            uvs.extend_from_slice(&[u, v]);
+            let theta = (j as f32 / slices as f32) * std::f32::consts::TAU;
+            positions.extend_from_slice(&[rx * theta.cos(), y, zc + rz * theta.sin()]);
         }
     }
-    let mut indices = Vec::new();
     let stride = (slices + 1) as u32;
-    for i in 0..stacks as u32 {
+    let mut indices = Vec::new();
+    for r in 0..(rings.len() - 1) as u32 {
         for j in 0..slices as u32 {
-            let a = i * stride + j;
+            let a = r * stride + j;
             let b = a + 1;
             let c = a + stride;
             let d = c + 1;
             indices.extend_from_slice(&[a, b, c, b, d, c]);
         }
     }
-    MeshDescriptor {
-        entity_id: id.into(),
-        revision: Revision::Number(1.0),
-        positions,
-        indices: Some(MeshIndices::U32(indices)),
-        uvs: Some(uvs),
-        color: Some(MeshColor::Rgb(color)),
-        material: Some(material),
-        ..Default::default()
+    (positions, indices)
+}
+
+/// Samples smooth radial torso/hip cross-sections `(cx, cz, r(theta))` from the
+/// avatar mesh so a fitted bodice and pleated skirt conform cleanly without clipping.
+struct BodyCrossSectionSampler {
+    y_min: f32,
+    y_max: f32,
+    ny: usize,
+    nt: usize,
+    radii: Vec<f32>,
+    cx: Vec<f32>,
+    cz: Vec<f32>,
+}
+
+impl BodyCrossSectionSampler {
+    fn from_positions(positions: &[f32], y_min: f32, y_max: f32) -> Self {
+        let ny = 48usize;
+        let nt = 72usize;
+        let mut cx_sum = vec![0.0f32; ny];
+        let mut cz_sum = vec![0.0f32; ny];
+        let mut c_cnt = vec![0u32; ny];
+        let dy = (y_max - y_min) / (ny - 1) as f32;
+        for v in positions.as_chunks::<3>().0 {
+            let (x, y, z) = (v[0], v[1], v[2]);
+            // Restrict to torso/pelvis core (exclude outstretched arms).
+            let max_arm_x = if y > 1.16 { 0.175 } else { 0.24 };
+            if y < y_min - dy || y > y_max + dy || x.abs() > max_arm_x {
+                continue;
+            }
+            let iy = ((y - y_min) / dy).round().clamp(0.0, (ny - 1) as f32) as usize;
+            cx_sum[iy] += x;
+            cz_sum[iy] += z;
+            c_cnt[iy] += 1;
+        }
+        let mut cx = vec![0.0f32; ny];
+        let mut cz = vec![0.0f32; ny];
+        for i in 0..ny {
+            if c_cnt[i] > 0 {
+                cx[i] = cx_sum[i] / c_cnt[i] as f32;
+                cz[i] = cz_sum[i] / c_cnt[i] as f32;
+            }
+        }
+        let mut radii = vec![0.08f32; ny * nt];
+        for v in positions.as_chunks::<3>().0 {
+            let (x, y, z) = (v[0], v[1], v[2]);
+            let max_arm_x = if y > 1.16 { 0.185 } else { 0.26 };
+            if y < y_min - dy || y > y_max + dy || x.abs() > max_arm_x {
+                continue;
+            }
+            let iy = ((y - y_min) / dy).round().clamp(0.0, (ny - 1) as f32) as usize;
+            let dx = x - cx[iy];
+            let dz = z - cz[iy];
+            let r = dx.hypot(dz);
+            let mut theta = dz.atan2(dx);
+            if theta < 0.0 {
+                theta += std::f32::consts::TAU;
+            }
+            let it = ((theta / std::f32::consts::TAU) * nt as f32).floor() as usize % nt;
+            let slot = &mut radii[iy * nt + it];
+            if r > *slot {
+                *slot = r;
+            }
+        }
+        // Conservative envelope dilation + gentle smoothing so fitted cloth never clips ribs/bust.
+        for _ in 0..2 {
+            let prev = radii.clone();
+            for iy in 0..ny {
+                let ym = iy.saturating_sub(1);
+                let yp = (iy + 1).min(ny - 1);
+                for it in 0..nt {
+                    let tm = (it + nt - 1) % nt;
+                    let tp = (it + 1) % nt;
+                    let local_max = prev[iy * nt + it]
+                        .max(prev[iy * nt + tm])
+                        .max(prev[iy * nt + tp])
+                        .max(prev[ym * nt + it])
+                        .max(prev[yp * nt + it]);
+                    let avg = 0.40 * prev[iy * nt + it]
+                        + 0.18 * prev[iy * nt + tm]
+                        + 0.18 * prev[iy * nt + tp]
+                        + 0.12 * prev[ym * nt + it]
+                        + 0.12 * prev[yp * nt + it];
+                    radii[iy * nt + it] = avg.max(local_max * 0.995);
+                }
+            }
+        }
+        Self {
+            y_min,
+            y_max,
+            ny,
+            nt,
+            radii,
+            cx,
+            cz,
+        }
     }
+
+    fn sample(&self, y: f32, theta: f32) -> (f32, f32, f32) {
+        let ty =
+            ((y - self.y_min) / (self.y_max - self.y_min)).clamp(0.0, 1.0) * (self.ny - 1) as f32;
+        let y0 = ty.floor() as usize;
+        let y1 = (y0 + 1).min(self.ny - 1);
+        let fy = ty - y0 as f32;
+
+        let t_norm =
+            theta.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * self.nt as f32;
+        let t0 = t_norm.floor() as usize % self.nt;
+        let t1 = (t0 + 1) % self.nt;
+        let ft = t_norm - t_norm.floor();
+
+        let r00 = self.radii[y0 * self.nt + t0];
+        let r01 = self.radii[y0 * self.nt + t1];
+        let r10 = self.radii[y1 * self.nt + t0];
+        let r11 = self.radii[y1 * self.nt + t1];
+        let r0 = r00 + (r01 - r00) * ft;
+        let r1 = r10 + (r11 - r10) * ft;
+        let r = r0 + (r1 - r0) * fy;
+        let cx = self.cx[y0] + (self.cx[y1] - self.cx[y0]) * fy;
+        let cz = self.cz[y0] + (self.cz[y1] - self.cz[y0]) * fy;
+        (cx, cz, r)
+    }
+}
+
+/// Uploads a fine-mesh cloth surface as an `ExternalMesh` with `normals: None`
+/// and `INDEX | STORAGE | COPY_DST` indices so `Renderer3D` computes smooth
+/// angle-weighted vertex normals live on the GPU.
+fn build_external_cloth(
+    gpu: &GpuContext,
+    id: &str,
+    positions: &[[f32; 4]],
+    uvs: &[[f32; 2]],
+    indices: &[u32],
+    color: u32,
+    material: PbrMaterial,
+) -> ExternalMesh {
+    let pos_buf = storage_buf(gpu, positions, "garment pos");
+    let uv_buf = storage_buf(gpu, uvs, "garment uv");
+    let mut mesh = ExternalMesh::new(id, pos_buf, 0, positions.len() as u32, 1)
+        .with_uvs(uv_buf, 0)
+        .with_indices_u32(gpu, indices)
+        .with_material(material);
+    mesh.color = hex(color);
+    mesh
 }
 
 #[test]
@@ -1143,168 +1271,463 @@ fn headless_rgba_render_helpers_and_pbr_studio_showcase() {
     let png2d = img2d.encode_png();
     assert_eq!(&png2d[..8], b"\x89PNG\r\n\x1a\n");
 
-    // 2. Headless 3D PBR studio garment showcase (avatar mannequin + velvet drape + printed twill cloth
-    //    + 3D sewing lines + MD blue arrangement points + ground contact shadow).
+    // 2. Headless 3D PBR studio garment showcase: real sculpted human avatar
+    //    (GarmentCode `mean_all.obj` when present) wearing a fine-mesh (~20k tris)
+    //    tailored velvet bodice + flowing pleated silk-velvet skirt + satin sash
+    //    rendered via ExternalMesh (normals: None -> GPU smooth vertex normals!),
+    //    mipmapped subtle fabric weave, 3D sewing lines, arrangement dots & ground shadow.
     let mut r3d = Renderer3D::new(&gpu);
-    r3d.set_background(hex(0x1b222c));
+    r3d.set_background(hex(0x1b212b));
 
-    let weave_twill = TextureImage::procedural_weave(WeaveKind::Twill, 64);
-    let weave_plain = TextureImage::procedural_weave(WeaveKind::Plain, 64);
-    let print_img = stripe_print_texture(64);
+    let avatar_path = std::env::var_os("PBR_VIEWPORT_AVATAR_OBJ")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(
+                "/home/jethac/ga/repo/reference/assets/bodies/garmentcode/mean_all.obj",
+            )
+        });
+    let (avatar_positions, avatar_indices) =
+        load_obj_mesh(&avatar_path).unwrap_or_else(fallback_dress_form);
 
-    let avatar_torso = uv_sphere_mesh(
-        "avatar-torso",
-        Vec3::new(0.0, 0.98, -0.05),
-        Vec3::new(0.24, 0.42, 0.16),
-        24,
-        36,
-        0xd9c7bc,
-        PbrMaterial::avatar(),
-    );
-    let avatar_head = uv_sphere_mesh(
-        "avatar-head",
-        Vec3::new(0.0, 1.54, -0.04),
-        Vec3::new(0.115, 0.145, 0.12),
-        18,
-        24,
-        0xd9c7bc,
-        PbrMaterial::avatar(),
-    );
-    let avatar_stand = uv_sphere_mesh(
-        "avatar-hips",
-        Vec3::new(0.0, 0.56, -0.05),
-        Vec3::new(0.22, 0.24, 0.15),
-        18,
-        28,
-        0xcab8ad,
-        PbrMaterial::avatar(),
-    );
-
-    let mut velvet_drape = draped_cloth_mesh(
-        "velvet-drape",
-        (36, 32),
-        (0.72, 1.05),
-        Vec3::new(-0.58, 0.12, 0.12),
-        PbrMaterial::velvet().with_weave(18.0, 0.45),
-        0x1d4b6e,
-    );
-    velvet_drape.weave_texture = Some(weave_plain);
-
-    let mut printed_drape = draped_cloth_mesh(
-        "printed-twill",
-        (36, 32),
-        (0.72, 1.05),
-        Vec3::new(0.58, 0.12, 0.12),
-        PbrMaterial::cloth().with_weave(20.0, 0.65),
-        0x8e1c2e,
-    );
-    printed_drape.weave_texture = Some(weave_twill);
-    printed_drape.print = Some(
-        PrintPlacement::default()
-            .with_image(print_img)
-            .with_scale(4.0, 6.0)
-            .with_rotation(0.22)
-            .with_half_drop(0.5),
-    );
-
-    let meshes = vec![
-        avatar_torso,
-        avatar_head,
-        avatar_stand,
-        velvet_drape,
-        printed_drape,
-    ];
-
-    // 3D sewing thread lines connecting the side drapes to the avatar shoulders/waist.
-    let mut lines = Vec::new();
-    for i in 0..8 {
-        let t = i as f32 / 7.0;
-        let y = 0.48 + t * 0.68;
-        lines.push(LineSegment3D::new(
-            Vec3::new(-0.23, y, 0.04),
-            Vec3::new(-0.26, y + 0.02, 0.15),
-            [1.0, 0.65, 0.22, 0.92],
-        ));
-        lines.push(LineSegment3D::new(
-            Vec3::new(0.23, y, 0.04),
-            Vec3::new(0.26, y + 0.02, 0.15),
-            [1.0, 0.65, 0.22, 0.92],
-        ));
+    // Measure avatar vertical range so dress waist/bust/hem align to any avatar cleanly.
+    let (mut min_y, mut max_y) = (f32::INFINITY, f32::NEG_INFINITY);
+    for v in avatar_positions.as_chunks::<3>().0 {
+        min_y = min_y.min(v[1]);
+        max_y = max_y.max(v[1]);
     }
+    let height = (max_y - min_y).max(1.0);
+    let y_at = |frac: f32| min_y + height * frac;
+    let waist_y = y_at(0.605);
+    let bust_top_y = y_at(0.755);
+    let hip_y = y_at(0.515);
+    let hem_y = y_at(0.245);
 
-    // MD-style blue arrangement bounding-volume dots around the avatar torso.
+    let sampler =
+        BodyCrossSectionSampler::from_positions(&avatar_positions, y_at(0.45), y_at(0.79));
+
+    let avatar_mesh = MeshDescriptor {
+        entity_id: "avatar".into(),
+        revision: Revision::Number(1.0),
+        positions: avatar_positions,
+        indices: Some(MeshIndices::U32(avatar_indices)),
+        color: Some(MeshColor::Rgb(0xd9c3b6)),
+        material: Some(PbrMaterial::avatar()),
+        ..Default::default()
+    };
+
+    // Build fine-mesh tailored fitted bodice (120 x 24 grid = 5,760 triangles).
+    let bodice = {
+        let nx = 120usize;
+        let ny = 24usize;
+        let mut pos = Vec::with_capacity((nx + 1) * (ny + 1));
+        let mut uv = Vec::with_capacity((nx + 1) * (ny + 1));
+        for iy in 0..=ny {
+            let v = iy as f32 / ny as f32; // 0 at waist, 1 at sweetheart neckline
+            for ix in 0..=nx {
+                let u = ix as f32 / nx as f32;
+                let theta = u * std::f32::consts::TAU;
+                // Sweetheart front dip (+Z = PI/2), gentle scoop back (-Z = 3*PI/2).
+                let front_align = theta.sin().max(0.0);
+                let back_align = (-theta.sin()).max(0.0);
+                let sweetheart = -0.028 * front_align.powf(4.0)
+                    + 0.018 * (theta * 2.0).cos().max(0.0) * front_align
+                    - 0.032 * back_align.powf(2.0);
+                let top_y = bust_top_y + sweetheart;
+                let y = waist_y + (top_y - waist_y) * v;
+                let (cx, cz, body_r) = sampler.sample(y, theta);
+                // Crisp tailored clearance with subtle vertical princess-seam contour (zero clipping).
+                let seam_ridge = 0.0012 * ((theta * 6.0).cos() * 0.5 + 0.5) * v * (1.0 - v);
+                let r = body_r + 0.012 + seam_ridge;
+                pos.push([cx + r * theta.cos(), y, cz + r * theta.sin(), 1.0]);
+                // World-metre UV scaling (circumference ~0.9m, height ~0.26m) for accurate weave scale.
+                uv.push([u * 0.92, v * 0.28]);
+            }
+        }
+        let mut idx = Vec::with_capacity(nx * ny * 6);
+        for iy in 0..ny {
+            for ix in 0..nx {
+                let a = (iy * (nx + 1) + ix) as u32;
+                let b = a + 1;
+                let c = a + (nx + 1) as u32;
+                let d = c + 1;
+                idx.extend_from_slice(&[a, b, c, b, d, c]);
+            }
+        }
+        build_external_cloth(
+            &gpu,
+            "bodice",
+            &pos,
+            &uv,
+            &idx,
+            0x4d1527,
+            PbrMaterial::velvet()
+                .with_sheen([0.85, 0.58, 0.66], 0.30, 0.72)
+                .with_weave(180.0, 0.08),
+        )
+        .with_weave_texture(MaterialTexture::from_image(TextureImage::procedural_weave(
+            WeaveKind::Plain,
+            64,
+        )))
+    };
+
+    // Build fine-mesh flowing multi-pleated A-line skirt (160 x 48 = 15,360 triangles!).
+    let skirt = {
+        let nx = 160usize;
+        let ny = 48usize;
+        let mut pos = Vec::with_capacity((nx + 1) * (ny + 1));
+        let mut uv = Vec::with_capacity((nx + 1) * (ny + 1));
+        for iy in 0..=ny {
+            let v = iy as f32 / ny as f32; // 0 at waist, 1 at swaying hem
+            let y = waist_y + 0.005 - (waist_y + 0.005 - hem_y) * v;
+            // Smooth S-curve flare from cinched waist over hips to graceful A-line hem.
+            let flare = 0.009 + 0.25 * v.powf(1.22);
+            let pleat_env = (v * 1.15).clamp(0.0, 1.0).powf(1.35);
+            for ix in 0..=nx {
+                let u = ix as f32 / nx as f32;
+                let theta = u * std::f32::consts::TAU;
+                let (wcx, wcz, waist_r) = sampler.sample(waist_y, theta);
+                let (hcx, hcz, hip_r) = sampler.sample(y.max(hip_y), theta);
+                let blend_hip = ((waist_y - y) / (waist_y - hip_y).max(0.01)).clamp(0.0, 1.0);
+                let cx = wcx + (hcx - wcx) * blend_hip;
+                let cz = wcz + (hcz - wcz) * blend_hip;
+                let base_r = (waist_r + flare).max(hip_r + 0.014);
+                // Organic multi-frequency drapery pleats (primary + secondary + subtle asymmetry).
+                let folds = 0.036 * (theta * 11.0 + 0.35 * v).sin()
+                    + 0.014 * (theta * 19.0 - 0.9).cos()
+                    + 0.008 * (theta * 5.0 + 1.1).sin();
+                let r = (base_r + folds * pleat_env).max(hip_r + 0.010);
+                // Slight natural hem wave where pleats dip downward.
+                let hem_wave = -0.010 * (theta * 11.0).sin() * v * v;
+                pos.push([
+                    cx + r * theta.cos(),
+                    y + hem_wave,
+                    cz + r * theta.sin(),
+                    1.0,
+                ]);
+                uv.push([u * 1.8, v * 0.65]);
+            }
+        }
+        let mut idx = Vec::with_capacity(nx * ny * 6);
+        for iy in 0..ny {
+            for ix in 0..nx {
+                let a = (iy * (nx + 1) + ix) as u32;
+                let b = a + 1;
+                let c = a + (nx + 1) as u32;
+                let d = c + 1;
+                idx.extend_from_slice(&[a, c, b, b, c, d]);
+            }
+        }
+        build_external_cloth(
+            &gpu,
+            "pleated-skirt",
+            &pos,
+            &uv,
+            &idx,
+            0x5c182e,
+            PbrMaterial::silk()
+                .with_roughness(0.54)
+                .with_sheen([0.92, 0.66, 0.74], 0.30, 0.62)
+                .with_anisotropy(0.45, 0.0)
+                .with_weave(180.0, 0.07),
+        )
+        .with_weave_texture(MaterialTexture::from_image(TextureImage::procedural_weave(
+            WeaveKind::Twill,
+            64,
+        )))
+    };
+
+    // Tailored satin waist ribbon band + subtle gold topstitching 3D line ring.
+    let mut waist_lines = Vec::new();
+    let sash = {
+        let nx = 120usize;
+        let ny = 8usize;
+        let mut pos = Vec::with_capacity((nx + 1) * (ny + 1));
+        let mut uv = Vec::with_capacity((nx + 1) * (ny + 1));
+        let h_half = 0.018;
+        for iy in 0..=ny {
+            let v = iy as f32 / ny as f32;
+            let y = (waist_y - h_half) + (2.0 * h_half) * v;
+            for ix in 0..=nx {
+                let u = ix as f32 / nx as f32;
+                let theta = u * std::f32::consts::TAU;
+                let (cx, cz, body_r) = sampler.sample(y, theta);
+                let bulge = 0.0025 * (v * std::f32::consts::PI).sin();
+                let r = body_r + 0.0155 + bulge;
+                pos.push([cx + r * theta.cos(), y, cz + r * theta.sin(), 1.0]);
+                uv.push([u * 0.85, v * 0.04]);
+            }
+        }
+        for ix in 0..nx {
+            let t0 = (ix as f32 / nx as f32) * std::f32::consts::TAU;
+            let t1 = ((ix + 1) as f32 / nx as f32) * std::f32::consts::TAU;
+            let (cx0, cz0, r0) = sampler.sample(waist_y, t0);
+            let (cx1, cz1, r1) = sampler.sample(waist_y, t1);
+            let rr0 = r0 + 0.0195;
+            let rr1 = r1 + 0.0195;
+            waist_lines.push(LineSegment3D::new(
+                Vec3::new(cx0 + rr0 * t0.cos(), waist_y, cz0 + rr0 * t0.sin()),
+                Vec3::new(cx1 + rr1 * t1.cos(), waist_y, cz1 + rr1 * t1.sin()),
+                [0.95, 0.78, 0.42, 0.90],
+            ));
+        }
+        let mut idx = Vec::with_capacity(nx * ny * 6);
+        for iy in 0..ny {
+            for ix in 0..nx {
+                let a = (iy * (nx + 1) + ix) as u32;
+                let b = a + 1;
+                let c = a + (nx + 1) as u32;
+                let d = c + 1;
+                idx.extend_from_slice(&[a, b, c, b, d, c]);
+            }
+        }
+        build_external_cloth(
+            &gpu,
+            "satin-sash",
+            &pos,
+            &uv,
+            &idx,
+            0xc7a372,
+            PbrMaterial::silk()
+                .with_roughness(0.24)
+                .with_sheen([1.0, 0.94, 0.84], 0.22, 0.5)
+                .with_weave(220.0, 0.05),
+        )
+    };
+
+    // Subtle MD-style blue arrangement dots around upper collarbone/shoulders.
+    let (scx, scz, sr) = sampler.sample(y_at(0.76), std::f32::consts::FRAC_PI_2);
     let markers = vec![
-        ArrangementPoint3D::new("front-chest", Vec3::new(0.0, 1.15, 0.12), Vec3::Z, 0.026),
-        ArrangementPoint3D::new("front-waist", Vec3::new(0.0, 0.85, 0.13), Vec3::Z, 0.026),
-        ArrangementPoint3D::new("front-hip", Vec3::new(0.0, 0.58, 0.12), Vec3::Z, 0.026),
         ArrangementPoint3D::new(
-            "left-shoulder",
-            Vec3::new(-0.22, 1.24, 0.06),
-            Vec3::new(-0.7, 0.3, 0.65),
-            0.026,
+            "collar-front",
+            Vec3::new(scx, y_at(0.785), scz + sr * 0.95),
+            Vec3::Z,
+            0.015,
         ),
         ArrangementPoint3D::new(
-            "right-shoulder",
-            Vec3::new(0.22, 1.24, 0.06),
-            Vec3::new(0.7, 0.3, 0.65),
-            0.026,
+            "shoulder-l",
+            Vec3::new(scx - 0.16, y_at(0.80), scz + 0.05),
+            Vec3::new(-0.5, 0.4, 0.75),
+            0.015,
         ),
         ArrangementPoint3D::new(
-            "left-waist",
-            Vec3::new(-0.21, 0.86, 0.05),
-            Vec3::new(-0.8, 0.0, 0.6),
-            0.026,
-        ),
-        ArrangementPoint3D::new(
-            "right-waist",
-            Vec3::new(0.21, 0.86, 0.05),
-            Vec3::new(0.8, 0.0, 0.6),
-            0.026,
+            "shoulder-r",
+            Vec3::new(scx + 0.16, y_at(0.80), scz + 0.05),
+            Vec3::new(0.5, 0.4, 0.75),
+            0.015,
         ),
     ];
 
+    // 3/4 portrait fashion studio framing (head to shoes).
     let camera = OrbitCamera::looking_at(
         CameraMode::Perspective,
-        Vec3::new(0.25, 1.18, 2.35),
-        Vec3::new(0.0, 0.82, 0.02),
+        Vec3::new(0.52, y_at(0.56), 2.38),
+        Vec3::new(0.0, y_at(0.52), 0.0),
     );
     let frame = Frame3D {
         grid: true,
         axes: false,
-        lines,
+        external: vec![bodice, skirt, sash],
+        lines: waist_lines,
         markers,
-        hovered_marker: Some("front-chest".into()),
+        hovered_marker: Some("collar-front".into()),
         ground_shadow: true,
         ..Default::default()
     };
 
     let (w, h) = if std::env::var_os("PBR_VIEWPORT_SCREENSHOT_OUT").is_some() {
-        (960, 640)
+        (960, 1200)
     } else {
-        (320, 240)
+        (320, 384)
     };
     let img3d = r3d
-        .render_meshes_to_rgba(w, h, &camera, &meshes, &frame)
-        .expect("headless PBR showcase render");
+        .render_meshes_to_rgba(w, h, &camera, &[avatar_mesh], &frame)
+        .expect("headless PBR garment showcase render");
     assert_eq!(img3d.width, w);
     assert_eq!(img3d.height, h);
     assert_eq!(img3d.pixels.len(), (w * h * 4) as usize);
 
-    // Verify all three major subjects rendered with non-background pixels.
     let non_bg = img3d
         .pixels
         .as_chunks::<4>()
         .0
         .iter()
-        .filter(|px| !close(**px, 0x1b222c))
+        .filter(|px| !close(**px, 0x1b212b))
         .count();
     assert!(
-        non_bg > (w * h) as usize / 6,
-        "studio showcase should cover substantial viewport area: {non_bg}"
+        non_bg > (w * h) as usize / 10,
+        "studio garment showcase should cover substantial viewport area: {non_bg}"
     );
 
     if let Ok(path) = std::env::var("PBR_VIEWPORT_SCREENSHOT_OUT") {
         let png = img3d.encode_png();
         std::fs::write(&path, &png).expect("write PBR showcase PNG");
     }
+}
+
+#[test]
+fn external_mesh_computes_smooth_vertex_normals_on_gpu() {
+    let Some(gpu) = gpu() else { return };
+    let renderer = Renderer3D::new(&gpu);
+    let mut camera = OrbitCamera::looking_at(
+        CameraMode::Perspective,
+        Vec3::new(0.0, 0.0, 2.8),
+        Vec3::ZERO,
+    );
+    camera.set_viewport(192.0, 192.0);
+
+    // Build a curved cylindrical strip (3 columns x 2 rows spanning 135 deg) so
+    // adjacent faces meet at 45-degree dihedral angles. Flat dpdx/dpdy shading
+    // produces sharp facet steps; GPU smooth normals interpolate continuously.
+    let cols = 3usize;
+    let mut pos4 = Vec::new();
+    let mut pos3 = Vec::new();
+    for row in 0..=1 {
+        let y = if row == 0 { -0.75 } else { 0.75 };
+        for c in 0..=cols {
+            let t = c as f32 / cols as f32;
+            let angle = (t - 0.5) * (std::f32::consts::PI * 0.75);
+            let x = angle.sin() * 1.1;
+            let z = angle.cos() * 1.1 - 0.6;
+            pos4.push([x, y, z, 1.0]);
+            pos3.extend_from_slice(&[x, y, z]);
+        }
+    }
+    let mut indices_u32 = Vec::new();
+    let mut indices_u16 = Vec::new();
+    let stride = (cols + 1) as u32;
+    for c in 0..cols as u32 {
+        let a = c;
+        let b = c + 1;
+        let d = stride + c;
+        let e = stride + c + 1;
+        for &i in &[a, b, d, b, e, d] {
+            indices_u32.push(i);
+            indices_u16.push(i as u16);
+        }
+    }
+    let pos_buf = storage_buf(&gpu, &pos4, "curved pos");
+
+    // A) Indexed ExternalMesh with normals: None + Uint32 STORAGE index buffer.
+    let mut auto_u32 = ExternalMesh::new("curved-u32", pos_buf.clone(), 0, pos4.len() as u32, 1)
+        .with_indices_u32(&gpu, &indices_u32)
+        .with_material(PbrMaterial::silk().with_weave(1.0, 0.0));
+    auto_u32.color = hex(0x4c78a8);
+
+    // B) Indexed ExternalMesh with normals: None + Uint16 COPY_SRC-only index buffer (mirror path).
+    let raw_u16 = bytes(&indices_u16);
+    let copy_idx_buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("copy-src u16 indices"),
+        size: (raw_u16.len() as u64).max(16).next_multiple_of(4),
+        usage: wgpu::BufferUsages::INDEX
+            | wgpu::BufferUsages::COPY_SRC
+            | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    gpu.queue.write_buffer(&copy_idx_buf, 0, raw_u16);
+    let mut auto_u16_copy =
+        ExternalMesh::new("curved-u16", pos_buf.clone(), 0, pos4.len() as u32, 2)
+            .with_material(PbrMaterial::silk().with_weave(1.0, 0.0));
+    auto_u16_copy.indices = Some((
+        copy_idx_buf,
+        wgpu::IndexFormat::Uint16,
+        indices_u16.len() as u32,
+    ));
+    auto_u16_copy.color = hex(0x4c78a8);
+
+    // C) Reference: same mesh with explicit CPU smooth vertex normals uploaded.
+    let cpu_norms = vertex_normals(&pos3, Some(&MeshIndices::U32(indices_u32.clone())));
+    let norm_buf = storage_buf(&gpu, &to_vec4(&cpu_norms), "ref normals");
+    let mut explicit = ExternalMesh::new("curved-ref", pos_buf.clone(), 0, pos4.len() as u32, 3)
+        .with_indices_u32(&gpu, &indices_u32)
+        .with_material(PbrMaterial::silk().with_weave(1.0, 0.0));
+    explicit.normals = Some((norm_buf, 0));
+    explicit.color = hex(0x4c78a8);
+
+    // D) Flat-shaded fallback: INDEX-only buffer (no STORAGE/COPY_SRC) falls back to flat dpdx/dpdy.
+    let flat_idx_buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("index-only flat"),
+        size: (bytes(&indices_u32).len() as u64)
+            .max(16)
+            .next_multiple_of(4),
+        usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    gpu.queue
+        .write_buffer(&flat_idx_buf, 0, bytes(&indices_u32));
+    let mut flat_only = ExternalMesh::new("curved-flat", pos_buf, 0, pos4.len() as u32, 4)
+        .with_material(PbrMaterial::silk().with_weave(1.0, 0.0));
+    flat_only.indices = Some((
+        flat_idx_buf,
+        wgpu::IndexFormat::Uint32,
+        indices_u32.len() as u32,
+    ));
+    flat_only.color = hex(0x4c78a8);
+
+    let render_one = |m: ExternalMesh| {
+        renderer.render_to_rgba(
+            192,
+            192,
+            &camera,
+            &MeshScene::new(),
+            &Frame3D {
+                external: vec![m],
+                ..Default::default()
+            },
+        )
+    };
+    let img_u32 = render_one(auto_u32);
+    let img_u16 = render_one(auto_u16_copy);
+    let img_ref = render_one(explicit);
+    let img_flat = render_one(flat_only);
+
+    // 1. Auto GPU smooth normals (both u32 STORAGE and u16 COPY_SRC) closely match explicit smooth normals.
+    let mut max_diff_u32 = 0u8;
+    let mut max_diff_u16 = 0u8;
+    let mut max_diff_from_flat = 0u8;
+    for y in 64..128 {
+        for x in 48..144 {
+            let p_ref = pixel(&img_ref.pixels, 192, x, y);
+            let p_u32 = pixel(&img_u32.pixels, 192, x, y);
+            let p_u16 = pixel(&img_u16.pixels, 192, x, y);
+            let p_flat = pixel(&img_flat.pixels, 192, x, y);
+            for c in 0..3 {
+                max_diff_u32 = max_diff_u32.max(p_ref[c].abs_diff(p_u32[c]));
+                max_diff_u16 = max_diff_u16.max(p_ref[c].abs_diff(p_u16[c]));
+                max_diff_from_flat = max_diff_from_flat.max(p_flat[c].abs_diff(p_u32[c]));
+            }
+        }
+    }
+    assert!(
+        max_diff_u32 <= 4,
+        "GPU u32 smooth normals should match explicit smooth normals: max_diff={max_diff_u32}"
+    );
+    assert!(
+        max_diff_u16 <= 4,
+        "GPU u16 COPY_SRC smooth normals should match explicit smooth normals: max_diff={max_diff_u16}"
+    );
+    assert!(
+        max_diff_from_flat >= 10,
+        "GPU smooth normals should eliminate flat dpdx/dpdy faceting: max_diff_from_flat={max_diff_from_flat}"
+    );
+
+    // 2. Verify smooth GPU normals eliminate the sharp pixel-to-pixel crease
+    //    discontinuity present in flat dpdx/dpdy shading across the facet seams.
+    let max_step = |img: &RgbaImage| -> i32 {
+        let lums: Vec<i32> = (48..144)
+            .map(|x| {
+                let p = pixel(&img.pixels, 192, x, 96);
+                i32::from(p[0]) + i32::from(p[1]) + i32::from(p[2])
+            })
+            .collect();
+        lums.windows(3)
+            .map(|w| (w[2] - w[0]).abs())
+            .max()
+            .unwrap_or(0)
+    };
+    let smooth_step = max_step(&img_u32);
+    let flat_step = max_step(&img_flat);
+    assert!(
+        smooth_step * 2 < flat_step,
+        "GPU smooth normals should eliminate sharp facet-seam luminance jumps (smooth_step={smooth_step} vs flat_step={flat_step})"
+    );
 }

@@ -1198,9 +1198,74 @@ impl MaterialTexture {
     }
 }
 
-fn upload_rgba8_texture(gpu: &GpuContext, image: &TextureImage, label: &str) -> wgpu::TextureView {
+fn downsample_rgba8(
+    src: &[u8],
+    width: u32,
+    height: u32,
+    is_normal_map: bool,
+) -> (u32, u32, Vec<u8>) {
+    let next_w = (width / 2).max(1);
+    let next_h = (height / 2).max(1);
+    let mut dst = Vec::with_capacity((next_w * next_h * 4) as usize);
+    for y in 0..next_h {
+        let sy0 = (y * 2).min(height - 1);
+        let sy1 = (sy0 + 1).min(height - 1);
+        for x in 0..next_w {
+            let sx0 = (x * 2).min(width - 1);
+            let sx1 = (sx0 + 1).min(width - 1);
+            let samples = [(sx0, sy0), (sx1, sy0), (sx0, sy1), (sx1, sy1)];
+            if is_normal_map {
+                let mut sum_n = Vec3::ZERO;
+                let mut sum_a = 0.0f32;
+                for (sx, sy) in samples {
+                    let i = ((sy * width + sx) * 4) as usize;
+                    let nx = f32::from(src[i]) / 255.0 * 2.0 - 1.0;
+                    let ny = f32::from(src[i + 1]) / 255.0 * 2.0 - 1.0;
+                    let nz = f32::from(src[i + 2]) / 255.0 * 2.0 - 1.0;
+                    sum_n += Vec3::new(nx, ny, nz);
+                    sum_a += f32::from(src[i + 3]);
+                }
+                // Average without re-amplifying sub-pixel slope so far mips converge smoothly to flat (0,0,1).
+                let avg = sum_n * 0.25;
+                let n = if avg.length_squared() > 1e-6 {
+                    avg.normalize()
+                } else {
+                    Vec3::Z
+                };
+                // Toksvig-like softening: attenuate xy proportionally to vector shortening.
+                let retain = avg.length().clamp(0.0, 1.0);
+                let soft = Vec3::new(n.x * retain, n.y * retain, n.z).normalize();
+                let to_u8 = |v: f32| ((v * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0).round() as u8;
+                dst.push(to_u8(soft.x));
+                dst.push(to_u8(soft.y));
+                dst.push(to_u8(soft.z));
+                dst.push((sum_a * 0.25).round().clamp(0.0, 255.0) as u8);
+            } else {
+                let mut sum = [0u32; 4];
+                for (sx, sy) in samples {
+                    let i = ((sy * width + sx) * 4) as usize;
+                    for c in 0..4 {
+                        sum[c] += u32::from(src[i + c]);
+                    }
+                }
+                for s in sum {
+                    dst.push(((s + 2) / 4) as u8);
+                }
+            }
+        }
+    }
+    (next_w, next_h, dst)
+}
+
+fn upload_rgba8_texture(
+    gpu: &GpuContext,
+    image: &TextureImage,
+    is_normal_map: bool,
+    label: &str,
+) -> wgpu::TextureView {
     let width = image.width.max(1);
     let height = image.height.max(1);
+    let mip_level_count = (width.max(height) as f32).log2().floor() as u32 + 1;
     let size = wgpu::Extent3d {
         width,
         height,
@@ -1209,28 +1274,43 @@ fn upload_rgba8_texture(gpu: &GpuContext, image: &TextureImage, label: &str) -> 
     let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size,
-        mip_level_count: 1,
+        mip_level_count,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    gpu.queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: &texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        &image.rgba,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(width * 4),
-            rows_per_image: Some(height),
-        },
-        size,
-    );
+    let mut cur_w = width;
+    let mut cur_h = height;
+    let mut cur_data = image.rgba.clone();
+    for level in 0..mip_level_count {
+        gpu.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: level,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &cur_data,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(cur_w * 4),
+                rows_per_image: Some(cur_h),
+            },
+            wgpu::Extent3d {
+                width: cur_w,
+                height: cur_h,
+                depth_or_array_layers: 1,
+            },
+        );
+        if level + 1 < mip_level_count {
+            let (nw, nh, next) = downsample_rgba8(&cur_data, cur_w, cur_h, is_normal_map);
+            cur_w = nw;
+            cur_h = nh;
+            cur_data = next;
+        }
+    }
     texture.create_view(&wgpu::TextureViewDescriptor::default())
 }
 
@@ -1417,6 +1497,62 @@ impl ExternalMesh {
         self.wireframe = wireframe;
         self
     }
+
+    /// Creates a `Uint32` index buffer with `INDEX | STORAGE | COPY_DST` usage so
+    /// [`Renderer3D`] can compute smooth interpolated vertex normals on the GPU
+    /// automatically whenever `normals` is `None`.
+    pub fn create_index_buffer_u32(gpu: &GpuContext, indices: &[u32]) -> wgpu::Buffer {
+        let raw = bytes(indices);
+        let size = (raw.len() as u64).max(16).next_multiple_of(4);
+        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("external indices u32"),
+            size,
+            usage: wgpu::BufferUsages::INDEX
+                | wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut padded = raw.to_vec();
+        padded.resize(size as usize, 0);
+        gpu.queue.write_buffer(&buffer, 0, &padded);
+        buffer
+    }
+
+    /// Creates a `Uint16` index buffer with `INDEX | STORAGE | COPY_DST` usage so
+    /// [`Renderer3D`] can compute smooth interpolated vertex normals on the GPU
+    /// automatically whenever `normals` is `None`.
+    pub fn create_index_buffer_u16(gpu: &GpuContext, indices: &[u16]) -> wgpu::Buffer {
+        let raw = bytes(indices);
+        let size = (raw.len() as u64).max(16).next_multiple_of(4);
+        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("external indices u16"),
+            size,
+            usage: wgpu::BufferUsages::INDEX
+                | wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut padded = raw.to_vec();
+        padded.resize(size as usize, 0);
+        gpu.queue.write_buffer(&buffer, 0, &padded);
+        buffer
+    }
+
+    /// Uploads `indices` with `INDEX | STORAGE | COPY_DST` usage and attaches
+    /// them to this mesh for smooth GPU vertex-normal computation.
+    pub fn with_indices_u32(mut self, gpu: &GpuContext, indices: &[u32]) -> Self {
+        let buffer = Self::create_index_buffer_u32(gpu, indices);
+        self.indices = Some((buffer, wgpu::IndexFormat::Uint32, indices.len() as u32));
+        self
+    }
+
+    /// Uploads `Uint16` `indices` with `INDEX | STORAGE | COPY_DST` usage and
+    /// attaches them to this mesh for smooth GPU vertex-normal computation.
+    pub fn with_indices_u16(mut self, gpu: &GpuContext, indices: &[u16]) -> Self {
+        let buffer = Self::create_index_buffer_u16(gpu, indices);
+        self.indices = Some((buffer, wgpu::IndexFormat::Uint16, indices.len() as u32));
+        self
+    }
 }
 
 /// The bound part of an external vertex buffer: `size` bytes from `base`
@@ -1430,14 +1566,147 @@ struct StorageRange {
 }
 
 /// A cached external bind group is reused while these match:
-/// `(generation, positions, normals, colors, uvs)`.
+/// `(generation, positions, normals, colors, uvs, auto_normal_gen)`.
 type StorageKey = (
     u64,
     StorageRange,
     Option<StorageRange>,
     Option<StorageRange>,
     Option<StorageRange>,
+    u64,
 );
+
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct SmoothNormalParams {
+    pos_first: u32,
+    vertex_count: u32,
+    tri_count: u32,
+    index_mode: u32,
+}
+
+struct SmoothNormalScratch {
+    vertex_count: u32,
+    generation: u64,
+    accum_buf: wgpu::Buffer,
+    normal_buf: wgpu::Buffer,
+    params_buf: wgpu::Buffer,
+    index_copy: Option<(u64, wgpu::Buffer)>,
+}
+
+struct SmoothNormalPass {
+    layout: wgpu::BindGroupLayout,
+    zero_pipe: wgpu::ComputePipeline,
+    accum_pipe: wgpu::ComputePipeline,
+    finalize_pipe: wgpu::ComputePipeline,
+    next_gen: std::cell::Cell<u64>,
+    scratch: std::cell::RefCell<HashMap<String, SmoothNormalScratch>>,
+}
+
+impl SmoothNormalPass {
+    fn new(device: &wgpu::Device) -> Self {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("smooth normals compute"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(include_str!("normals_compute.wgsl"))),
+        });
+        let storage_entry = |binding, read_only| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::COMPUTE,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("smooth normals"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                storage_entry(1, true),
+                storage_entry(2, true),
+                storage_entry(3, false),
+                storage_entry(4, false),
+            ],
+        });
+        let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("smooth normals"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let make = |label, entry| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some(label),
+                layout: Some(&pipe_layout),
+                module: &module,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                cache: None,
+            })
+        };
+        Self {
+            layout,
+            zero_pipe: make("zero normal accum", "zero_accum"),
+            accum_pipe: make("accumulate face normals", "accumulate_faces"),
+            finalize_pipe: make("finalize smooth normals", "finalize_normals"),
+            next_gen: std::cell::Cell::new(1),
+            scratch: Default::default(),
+        }
+    }
+
+    fn ensure_scratch<'a>(
+        &self,
+        device: &wgpu::Device,
+        cache: &'a mut HashMap<String, SmoothNormalScratch>,
+        id: &str,
+        vertex_count: u32,
+    ) -> &'a mut SmoothNormalScratch {
+        let needs_alloc = cache.get(id).is_none_or(|s| s.vertex_count < vertex_count);
+        if needs_alloc {
+            let vcount = vertex_count.max(1);
+            let generation = self.next_gen.get();
+            self.next_gen.set(generation.wrapping_add(1).max(1));
+            let accum_buf = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("smooth normal accum"),
+                size: u64::from(vcount) * 12,
+                usage: wgpu::BufferUsages::STORAGE,
+                mapped_at_creation: false,
+            });
+            let normal_buf = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("smooth normal output"),
+                size: u64::from(vcount) * 16,
+                usage: wgpu::BufferUsages::STORAGE,
+                mapped_at_creation: false,
+            });
+            let params_buf = uniform_buffer(
+                device,
+                std::mem::size_of::<SmoothNormalParams>() as u64,
+                "smooth normal params",
+            );
+            cache.insert(
+                id.to_owned(),
+                SmoothNormalScratch {
+                    vertex_count: vcount,
+                    generation,
+                    accum_buf,
+                    normal_buf,
+                    params_buf,
+                    index_copy: None,
+                },
+            );
+        }
+        cache.get_mut(id).expect("scratch allocated")
+    }
+}
 
 impl StorageRange {
     fn new(
@@ -1579,6 +1848,7 @@ pub struct Renderer3D {
     storage_layout: wgpu::BindGroupLayout,
     /// Storage bind groups by external mesh id, with their generation.
     storage_groups: std::cell::RefCell<HashMap<String, (StorageKey, wgpu::BindGroup)>>,
+    smooth_normals: SmoothNormalPass,
     background: [f32; 4],
 }
 
@@ -1718,6 +1988,7 @@ impl Renderer3D {
             address_mode_w: wgpu::AddressMode::Repeat,
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
         let default_weave_view = upload_rgba8_texture(
@@ -1727,6 +1998,7 @@ impl Renderer3D {
                 height: 1,
                 rgba: vec![128, 128, 255, 128],
             },
+            true,
             "default weave",
         );
         let default_print_view = upload_rgba8_texture(
@@ -1736,6 +2008,7 @@ impl Renderer3D {
                 height: 1,
                 rgba: vec![255, 255, 255, 255],
             },
+            false,
             "default print",
         );
         let default_material_group = create_material_bind_group(
@@ -2040,6 +2313,7 @@ impl Renderer3D {
             external_wireframe_translucent,
             storage_layout,
             storage_groups: Default::default(),
+            smooth_normals: SmoothNormalPass::new(device),
             background: BACKGROUND,
         }
     }
@@ -2073,6 +2347,7 @@ impl Renderer3D {
         let mut textures = self.texture_cache.borrow_mut();
         let ensure = |tex: Option<&MaterialTexture>,
                       default: &wgpu::TextureView,
+                      is_normal_map: bool,
                       label: &str,
                       cache: &mut HashMap<u64, wgpu::TextureView>|
          -> wgpu::TextureView {
@@ -2082,7 +2357,9 @@ impl Renderer3D {
             cache
                 .entry(tex.id)
                 .or_insert_with(|| match &tex.source {
-                    TextureSource::Image(img) => upload_rgba8_texture(&self.gpu, img, label),
+                    TextureSource::Image(img) => {
+                        upload_rgba8_texture(&self.gpu, img, is_normal_map, label)
+                    }
                     TextureSource::Gpu(gpu_tex) => {
                         gpu_tex.create_view(&wgpu::TextureViewDescriptor::default())
                     }
@@ -2092,12 +2369,14 @@ impl Renderer3D {
         let weave_view = ensure(
             weave,
             &self.default_weave_view,
+            true,
             "external weave",
             &mut textures,
         );
         let print_view = ensure(
             print,
             &self.default_print_view,
+            false,
             "external print",
             &mut textures,
         );
@@ -2170,10 +2449,10 @@ impl Renderer3D {
                 let has_print_tex = print_img.is_some();
                 let material_group = if has_weave_tex || has_print_tex {
                     let weave_view = weave_img
-                        .map(|img| upload_rgba8_texture(gpu_ref, img, "mesh weave"))
+                        .map(|img| upload_rgba8_texture(gpu_ref, img, true, "mesh weave"))
                         .unwrap_or_else(|| self.default_weave_view.clone());
                     let print_view = print_img
-                        .map(|img| upload_rgba8_texture(gpu_ref, img, "mesh print"))
+                        .map(|img| upload_rgba8_texture(gpu_ref, img, false, "mesh print"))
                         .unwrap_or_else(|| self.default_print_view.clone());
                     Some(create_material_bind_group(
                         &gpu_ref.device,
@@ -2361,9 +2640,14 @@ impl Renderer3D {
                 }
             }
         }
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("viewport 3d"),
+        });
         {
             let mut cache = self.storage_groups.borrow_mut();
+            let mut smooth_cache = self.smooth_normals.scratch.borrow_mut();
             cache.retain(|id, _| frame.external.iter().any(|external| external.id == *id));
+            smooth_cache.retain(|id, _| frame.external.iter().any(|external| external.id == *id));
             let limits = device.limits();
             for external in &frame.external {
                 // Bind just the selected ranges, from an aligned base.
@@ -2374,7 +2658,7 @@ impl Renderer3D {
                     16,
                     &limits,
                 );
-                let normals = match &external.normals {
+                let explicit_normals = match &external.normals {
                     Some((buffer, offset)) => {
                         StorageRange::new(buffer, *offset, external.vertex_count, 16, &limits)
                             .map(Some)
@@ -2395,8 +2679,8 @@ impl Renderer3D {
                     }
                     None => Some(None),
                 };
-                let (Some(positions), Some(normals), Some(colors), Some(uvs)) =
-                    (positions, normals, colors, uvs)
+                let (Some(positions), Some(explicit_normals), Some(colors), Some(uvs)) =
+                    (positions, explicit_normals, colors, uvs)
                 else {
                     eprintln!(
                         "external mesh {}: its range is empty, outside its buffer or larger than max_storage_buffer_binding_size",
@@ -2404,14 +2688,152 @@ impl Renderer3D {
                     );
                     continue;
                 };
-                let key = (external.generation, positions, normals, colors, uvs);
+
+                // When an indexed TriangleList ExternalMesh supplies no explicit
+                // normals, compute smooth angle-weighted vertex normals on the
+                // GPU right before the render pass (eliminating flat-faceted dpdx/dpdy).
+                let is_triangles = external.topology != wgpu::PrimitiveTopology::LineList;
+                let mut auto_normal: Option<(u64, wgpu::Buffer, StorageRange)> = None;
+                if explicit_normals.is_none()
+                    && is_triangles
+                    && !external.wireframe
+                    && let Some((idx_buf, idx_fmt, idx_count)) = &external.indices
+                    && *idx_count >= 3
+                {
+                    let tri_count = *idx_count / 3;
+                    let elem_bytes = match idx_fmt {
+                        wgpu::IndexFormat::Uint16 => 2u64,
+                        wgpu::IndexFormat::Uint32 => 4u64,
+                    };
+                    let idx_bytes = (u64::from(*idx_count) * elem_bytes)
+                        .next_multiple_of(4)
+                        .min(idx_buf.size());
+                    let usage = idx_buf.usage();
+                    let can_read = usage.contains(wgpu::BufferUsages::STORAGE)
+                        || usage.contains(wgpu::BufferUsages::COPY_SRC);
+                    if can_read
+                        && idx_bytes >= 4
+                        && idx_bytes <= limits.max_storage_buffer_binding_size
+                    {
+                        let scratch = self.smooth_normals.ensure_scratch(
+                            device,
+                            &mut smooth_cache,
+                            &external.id,
+                            external.vertex_count,
+                        );
+                        let storage_idx_buf = if usage.contains(wgpu::BufferUsages::STORAGE) {
+                            idx_buf.clone()
+                        } else {
+                            let need_copy_buf = scratch
+                                .index_copy
+                                .as_ref()
+                                .is_none_or(|(sz, _)| *sz < idx_bytes);
+                            if need_copy_buf {
+                                let copy_buf = device.create_buffer(&wgpu::BufferDescriptor {
+                                    label: Some("smooth normal index mirror"),
+                                    size: idx_bytes.max(16),
+                                    usage: wgpu::BufferUsages::STORAGE
+                                        | wgpu::BufferUsages::COPY_DST,
+                                    mapped_at_creation: false,
+                                });
+                                scratch.index_copy = Some((idx_bytes.max(16), copy_buf));
+                            }
+                            let copy_buf =
+                                scratch.index_copy.as_ref().expect("index mirror").1.clone();
+                            encoder.copy_buffer_to_buffer(idx_buf, 0, &copy_buf, 0, idx_bytes);
+                            copy_buf
+                        };
+                        let params = SmoothNormalParams {
+                            pos_first: positions.first,
+                            vertex_count: external.vertex_count,
+                            tri_count,
+                            index_mode: match idx_fmt {
+                                wgpu::IndexFormat::Uint32 => 0,
+                                wgpu::IndexFormat::Uint16 => 1,
+                            },
+                        };
+                        self.gpu
+                            .queue
+                            .write_buffer(&scratch.params_buf, 0, bytes(&[params]));
+                        let compute_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                            label: Some("smooth normal compute"),
+                            layout: &self.smooth_normals.layout,
+                            entries: &[
+                                wgpu::BindGroupEntry {
+                                    binding: 0,
+                                    resource: scratch.params_buf.as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 1,
+                                    resource: positions.binding(&external.positions),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 2,
+                                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                        buffer: &storage_idx_buf,
+                                        offset: 0,
+                                        size: std::num::NonZeroU64::new(idx_bytes),
+                                    }),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 3,
+                                    resource: scratch.accum_buf.as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 4,
+                                    resource: scratch.normal_buf.as_entire_binding(),
+                                },
+                            ],
+                        });
+                        {
+                            let mut cpass =
+                                encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                                    label: Some("smooth external normals"),
+                                    timestamp_writes: None,
+                                });
+                            cpass.set_bind_group(0, &compute_group, &[]);
+                            let v_groups = external.vertex_count.div_ceil(64);
+                            let t_groups = tri_count.div_ceil(64);
+                            cpass.set_pipeline(&self.smooth_normals.zero_pipe);
+                            cpass.dispatch_workgroups(v_groups, 1, 1);
+                            cpass.set_pipeline(&self.smooth_normals.accum_pipe);
+                            cpass.dispatch_workgroups(t_groups, 1, 1);
+                            cpass.set_pipeline(&self.smooth_normals.finalize_pipe);
+                            cpass.dispatch_workgroups(v_groups, 1, 1);
+                        }
+                        if let Some(range) = StorageRange::new(
+                            &scratch.normal_buf,
+                            0,
+                            external.vertex_count,
+                            16,
+                            &limits,
+                        ) {
+                            auto_normal =
+                                Some((scratch.generation, scratch.normal_buf.clone(), range));
+                        }
+                    }
+                }
+
+                let auto_normal_gen = auto_normal.as_ref().map_or(0, |(g, _, _)| *g);
+                let has_normals = explicit_normals.is_some() || auto_normal.is_some();
+                let normal_first = explicit_normals.map_or(0, |r| r.first);
+                let key = (
+                    external.generation,
+                    positions,
+                    explicit_normals,
+                    colors,
+                    uvs,
+                    auto_normal_gen,
+                );
                 let group = match cache.get(&external.id) {
                     Some((cached, group)) if *cached == key => group.clone(),
                     _ => {
-                        let (normal_buffer, normal_range) = match (&external.normals, normals) {
-                            (Some((buffer, _)), Some(range)) => (buffer, range),
-                            _ => (&external.positions, positions),
-                        };
+                        let (normal_buffer, normal_range) =
+                            match (&external.normals, explicit_normals, &auto_normal) {
+                                (Some((buffer, _)), Some(range), _) => (buffer, range),
+                                (_, _, Some((_, buffer, range))) => (buffer, *range),
+                                _ => (&external.positions, positions),
+                            };
                         let (color_buffer, color_range) = match (&external.colors, colors) {
                             (Some((buffer, _)), Some(range)) => (buffer, range),
                             _ => (&external.positions, positions),
@@ -2446,7 +2868,6 @@ impl Renderer3D {
                         group
                     }
                 };
-                let is_triangles = external.topology != wgpu::PrimitiveTopology::LineList;
                 let wireframe_polygon =
                     external.wireframe && is_triangles && self.external_wireframe.is_some();
                 let wireframe_barycentric = external.wireframe
@@ -2465,14 +2886,14 @@ impl Renderer3D {
                     emissive: [0.0; 4],
                     flags: [
                         if lit { 1.0 } else { 0.0 },
-                        if normals.is_some() { 1.0 } else { 0.0 },
+                        if has_normals { 1.0 } else { 0.0 },
                         0.0,
                         if uvs.is_some() { 1.0 } else { 0.0 },
                     ],
                     extra: [
                         positions.first,
-                        normals.map_or(0, |r| r.first),
-                        u32::from(normals.is_some()),
+                        normal_first,
+                        u32::from(has_normals),
                         u32::from(external.preview),
                     ],
                     extra2: [
@@ -2684,9 +3105,6 @@ impl Renderer3D {
         let marker_buffer = (!marker_data.is_empty())
             .then(|| vertex_buffer(&self.gpu, bytes(&marker_data), "3d markers"));
 
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("viewport 3d"),
-        });
         {
             let mut pass = target.pass(&mut encoder, true, self.background);
             pass.set_bind_group(0, &self.camera_group, &[]);

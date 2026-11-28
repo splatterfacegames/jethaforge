@@ -285,9 +285,9 @@ impl TextureImage {
                 let u = x as f32 / size as f32;
                 let (h, r) = match kind {
                     WeaveKind::Plain => {
-                        // 2x2 over-under plain weave (4 threads per tile).
-                        let gx = u * 4.0;
-                        let gy = v * 4.0;
+                        // Fine 8x8 over-under plain weave (subtle woven micro-relief).
+                        let gx = u * 8.0;
+                        let gy = v * 8.0;
                         let ix = gx.floor() as i32;
                         let iy = gy.floor() as i32;
                         let fx = gx.fract();
@@ -303,40 +303,40 @@ impl TextureImage {
                             + 0.5
                                 * ((gx + if warp_over { 1.0 } else { 0.0 }) * std::f32::consts::PI)
                                     .cos();
-                        let warp_h = warp_profile * (0.45 + 0.55 * warp_arch);
-                        let weft_h = weft_profile * (0.45 + 0.55 * weft_arch);
+                        let warp_h = warp_profile * (0.5 + 0.5 * warp_arch);
+                        let weft_h = weft_profile * (0.5 + 0.5 * weft_arch);
                         let h = warp_h.max(weft_h);
                         let gap = 1.0 - h;
-                        (h, (0.42 + 0.35 * gap).clamp(0.0, 1.0))
+                        (h, (0.46 + 0.14 * gap).clamp(0.0, 1.0))
                     }
                     WeaveKind::Twill => {
-                        // 2/2 diagonal twill (denim / wool suiting).
-                        let gx = u * 4.0;
-                        let gy = v * 4.0;
-                        let diag = (u * 4.0 + v * 4.0) * tau;
+                        // Fine 2/2 diagonal twill (suiting / gabardine / denim).
+                        let gx = u * 8.0;
+                        let gy = v * 8.0;
+                        let diag = (u * 8.0 + v * 8.0) * tau;
                         let rib = 0.5 + 0.5 * diag.sin();
                         let fine = 0.5 + 0.5 * (gx * tau).sin() * (gy * tau).cos();
-                        let h = 0.65 * rib + 0.35 * fine;
-                        (h, (0.38 + 0.36 * (1.0 - rib)).clamp(0.0, 1.0))
+                        let h = 0.68 * rib + 0.32 * fine;
+                        (h, (0.45 + 0.14 * (1.0 - rib)).clamp(0.0, 1.0))
                     }
                     WeaveKind::Satin => {
-                        // Long float threads with subtle directional sheen striations.
-                        let warp = 0.5 + 0.5 * (u * 8.0 * tau).sin();
-                        let cross = 0.5 + 0.5 * ((v * 2.0 + u * 0.5) * tau).sin();
-                        let h = 0.8 * warp + 0.2 * cross;
-                        (h, (0.28 + 0.22 * (1.0 - warp)).clamp(0.0, 1.0))
+                        // Smooth satin with ultra-fine directional warp luster.
+                        let warp = 0.5 + 0.5 * (u * 12.0 * tau).sin();
+                        let cross = 0.5 + 0.5 * ((v * 3.0 + u * 0.5) * tau).sin();
+                        let h = 0.82 * warp + 0.18 * cross;
+                        (h, (0.42 + 0.10 * (1.0 - warp)).clamp(0.0, 1.0))
                     }
                     WeaveKind::Knit => {
-                        // Jersey V-loop knit structure.
-                        let cols = u * 4.0;
-                        let rows = v * 4.0;
+                        // Fine jersey knit V-loop texture.
+                        let cols = u * 8.0;
+                        let rows = v * 8.0;
                         let fx = cols.fract();
-                        let v_offset = (fx - 0.5).abs() * 1.4;
+                        let v_offset = (fx - 0.5).abs() * 1.3;
                         let loop_y = (rows + v_offset).fract();
                         let wales = (fx * std::f32::consts::PI).sin();
                         let courses = (loop_y * std::f32::consts::PI).sin();
-                        let h = (wales * 0.7 + courses * 0.55).clamp(0.0, 1.0);
-                        (h, (0.45 + 0.35 * (1.0 - h)).clamp(0.0, 1.0))
+                        let h = (wales * 0.65 + courses * 0.5).clamp(0.0, 1.0);
+                        (h, (0.48 + 0.14 * (1.0 - h)).clamp(0.0, 1.0))
                     }
                 };
                 heights[y * n + x] = h;
@@ -345,7 +345,8 @@ impl TextureImage {
         }
 
         let mut rgba = Vec::with_capacity(n * n * 4);
-        let strength = 2.6;
+        // Subtle calibrated micro-relief slope so woven threads never read as stucco.
+        let strength = 0.62;
         for y in 0..n {
             let ym = (y + n - 1) % n;
             let yp = (y + 1) % n;
@@ -482,85 +483,85 @@ impl Default for PbrMaterial {
 }
 
 impl PbrMaterial {
-    /// Tactile woven cotton / linen preset with Charlie sheen and weave relief.
+    /// Tactile woven cotton / linen preset with soft Charlie sheen and fine micro-weave.
     pub fn cloth() -> Self {
         Self {
-            roughness: 0.82,
+            roughness: 0.78,
             metallic: 0.0,
-            sheen_color: [0.94, 0.92, 0.90],
-            sheen_roughness: 0.52,
-            sheen_weight: 0.5,
-            anisotropy: 0.15,
+            sheen_color: [0.95, 0.93, 0.91],
+            sheen_roughness: 0.58,
+            sheen_weight: 0.32,
+            anisotropy: 0.12,
             anisotropy_rotation: 0.0,
-            back_face_tint: [0.80, 0.80, 0.84],
-            back_face_offset: 0.0025,
-            weave_scale: 24.0,
-            weave_strength: 0.5,
+            back_face_tint: [0.84, 0.84, 0.87],
+            back_face_offset: 0.002,
+            weave_scale: 160.0,
+            weave_strength: 0.09,
         }
     }
 
-    /// Lustrous silk / satin preset with strong anisotropic highlight and soft sheen.
+    /// Lustrous silk / satin preset with smooth anisotropic highlight and soft sheen.
     pub fn silk() -> Self {
         Self {
-            roughness: 0.34,
-            metallic: 0.02,
-            sheen_color: [0.98, 0.95, 0.92],
-            sheen_roughness: 0.25,
-            sheen_weight: 0.65,
-            anisotropy: 0.65,
+            roughness: 0.46,
+            metallic: 0.0,
+            sheen_color: [0.99, 0.96, 0.93],
+            sheen_roughness: 0.28,
+            sheen_weight: 0.55,
+            anisotropy: 0.58,
             anisotropy_rotation: 0.0,
-            back_face_tint: [0.84, 0.84, 0.88],
+            back_face_tint: [0.86, 0.86, 0.90],
             back_face_offset: 0.0015,
-            weave_scale: 40.0,
-            weave_strength: 0.28,
+            weave_scale: 220.0,
+            weave_strength: 0.05,
         }
     }
 
-    /// Plush velvet preset with strong grazing-angle Charlie sheen.
+    /// Plush velvet preset with deep saturated core and luminous grazing Charlie sheen.
     pub fn velvet() -> Self {
         Self {
-            roughness: 0.90,
+            roughness: 0.86,
             metallic: 0.0,
-            sheen_color: [1.0, 0.96, 0.96],
-            sheen_roughness: 0.32,
-            sheen_weight: 0.95,
+            sheen_color: [1.0, 0.97, 0.97],
+            sheen_roughness: 0.30,
+            sheen_weight: 0.78,
             anisotropy: 0.0,
             anisotropy_rotation: 0.0,
-            back_face_tint: [0.72, 0.72, 0.76],
-            back_face_offset: 0.003,
-            weave_scale: 32.0,
-            weave_strength: 0.35,
+            back_face_tint: [0.74, 0.74, 0.78],
+            back_face_offset: 0.0025,
+            weave_scale: 180.0,
+            weave_strength: 0.08,
         }
     }
 
-    /// Heavy diagonal twill denim preset with lighter weft backing tint.
+    /// Tailored diagonal twill / denim preset with fine micro-weave and light weft backing.
     pub fn denim() -> Self {
         Self {
-            roughness: 0.88,
+            roughness: 0.84,
             metallic: 0.0,
-            sheen_color: [0.80, 0.86, 0.94],
+            sheen_color: [0.82, 0.87, 0.94],
             sheen_roughness: 0.62,
-            sheen_weight: 0.38,
-            anisotropy: 0.28,
+            sheen_weight: 0.28,
+            anisotropy: 0.25,
             anisotropy_rotation: std::f32::consts::FRAC_PI_4,
             back_face_tint: [0.90, 0.91, 0.94],
-            back_face_offset: 0.003,
-            weave_scale: 36.0,
-            weave_strength: 0.65,
+            back_face_offset: 0.0025,
+            weave_scale: 140.0,
+            weave_strength: 0.12,
         }
     }
 
     /// Crisp studio PBR mannequin / avatar shading preset.
     pub fn avatar() -> Self {
         Self {
-            roughness: 0.56,
-            metallic: 0.02,
-            sheen_color: [0.95, 0.88, 0.84],
-            sheen_roughness: 0.7,
-            sheen_weight: 0.14,
+            roughness: 0.52,
+            metallic: 0.0,
+            sheen_color: [0.96, 0.89, 0.85],
+            sheen_roughness: 0.75,
+            sheen_weight: 0.10,
             anisotropy: 0.0,
             anisotropy_rotation: 0.0,
-            back_face_tint: [0.9, 0.9, 0.9],
+            back_face_tint: [0.92, 0.92, 0.92],
             back_face_offset: 0.0,
             weave_scale: 1.0,
             weave_strength: 0.0,

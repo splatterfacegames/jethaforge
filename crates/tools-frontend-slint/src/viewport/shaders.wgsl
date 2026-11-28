@@ -306,22 +306,22 @@ fn v_smith_ggx_aniso(tv: f32, bv: f32, nv: f32, tl: f32, bl: f32, nl: f32, ax: f
 // Procedural studio softbox IBL environment irradiance & specular reflection.
 fn studio_ibl_diffuse(n: vec3<f32>) -> vec3<f32> {
     let up = n.y * 0.5 + 0.5;
-    let floor_col = vec3<f32>(0.24, 0.23, 0.22);
-    let horizon_col = vec3<f32>(0.42, 0.44, 0.48);
-    let sky_col = vec3<f32>(0.54, 0.58, 0.65);
+    let floor_col = vec3<f32>(0.16, 0.16, 0.17);
+    let horizon_col = vec3<f32>(0.34, 0.36, 0.40);
+    let sky_col = vec3<f32>(0.48, 0.52, 0.58);
     let lower = mix(floor_col, horizon_col, smoothstep(0.0, 0.5, up));
     return mix(lower, sky_col, smoothstep(0.5, 1.0, up));
 }
 
 fn studio_ibl_specular(r: vec3<f32>, roughness: f32) -> vec3<f32> {
     let base = studio_ibl_diffuse(r);
-    // Overhead softbox + side studio strip lights that sharpen as roughness drops.
-    let sharpness = mix(18.0, 2.0, roughness);
-    let top_box = pow(max(r.y, 0.0), sharpness) * 0.9;
+    // Soft diffused studio softboxes (calibrated to avoid harsh plastic/vinyl glare on cloth).
+    let sharpness = mix(10.0, 1.8, roughness);
+    let top_box = pow(max(r.y, 0.0), sharpness) * 0.36;
     let key_dir = normalize(vec3<f32>(0.55, 0.65, 0.52));
-    let key_strip = pow(max(dot(r, key_dir), 0.0), sharpness * 1.4) * 0.75;
+    let key_strip = pow(max(dot(r, key_dir), 0.0), sharpness * 1.2) * 0.30;
     let rim_dir = normalize(vec3<f32>(-0.6, 0.45, -0.65));
-    let rim_strip = pow(max(dot(r, rim_dir), 0.0), sharpness) * 0.45;
+    let rim_strip = pow(max(dot(r, rim_dir), 0.0), sharpness) * 0.22;
     let spec_env = base + vec3<f32>(1.0, 0.98, 0.95) * (top_box + key_strip) + vec3<f32>(0.86, 0.92, 1.0) * rim_strip;
     return mix(spec_env, base, roughness * roughness);
 }
@@ -389,7 +389,10 @@ fn shade_pbr(
     let r = clamp(roughness, 0.04, 1.0);
     let m = clamp(metalness, 0.0, 1.0);
     let diffuse_color = albedo * (1.0 - m);
-    let f0 = mix(vec3<f32>(0.04), albedo, m);
+    // Fabrics with Charlie sheen have softer fibrous dielectric reflectance than glossy plastic.
+    let max_sheen = max(sheen_color.x, max(sheen_color.y, sheen_color.z));
+    let dielectric_f0 = mix(0.04, 0.022, clamp(max_sheen * 1.2, 0.0, 1.0));
+    let f0 = mix(vec3<f32>(dielectric_f0), albedo, m);
     let nv = max(dot(n, v), 1e-4);
 
     let alpha = r * r;
@@ -398,18 +401,19 @@ fn shade_pbr(
     let ay = max(alpha * (1.0 - aniso), 0.002);
 
     // Energy conservation for Charlie sheen layer.
-    let max_sheen = max(sheen_color.x, max(sheen_color.y, sheen_color.z));
     let sheen_albedo_est = clamp(0.15 + 0.55 * (1.0 - nv) * (1.0 - 0.4 * sheen_roughness), 0.0, 0.85);
     let sheen_energy_scale = 1.0 - max_sheen * sheen_albedo_est;
 
-    // 3-point studio lighting: warm key, cool soft fill, crisp rim separator.
-    let key_dir = normalize(vec3<f32>(4.0, 8.0, 6.0));
-    let fill_dir = normalize(vec3<f32>(-5.5, 3.2, 4.2));
-    let rim_dir = normalize(vec3<f32>(-1.5, 5.0, -6.5));
+    // Studio 3-point + soft hemisphere rim rig: sculptural warm key, cool fill,
+    // crisp back-left silhouette rim, and subtle back-right kicker.
+    let key_dir = normalize(vec3<f32>(3.6, 6.8, 5.2));
+    let fill_dir = normalize(vec3<f32>(-5.2, 2.8, 4.2));
+    let rim_dir = normalize(vec3<f32>(-2.4, 5.2, -6.0));
+    let kicker_dir = normalize(vec3<f32>(3.8, 2.2, -4.8));
 
     var direct = eval_light(
         key_dir,
-        vec3<f32>(2.45, 2.40, 2.32),
+        vec3<f32>(2.12, 2.06, 1.98),
         diffuse_color,
         f0,
         n,
@@ -425,7 +429,7 @@ fn shade_pbr(
     );
     direct += eval_light(
         fill_dir,
-        vec3<f32>(0.72, 0.78, 0.88),
+        vec3<f32>(0.68, 0.74, 0.84),
         diffuse_color,
         f0,
         n,
@@ -441,7 +445,23 @@ fn shade_pbr(
     );
     direct += eval_light(
         rim_dir,
-        vec3<f32>(0.90, 0.92, 0.98),
+        vec3<f32>(1.15, 1.18, 1.28),
+        diffuse_color,
+        f0,
+        n,
+        t,
+        b,
+        v,
+        nv,
+        ax,
+        ay,
+        sheen_color,
+        sheen_roughness,
+        sheen_energy_scale,
+    );
+    direct += eval_light(
+        kicker_dir,
+        vec3<f32>(0.38, 0.36, 0.35),
         diffuse_color,
         f0,
         n,
@@ -456,19 +476,20 @@ fn shade_pbr(
         sheen_energy_scale,
     );
 
-    // Procedural hemisphere + specular IBL.
+    // Procedural hemisphere + specular IBL (muted specular on fibrous cloth to prevent vinyl look).
     let env_diffuse = studio_ibl_diffuse(n);
     let refl = reflect(-v, n);
     let env_spec = studio_ibl_specular(refl, r);
     let fresnel_ibl = f0 + (max(vec3<f32>(1.0 - r), f0) - f0) * pow(1.0 - nv, 5.0);
     let kd_ibl = (vec3<f32>(1.0) - fresnel_ibl) * (1.0 - m);
-    var ibl = (kd_ibl * albedo * env_diffuse + fresnel_ibl * env_spec * (0.45 + 0.55 * (1.0 - r))) * sheen_energy_scale;
+    let spec_ibl_scale = mix(0.45 + 0.55 * (1.0 - r), 0.25, clamp(max_sheen, 0.0, 1.0));
+    var ibl = (kd_ibl * albedo * env_diffuse + fresnel_ibl * env_spec * spec_ibl_scale) * sheen_energy_scale;
 
-    // Grazing-angle velvet/cloth sheen from studio environment (minimal at
-    // normal incidence so dark fabrics retain deep rich core tones).
+    // Smooth Fresnel/Charlie grazing sheen from studio environment (minimal at
+    // normal incidence so rich dark silk/velvet retains deep fold shadows).
     if (max_sheen > 1e-4) {
-        let grazing = pow(1.0 - nv, mix(2.0, 3.6, clamp(sheen_roughness, 0.07, 1.0)));
-        ibl += sheen_color * env_diffuse * (0.04 + 1.05 * grazing);
+        let grazing = pow(1.0 - nv, mix(2.2, 3.8, clamp(sheen_roughness, 0.07, 1.0)));
+        ibl += sheen_color * env_diffuse * (0.025 + 1.08 * grazing);
     }
 
     // Subtle ground/contact ambient occlusion near y = 0 to anchor hems and shoes.
@@ -530,8 +551,11 @@ fn mesh_fs(input: MeshOut, @builtin(front_facing) is_front: bool) -> @location(0
     let duv1 = dpdx(mesh_uv);
     let duv2 = dpdy(mesh_uv);
 
-    // Tileable weave micro-normal + roughness texture sample.
+    // Tileable weave micro-normal + roughness texture sample + screen-space
+    // footprint for distance-attenuated anti-aliasing (zero Moiré / zero stucco).
     let weave_uv = mesh_uv * max(draw3d.weave_params.x, 0.01);
+    let weave_fw = max(length(dpdx(weave_uv)), length(dpdy(weave_uv)));
+    let weave_aa = 1.0 - smoothstep(0.18, 0.72, weave_fw);
     let weave_sample = textureSample(weave_tex, material_sampler, weave_uv);
 
     // PrintPlacement UV transform (rotate around 0.5, scale, offset, half-drop stagger).
@@ -598,25 +622,25 @@ fn mesh_fs(input: MeshOut, @builtin(front_facing) is_front: bool) -> @location(0
         let t = tb[0];
         let b = tb[1];
 
-        let weave_strength = clamp(draw3d.weave_params.y, 0.0, 1.0);
-        if (weave_strength > 0.0) {
+        let weave_strength = clamp(draw3d.weave_params.y, 0.0, 1.0) * weave_aa;
+        if (weave_strength > 1e-4) {
             if (draw3d.weave_params.z > 0.5) {
                 let mn = vec3<f32>(
                     (weave_sample.x * 2.0 - 1.0) * weave_strength,
                     (weave_sample.y * 2.0 - 1.0) * weave_strength,
-                    max(weave_sample.z * 2.0 - 1.0, 0.15),
+                    max(weave_sample.z * 2.0 - 1.0, 0.25),
                 );
                 n = normalize(t * mn.x + b * mn.y + n * mn.z);
-                roughness = clamp(roughness + (weave_sample.w - 0.5) * 0.42 * weave_strength, 0.04, 1.0);
+                roughness = clamp(roughness + (weave_sample.w - 0.5) * 0.16 * weave_strength, 0.04, 1.0);
             } else {
-                // Lightweight analytic micro-weave relief when no texture is bound.
-                let wx = sin(weave_uv.x * TAU * 2.0);
-                let wy = sin(weave_uv.y * TAU * 2.0);
-                let checker = sin((weave_uv.x + weave_uv.y) * TAU);
-                let nx = wx * 0.16 * weave_strength;
-                let ny = wy * 0.16 * weave_strength;
+                // Ultra-subtle analytic micro-weave relief when no texture is bound.
+                let wx = sin(weave_uv.x * TAU * 4.0);
+                let wy = sin(weave_uv.y * TAU * 4.0);
+                let checker = sin((weave_uv.x + weave_uv.y) * TAU * 2.0);
+                let nx = wx * 0.045 * weave_strength;
+                let ny = wy * 0.045 * weave_strength;
                 n = normalize(n + t * nx + b * ny);
-                roughness = clamp(roughness + checker * 0.06 * weave_strength, 0.04, 1.0);
+                roughness = clamp(roughness + checker * 0.03 * weave_strength, 0.04, 1.0);
             }
         }
 
