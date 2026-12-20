@@ -3,7 +3,7 @@ name = "tools-frontend-slint"
 version = "0.1.0"
 description = "Slint application shell for splatterfacegames tools: theme, controls, dialogs, menus, docking, native windows and wgpu viewports"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.96"
 license = "MIT"
 build = "build.rs"
 # Dependents' build scripts read DEP_TOOLS_FRONTEND_SLINT_UI to register the Slint library.
@@ -17,18 +17,18 @@ members = [".", "../../tests/parity/slint-render", "../../examples/slint-shell",
 resolver = "3"
 
 [workspace.dependencies]
-# jethac/slint fork (Slint 1.20): master after the 2026-11-13 upstream rebase plus text editing
+# jethac/slint fork (Slint 1.20): master after the 2026-12-20 upstream rebase plus text editing
 # work and popup init-focus preservation (jethac/slint#85).
-slint = { git = "https://github.com/jethac/slint.git", rev = "769073f182119a8ec012d6b73c5a3271fd35dcc2", default-features = false, features = [
+slint = { git = "https://github.com/jethac/slint.git", rev = "c71810beba575bad15db040268a73f45c2323c57", default-features = false, features = [
   "std",
   "compat-1-2",
   "backend-winit",
   "renderer-skia",
   "accessibility",
   "unstable-wgpu-30",
-  "unstable-winit-030",
+  "unstable-winit-031",
 ] }
-slint-build = { git = "https://github.com/jethac/slint.git", rev = "769073f182119a8ec012d6b73c5a3271fd35dcc2" }
+slint-build = { git = "https://github.com/jethac/slint.git", rev = "c71810beba575bad15db040268a73f45c2323c57" }
 tools-frontend-slint = { path = "." }
 
 [dependencies]
@@ -51,9 +51,9 @@ wgpu = { version = "30", default-features = false, features = ["wgsl"] }
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Com"] }
 
 [dev-dependencies]
-i-slint-backend-testing = { git = "https://github.com/jethac/slint.git", rev = "769073f182119a8ec012d6b73c5a3271fd35dcc2", features = ["internal"] }
+i-slint-backend-testing = { git = "https://github.com/jethac/slint.git", rev = "c71810beba575bad15db040268a73f45c2323c57", features = ["internal"] }
 # Only to synthesise IME composition events in the editor tests.
-i-slint-core = { git = "https://github.com/jethac/slint.git", rev = "769073f182119a8ec012d6b73c5a3271fd35dcc2" }
+i-slint-core = { git = "https://github.com/jethac/slint.git", rev = "c71810beba575bad15db040268a73f45c2323c57" }
 
 [build-dependencies]
 slint-build = { workspace = true }

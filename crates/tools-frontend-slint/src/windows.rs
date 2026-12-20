@@ -796,24 +796,26 @@ impl Monitor {
 /// `window`. Empty when the window has no native window (not shown yet, or
 /// another backend such as the testing one).
 pub fn monitors(window: &slint::Window) -> Vec<Monitor> {
-    use slint::winit_030::WinitWindowAccessor;
+    use slint::winit_031::WinitWindowAccessor;
+    use std::borrow::Cow;
     let scale = f64::from(window.scale_factor());
     window
         .with_winit_window(|native| {
             let primary = native.primary_monitor();
             let mut out: Vec<Monitor> = native
                 .available_monitors()
-                .map(|handle| {
-                    let (position, size) = (handle.position(), handle.size());
-                    Monitor {
-                        name: handle.name(),
+                .filter_map(|handle| {
+                    let position = handle.position()?;
+                    let size = handle.current_video_mode()?.size();
+                    Some(Monitor {
+                        name: handle.name().map(Cow::into_owned),
                         x: f64::from(position.x) / scale,
                         y: f64::from(position.y) / scale,
                         width: f64::from(size.width) / scale,
                         height: f64::from(size.height) / scale,
                         scale_factor: handle.scale_factor(),
                         primary: primary.as_ref() == Some(&handle),
-                    }
+                    })
                 })
                 .collect();
             out.sort_by_key(|monitor| !monitor.primary);
